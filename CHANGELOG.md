@@ -1,0 +1,33 @@
+# Changelog
+
+## 0.2.3
+
+- Spell cooldowns now show on the docks in combat too. WoW Forever hides a spell's cooldown numbers from addons during combat, so the sweep on the dock's spell buttons stayed empty; the docks now take the cooldown from the game in the form it allows, and the sweep runs as on your action bars.
+- Cooldowns are the game's own: its sweep, and its countdown numbers while its "Show numbers for cooldowns" option is on, exactly as on your action bars. The docks no longer write a time of their own over a cooldown, and the "Show cooldown seconds" setting is gone. Buff times (Well Fed, a scroll's buff) show in the same countdown numbers.
+- Weapon buff scrolls (Imbue...) go straight onto your weapon from the dock: left click the main hand (a staff too), right click the off hand. No cursor to pick the weapon with any more, the same as an oil from the weapon drawer.
+
+## 0.2.2
+
+- The docks now sit under the game's windows (map, spellbook, bags, character), still over the action bars.
+- Professions drawer: the professions you know (and Smelting, Disenchant, Find Herbs, Find Minerals, Poisons) one click away, with key bindings.
+- Spell ranks: hold Alt over a spell on an action bar and turn the mouse wheel to put a lower or higher rank of it there (every class, out of combat). A lower rank on a dock casts that rank, and the dock's spell tooltips show the rank.
+- Scrolls: attack and crowd control first, then weapon buffs, the rest, teleports last, your most used first in each. Quest items no longer show on the scroll shelf, and the next-scroll key skips scrolls that give no buff. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls.
+- Mounts: only the mounts your riding skill lets you ride; with no riding skill the mount slot stays off (class mounts need none).
+- Food drawer: only food that gives a buff, the best one for your class first. Mages: when your best mana gem is missing, its conjure spell waits in the mana drawer; a mana gem goes before the potions.
+- Cooldowns and buff times use the game's own countdown numbers while its "Show numbers for cooldowns" option is on.
+
+## 0.2.1
+
+- Sleeping bag: a warning when Well-Rested ends, and a reminder every few minutes while it is missing and the bag is ready in your bags (Settings: Repeat; not at the top level, not in combat).
+- WoW Forever's spellbook no longer marks the spells on a dock as missing from your action bars (its glow).
+- Mages: with no water or no conjured food in your bags, Conjure Water or Conjure Food waits in the water drawer; a click makes it.
+
+## 0.2.0
+
+First release on CurseForge.
+
+- Several docks (up to four), each with its own shelves, rows, direction, toolbox and position lock. Shift + Alt + right click sends a shelf to the next dock.
+- Shelves and drawers for trinkets, frequent items, attacks and spells, potions, food, water, pet food, poisons, bandages, explosives, mounts, pets and scrolls, plus a quest item bar.
+- Well Fed warning, and a warning 3 minutes before the sleeping bag's Well-Rested buff ends.
+- Group names in title case, cut with .. when wider than their buttons.
+- English and Turkish.

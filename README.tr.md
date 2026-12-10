@@ -1,0 +1,113 @@
+<p align="center"><img src="media/DocksForever_logo-400.png" width="220" alt="Docks Forever"></p>
+
+# Docks Forever
+
+Sürüm 0.2.3 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+
+**Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında.** WoW Forever (1.60) ve WoW Classic Era (1.15) için.
+
+Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıklarını raflara dizer. Her türün bir eşyası dock'ta durur; gerisi o yuvanın köşesindeki küçük oktan barın üstünde açılan çekmecede bekler. Her buton oyunun güvenli aksiyon butonudur, yani dock'lar savaşta da çalışır.
+
+## Neler yapar
+
+### Raflar ve çekmeceler
+
+- **Trinket**: kullandığın trinket dock'ta, ikisi de çekmecesinde, bekleme süreleriyle.
+- **Sık kullanılanlar**: sabitlediğin eşyalar, istersen en çok kullandıkların da.
+- **Atak, saldırı ve koruma**: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde.
+- **İksir ve yemek**: heal pot, mana pot, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.
+- **Pet yemeği (hunter)**: bir tık petini besler; petin yemediği yemek çekmeceden çıkar.
+- **Zehir ve silah buff'ları**: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar.
+- **Bandajlar ve patlayıcılar.**
+- **Binekler ve süs petleri**: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).
+- **Action bar'da büyü rütbesi**: action bar'daki bir büyünün üzerinde Alt'a basılı tutup fare tekerleğini çevir: aşağı alt rütbesini koyar (mana azalınca daha ucuz Frostbolt, yavaşlatmayı yığmak için rank 1), yukarı üst rütbesini. Bütün sınıflar, savaş dışında; başka her yerde Alt + tekerlek senin. Dock'a sürüklediğin alt rütbe o rütbeyi yapar; dock'taki büyülerin ipucunda rütbe, action bar'daki gibi sağ üstte yazar.
+- **Scroll'lar**: en çok kullandığın scroll dock'ta, hepsi listesinde, ayrıca buff'ı üstünde olmayan sıradaki scroll için bir tuş. Liste önce atak ve kontrol scroll'larını (Cryoblast, Polymorph...), sonra silah buff'larını (Imbue...), diğerlerini, en sonda teleport'ları gösterir; her grupta en çok kullandığın başta. Silah buff'ı doğrudan silahına sürülür: sol tık sağ el, sağ tık sol el. WoW Forever'da büyücüler: Comprehend Scroll scroll yuvasında sabit durur, üzerine gelince scroll'ların açılır.
+- **Meslekler**: bildiğin meslekler (Smelting, Disenchant, Find Herbs, Find Minerals ve Poisons da) tek tık uzağında: biri dock'ta, diğerleri çekmecesinde.
+- **Görev eşyası barı**: kullanılabilen görev eşyaları kendi küçük barında.
+
+### Birden fazla dock
+
+- Dört dock'a kadar. Her biri kendi raflarını, satır sayısını (1-4), dikey ya da yatay dizilişini, simge halini ve konum kilidini tutar.
+- Bir raf yalnızca bir dock'ta durur. Her dock'un raflarını menüsünden seç (Raflar: hangisi hangi dock'ta...) ya da Shift + Alt basılıyken bir rafa sağ tıklayıp sonraki dock'a gönder.
+- Küçültülen dock, onun için seçtiğin raflardan oluşan bir araç kutusuna döner.
+
+### Uyarılar
+
+- **Yemek buff'ı**: yemek buff'ı bitmeden önce (0, 1, 2 ya da 5 dakika, sen seçersin), bittiğinde ve buff yokken çantanda buff yemeği varsa birkaç dakikada bir ekranın ortasında uyarı. Yenecek yemeğin adını da yazar.
+- **Uyku tulumu**: Cozy Sleeping Bag'in Well-Rested buff'ı bitmeden 3 dakika önce ve bittiğinde uyarı, buff yokken tulum çantanda hazırsa birkaç dakikada bir hatırlatma (en üst seviyede değil).
+
+### Düzenleme
+
+- **Ekle**: bir eşyayı, büyüyü ya da bineği dock'a sürükle ya da menüdeki Eşya ekle... satırını kullan.
+- **Çıkar**: Shift + sağ tık. `/docks unhide` çıkardıklarını geri getirir.
+- **Sırala**: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler.
+- **Taşı**: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Alt + sağ tık dock'un menüsünü açar.
+- **Kilitle**: her dock'un kendi konum kilidi menüsünde.
+
+### Görünüm ve tuşlar
+
+- Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları.
+- Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.
+- Tuş atamaları Esc > Tuş Atamaları > Docks Forever altında: her trinket, çekmece, iksir, yemek, su, binek, görev eşyası, scroll, meslek ve sık kullanılan eşya.
+- İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.
+
+## Neleri yapmaz
+
+Oyun, bir eklentinin butondaki eşyayı değiştirmesine ve çerçeve taşımasına yalnızca savaş dışında izin verir. Savaşta dock'lar butonlarını korur; değişiklik savaş bitince yapılır. Çekmeceler savaşta da açılıp kapanır. Docks Forever hiçbir eşyayı kendiliğinden kullanmaz, hiçbir büyüyü kendiliğinden yapmaz: her kullanım senin tıklaman ya da tuşundur.
+
+## Başlarken
+
+1. Kur ve oyuna gir. Ana dock, çantanda bulduklarıyla ekranın altına yakın bir yerde çıkar.
+2. Menü için dock'a Alt + sağ tıkla; `/docks` ayarları açar (oyunun eklenti menüsünde de var).
+3. Alt'a basılı tutup dock'u istediğin yere sürükle ve menüden kilitle.
+
+## Komutlar
+
+- `/docks`: ayarlar penceresi
+- `/docks lock`: konumu kilitle ya da aç
+- `/docks show` | `hide`: dock'ları göster ya da gizle
+- `/docks mini`: küçült ya da büyüt
+- `/docks dikey` | `yatay`: dikey ya da yatay
+- `/docks satir 1-4`: satır (dikeyde sütun)
+- `/docks tema forever` | `bronz` | `lacivert`: görünüm
+- `/docks scale 1.2`: boyut, 0.5 - 2
+- `/docks reset`: her dock ilk yerine
+- `/docks top`: en çok kullandıkların
+- `/docks unhide`: çıkardıklarını geri getir
+- `/docks lang tr` | `en`: dil
+- `/docks log`: son işlemler
+- `/docks buff`: eklentinin okuduğu buff'lar
+
+## Kurulum
+
+1. CurseForge uygulamasıyla kur ya da [CurseForge sayfasından](https://www.curseforge.com/wow/addons/docks-forever) indir.
+2. `DocksForever` klasörü oyunun `Interface\AddOns\` klasörüne girer:
+   - WoW Forever: `...\World of Warcraft\_forever_\Interface\AddOns\DocksForever`
+   - WoW Classic Era: `...\World of Warcraft\_classic_era_\Interface\AddOns\DocksForever`
+3. Oyunu yeniden başlat.
+
+## Geliştirme, test ve paketleme
+
+```powershell
+# Lua 5.1 söz dizimi denetimi, birim testleri ve sahte bir oyunda çalıştırma
+cd tools\test
+npm install   # yalnızca ilk sefer
+npm test
+
+# CurseForge yüklemesi: .release\DocksForever-<sürüm>.zip
+powershell -NoProfile -File tools\package.ps1
+```
+
+Sürüm notları (İngilizce): [CHANGELOG.md](CHANGELOG.md).
+
+## Geri bildirim
+
+Hata ve öneriler: [GitHub issues](https://github.com/aktalaybilisim/DocksForever/issues) ya da [CurseForge sayfasının](https://www.curseforge.com/wow/addons/docks-forever) yorumları. Bir şey görünmüyorsa `/docks log` ya da `/docks buff` ekran görüntüsü işe yarar.
+
+## Destek
+
+Docks Forever ücretsiz. İşine yararsa gelişimini [Buy Me a Coffee](https://buymeacoffee.com/plusworks) üzerinden destekleyebilirsin.
+
+## Lisans
+
+MIT, bkz. [LICENSE](LICENSE).
