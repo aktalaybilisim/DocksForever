@@ -1,0 +1,4041 @@
+local ADDON, ns = ...
+
+-- The dock: groups left to right (or top to bottom when vertical), in 1 to 4 lines (Settings, the menu, /docks satir):
+--   TRINKET         a drawer: one slot that opens a column with both trinkets
+--   SIK KULLANILAN  the items you pinned and the ones you use most
+--   BÜYÜ            a shelf: your main spell (Auto Shot, Attack...) on the dock, the others in its drawer
+--   YEMEK           a drawer of the buff food in your bags
+--   SU              a drawer of water (classes with mana); it glows out of combat when your mana is below half
+--   PET YEMEĞİ      a drawer of plain food (hunters): a click feeds your pet; food it refuses leaves the drawer
+--   ZEHİR / SİLAH   a drawer of poisons (rogues), sharpening stones, weightstones and oils
+--   BANDAJ          a drawer of bandages
+--   BİNEK           a shelf: your fixed mount on the dock, the others in its drawer (drag mounts in from the
+--                   spellbook or the bags)
+--   SCROLL          a shelf: your most used scroll (a mage's Comprehend Scroll) on the dock, all scrolls in its list
+--   MESLEK          a drawer of the professions you know: a click opens one's window (Fishing fishes)
+-- Every drawer has one of its items on the dock (a click uses it) and a small arrow on that slot's corner that
+-- opens the drawer with the rest. Minimized, the dock is a toolbox of up to 3 buttons chosen in Settings. Nothing on
+-- screen is there for moving: hold Alt over the dock and drag it (right click: the menu), or drag it in Edit Mode.
+-- Settings: the game's addon menu or /docks. Shift + drag anything onto another of its kind (a frequent item, a food
+-- in its drawer, a mount...): they swap places; onto the slot on the dock, it goes on the dock.
+-- Popups open away from the dock (toward the middle of the screen) and grow over it, toward its middle; they are
+-- clamped to the screen. The "forever" look follows WoW Forever's own UI: a dark brown panel in a bronze-gold bevel,
+-- and the game's own slot frame (the bag bar's) around the icons when the client has it.
+-- Item and spell buttons are secure action buttons, so they work in combat; what is ON them (and where the dock sits)
+-- changes only out of combat: a change in combat waits for PLAYER_REGEN_ENABLED. Drawers open and close in combat
+-- too (secure handlers); the game closes one 15 seconds after the mouse leaves it.
+local Dock = {}
+ns.Dock = Dock
+
+local T, L, secret = ns.T, ns.L, ns.secret
+local Parser = ns.Parser
+local Core, db
+
+local SIZE, GAP, GROUP_GAP, PAD, LABEL_H = 36, 4, 12, 8, 14
+local CORNER = 16      -- the drawer button on a slot's corner
+local LINE_GAP = GAP   -- between two lines of buttons on the dock (rows; columns when vertical): an even grid
+local POP_PAD = 6      -- inside a popup, around its buttons
+local PER_LINE = 6     -- buttons in one line of a drawer; more start the next line
+local DRAWER_OPEN = 15 -- seconds a drawer stays open after the mouse leaves it
+local DRAWER_PEEK = 1  -- a drawer opened by Shift + hover: seconds it stays open after the mouse leaves it and its slot
+-- The docks, their drawers and the quest bar: in the action bars' strata, over them (their key and count texts are at
+-- level 500, the bar art lower) and under every window the game opens (spellbook, bags, character, map: it raises a
+-- window over everything in its strata when it opens it). The menus and Settings: DIALOG.
+local STRATA = "MEDIUM"
+local LEVEL = 520
+local FONT = "Fonts\\FRIZQT__.TTF"
+local NUM_FONT = "Fonts\\ARIALN.TTF"
+local BD = BackdropTemplateMixin and "BackdropTemplate" or nil
+local WHITE = "Interface\\Buttons\\WHITE8X8"
+local QUESTION = "Interface\\Icons\\INV_Misc_QuestionMark"
+local ADDON_ICON = "Interface\\AddOns\\DocksForever\\Media\\Logo" -- the emblem (tools/make_logo.py)
+local EMPTY_TRINKET = "Interface\\PaperDoll\\UI-PaperDoll-Slot-Trinket"
+local ARROW_UP = "Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Up"
+local ARROW_DOWN = "Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up"
+local PLUS = "Interface\\Buttons\\UI-PlusButton-Up"
+
+-- Three looks (Settings, the dock's menu or /docks tema): "forever", WoW Forever's own UI (a dark brown panel in a
+-- bronze-gold bevel, the game's slot frame); "bronze", its bars (bronze frames on a dark panel); "navy", like Portal
+-- Forever (a navy panel with a gold-bronze edge).
+local THEMES = {
+	forever = {
+		panel = { 0.09, 0.063, 0.04, 0.94 }, edge = { 0.6, 0.45, 0.26, 1 },
+		bevel = { outer = { 0, 0, 0, 0.9 }, light = { 0.86, 0.7, 0.44, 1 }, dark = { 0.46, 0.33, 0.18, 1 },
+			inner = { 0.2, 0.13, 0.07, 1 } },
+		shade = { 0.38, 0.26, 0.15 },
+		rim = { 0.66, 0.5, 0.29 }, rimLow = { 0.34, 0.23, 0.12 },
+		slot = { 0.06, 0.045, 0.03 }, divider = { 0.62, 0.47, 0.27, 0.45 },
+		skin = true, heavy = true,
+	},
+	bronze = {
+		panel = { 0.03, 0.03, 0.03, 0.8 }, edge = { 0.48, 0.38, 0.23, 1 }, rim = { 0.48, 0.38, 0.23 },
+		slot = { 0.08, 0.08, 0.08 }, divider = { 0.48, 0.38, 0.23, 0.6 },
+	},
+	navy = {
+		panel = { 0.04, 0.06, 0.12, 0.93 }, edge = { 0.72, 0.58, 0.3, 1 }, rim = { 0.42, 0.34, 0.2 },
+		slot = { 0.05, 0.07, 0.12 }, divider = { 0.72, 0.58, 0.3, 0.45 },
+	},
+}
+local THEME_ORDER = { "forever", "bronze", "navy" }
+local GOLD = { 0.95, 0.78, 0.25 }
+local PET_ICON = "Interface\\Icons\\INV_Box_PetCarrier_01"
+local MOUNT_ICON = "Interface\\Icons\\Ability_Mount_RidingHorse"
+local function theme() return THEMES[ns.db and ns.db.theme] or THEMES.forever end
+local PANEL_BACKDROP = {
+	bgFile = WHITE, edgeFile = WHITE, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 },
+}
+
+-- The restricted snippets of the popup toggles (they run in the game's secure environment, in combat too; the sim
+-- compiles them). Opening one closes the others ("other1".."otherN"): one drawer is open at a time.
+local function snippet(autoHide)
+	return [=[
+		local pop = self:GetFrameRef("pop")
+		if pop:IsShown() then
+			pop:Hide()
+			self:SetAttribute("pinned", false)
+		else
+			for i = 1, self:GetAttribute("others") or 0 do
+				local other = self:GetFrameRef("other" .. i)
+				if other and other:IsShown() then other:Hide() end
+			end
+			pop:Show()
+			self:SetAttribute("pinned", true)
+]=] .. (autoHide and ("\t\t\tpop:RegisterAutoHide(" .. DRAWER_OPEN .. ")\n")
+		or (type(UnregisterAutoHide) == "function" and "\t\t\tpop:UnregisterAutoHide()\n" or "")) .. [=[
+		end
+	]=]
+end
+-- Shift + hover over a slot opens its drawer (a plain hover where its drawer button's "hover" is set: the scroll slot
+-- holding Comprehend Scroll). Wrapped around the slot's OnEnter (self: the slot, owner: its drawer button, the
+-- header), or run on the drawer button when Shift goes down over the slot (out of combat).
+ns.SNIPPETS = {}
+ns.SNIPPETS.peek = [=[
+	local shift = (IsShiftKeyDown and IsShiftKeyDown()) or (SecureCmdOptionParse and SecureCmdOptionParse("[mod:shift] 1"))
+	if not (shift or owner:GetAttribute("hover")) or not owner:GetAttribute("peek") then return end
+	local pop = owner:GetFrameRef("pop")
+	if pop:IsShown() then return end
+	for i = 1, owner:GetAttribute("others") or 0 do
+		local other = owner:GetFrameRef("other" .. i)
+		if other and other:IsShown() then other:Hide() end
+	end
+	pop:Show()
+	owner:SetAttribute("pinned", false)
+	pop:RegisterAutoHide(]=] .. DRAWER_PEEK .. [=[)
+	local slot = owner:GetFrameRef("main")
+	if slot then pop:AddToAutoHide(slot) end
+]=]
+-- The mouse goes onto another button of the dock: a scroll list a hover opened closes at once (one its arrow opened,
+-- "pinned", stays). Wrapped around the other buttons' OnEnter (owner: the scroll drawer button), in combat too.
+ns.SNIPPETS.unpeek = [=[
+	if owner:GetAttribute("pinned") then return end
+	local pop = owner:GetFrameRef("pop")
+	if pop and pop:IsShown() then pop:Hide() end
+]=]
+ns.SNIPPETS.toggle, ns.SNIPPETS.drawer = snippet(false), snippet(true)
+
+local wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end return t end
+
+local dock, cover, flyout, options, addMenu, gearMenu, iconButton
+local editMode -- the game's Edit Mode is open
+local lineCount = 1 -- lines of buttons on the dock now (rows; columns when vertical)
+local escFrame -- in the game's Esc list while a drawer is open: Esc closes the drawers
+local labels, dividers = {}, {}
+Dock.dividers = dividers -- (the sim checks they hide)
+-- docks[1]: the dock; 2 to 4: the ones you added (db.extra). docks.cur: the one being laid out, or whose popups and
+-- menus open now (useDock).
+local docks = {}
+Dock.docks = docks
+local allButtons = {}     -- every named button (key labels)
+local painted = {}        -- every button (theme colours)
+local toggles = {}        -- drawer slots and the shelves' corner buttons
+local shown = {}          -- the buttons Dock.update and tick refresh
+local favButtons, flyButtons, addButtons = {}, {}, {}
+local G = {}              -- the popup groups by key: trinket, spell, food, ..., mount, companion, scroll
+local nextButton
+local favIds = {}         -- [itemID] = true for the frequent items on the dock (the add menu skips them)
+local bestFood            -- the buff food the Well Fed warning names (the first in the food drawer's order; relayout)
+local currentScrolls = {} -- the shelf's entries (Parser.bestScrolls)
+local dirty               -- a layout change waits for the end of combat
+local buffs = {}          -- [spell name or ID] = expiration time (0 = no end)
+local away, grow = "UP", "RIGHT" -- where popups open (away from the dock) and which way they grow along it
+local screenGrow = "RIGHT"       -- along the dock toward the middle of the screen (the menus)
+local showTip
+
+-- ---------------------------------------------------------------------------------------------
+-- Small helpers
+
+local function text(parent, size, r, g, b, flags, justify, font, fontObject)
+	local f = parent:CreateFontString(nil, "OVERLAY")
+	if fontObject then
+		f:SetFontObject(fontObject)
+	else
+		f:SetFont(font or FONT, size, flags or "")
+		f:SetTextColor(r, g, b)
+	end
+	f:SetJustifyH(justify or "LEFT")
+	return f
+end
+
+local function setText(f, s) f:SetText(T(s)) end
+
+-- s on font string f, cut letter by letter to w pixels with ".." at the end when it is wider. The width is measured
+-- with the box wide open: a font string narrower than its text measures (and shows) only what fits.
+function Dock.fitText(f, s, w)
+	local t = T(s)
+	if f.SetWidth then f:SetWidth(1000) end
+	f:SetText(t)
+	local function width()
+		local v = f.GetUnboundedStringWidth and f:GetUnboundedStringWidth() or (f.GetStringWidth and f:GetStringWidth())
+		return type(v) == "number" and v or 0
+	end
+	if width() <= w then return t end
+	while #t > 0 do
+		local n = #t
+		while n > 1 and t:byte(n) >= 128 and t:byte(n) < 192 do n = n - 1 end -- the last letter's first byte (UTF-8)
+		t = t:sub(1, n - 1)
+		local cut = t:gsub("[%s/]+$", "")
+		f:SetText(cut .. "..")
+		if cut == "" or width() <= w then return cut .. ".." end
+	end
+end
+
+local function backdrop(f, bd, bg, border)
+	if not f.SetBackdrop then return end
+	f:SetBackdrop(bd)
+	if bg then f:SetBackdropColor(bg[1], bg[2], bg[3], bg[4] or 1) end
+	if border then f:SetBackdropBorderColor(border[1], border[2], border[3], border[4] or 1) end
+end
+
+local function atlasExists(name)
+	if not (C_Texture and C_Texture.GetAtlasInfo) then return false end
+	local ok, info = pcall(C_Texture.GetAtlasInfo, name)
+	return ok and info ~= nil
+end
+
+local function setAtlas(tex, atlas, natural)
+	return atlas ~= nil and tex.SetAtlas ~= nil and pcall(tex.SetAtlas, tex, atlas, natural) == true
+end
+
+-- A flat colour (it also clears a gradient).
+local function colour(tex, c, a)
+	tex:SetColorTexture(c[1], c[2], c[3], a or c[4] or 1)
+	if tex.SetVertexColor then tex:SetVertexColor(1, 1, 1, 1) end
+end
+
+-- A vertical gradient from bottom to top (both clients' ways), else the top colour.
+local function gradient(tex, bottom, top)
+	tex:SetColorTexture(1, 1, 1, 1)
+	local ok = false
+	if CreateColor and tex.SetGradient then
+		ok = pcall(tex.SetGradient, tex, "VERTICAL", CreateColor(bottom[1], bottom[2], bottom[3], bottom[4] or 1),
+			CreateColor(top[1], top[2], top[3], top[4] or 1))
+	end
+	if not ok and tex.SetGradientAlpha then
+		ok = pcall(tex.SetGradientAlpha, tex, "VERTICAL", bottom[1], bottom[2], bottom[3], bottom[4] or 1,
+			top[1], top[2], top[3], top[4] or 1)
+	end
+	if not ok then colour(tex, top) end
+end
+
+-- Four 1-pixel lines around f, inset pixels inside its edge: top, left, bottom, right.
+local function edgeLines(f, inset, sub)
+	local t = {}
+	for i = 1, 4 do t[i] = f:CreateTexture(nil, "BORDER", nil, sub) end
+	t[1]:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
+	t[1]:SetPoint("TOPRIGHT", f, "TOPRIGHT", -inset, -inset)
+	t[1]:SetHeight(1)
+	t[2]:SetPoint("TOPLEFT", f, "TOPLEFT", inset, -inset)
+	t[2]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", inset, inset)
+	t[2]:SetWidth(1)
+	t[3]:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", inset, inset)
+	t[3]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+	t[3]:SetHeight(1)
+	t[4]:SetPoint("TOPRIGHT", f, "TOPRIGHT", -inset, -inset)
+	t[4]:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -inset, inset)
+	t[4]:SetWidth(1)
+	return t
+end
+
+-- WoW Forever's own frame art (its character select list and character creation): a heavy bronze border, a dark
+-- brown background, bronze corner brackets. A client without it (Classic Era) gets a drawn bevel instead.
+local HEAVY = { bg = "heavybronze-frame-background", border = "heavybronze-frame-basic",
+	tl = "heavybronze-horz-cornerbracket-TL", tr = "heavybronze-horz-cornerbracket-TR" }
+local heavy
+local function hasHeavy()
+	if heavy == nil then heavy = atlasExists(HEAVY.bg) and atlasExists(HEAVY.border) end
+	return heavy
+end
+
+local function makeHeavy(f)
+	local h = {}
+	h.bg = f:CreateTexture(nil, "BACKGROUND", nil, 1)
+	h.bg:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
+	h.bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+	setAtlas(h.bg, HEAVY.bg)
+	h.border = f:CreateTexture(nil, "BORDER", nil, 1)
+	h.border:SetPoint("TOPLEFT", f, "TOPLEFT", -3, 3)
+	h.border:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 3, -3)
+	setAtlas(h.border, HEAVY.border)
+	h.all, h.brackets = { h.bg, h.border }, {}
+	if f.brackets then -- the dock: the corner brackets of the character select list, at most 28 pixels wide
+		for _, corner in ipairs({ "tl", "tr" }) do
+			local t = f:CreateTexture(nil, "BORDER", nil, 2)
+			if setAtlas(t, HEAVY[corner], true) then
+				local w, hh = t:GetSize()
+				if type(w) == "number" and w > 28 and type(hh) == "number" then t:SetSize(28, 28 * hh / w) end
+				t:SetPoint(corner == "tl" and "TOPLEFT" or "TOPRIGHT", h.border, corner == "tl" and "TOPLEFT" or "TOPRIGHT", 0, 0)
+				h.brackets[#h.brackets + 1] = t
+			end
+		end
+	end
+	return h
+end
+
+-- The dock, the popups and the menus: one panel look, repainted when the theme changes. "forever": the game's heavy
+-- bronze frame, or (without it) a bevel: a black line, a bronze-gold line lit from the top left, a dark line, around
+-- dark brown with warm light on top.
+local panels = {}
+local function paintPanel(f)
+	local c = theme()
+	local bv = c.bevel
+	local art = c.heavy and hasHeavy()
+	if art and not f.heavy then f.heavy = makeHeavy(f) end
+	if f.heavy then
+		for _, t in ipairs(f.heavy.all) do t:SetShown(art and true or false) end
+		for _, t in ipairs(f.heavy.brackets) do t:SetShown((art and not f.noBrackets) and true or false) end
+	end
+	local drawn = bv ~= nil and not art
+	if f.SetBackdropColor then
+		f:SetBackdropColor(c.panel[1], c.panel[2], c.panel[3], art and 0 or (f.solid and math.max(0.96, c.panel[4]) or c.panel[4]))
+	end
+	if f.SetBackdropBorderColor then f:SetBackdropBorderColor(c.edge[1], c.edge[2], c.edge[3], bv and 0 or c.edge[4]) end
+	if drawn and not f.bevel then
+		f.bevel = { outer = edgeLines(f, 0, 5), mid = edgeLines(f, 1, 6), inner = edgeLines(f, 2, 7) }
+		f.shade = f:CreateTexture(nil, "BACKGROUND", nil, 2)
+		f.shade:SetPoint("TOPLEFT", f, "TOPLEFT", 3, -3)
+		f.shade:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -3, 3)
+	end
+	if not f.bevel then return end
+	for _, set in pairs(f.bevel) do
+		for _, t in ipairs(set) do t:SetShown(drawn) end
+	end
+	f.shade:SetShown(drawn)
+	if not drawn then return end
+	for _, t in ipairs(f.bevel.outer) do colour(t, bv.outer) end
+	for i, t in ipairs(f.bevel.mid) do colour(t, i <= 2 and bv.light or bv.dark) end
+	for _, t in ipairs(f.bevel.inner) do colour(t, bv.inner) end
+	gradient(f.shade, { c.shade[1], c.shade[2], c.shade[3], 0 }, { c.shade[1], c.shade[2], c.shade[3], 0.32 })
+end
+local function panel(f, solid)
+	f.solid = solid
+	backdrop(f, PANEL_BACKDROP)
+	paintPanel(f)
+	panels[#panels + 1] = f
+end
+
+local function tipLine(s, r, g, b)
+	GameTooltip:AddLine(T(s), r or 1, g or 1, b or 1, true)
+end
+
+-- Group names: on a horizontal dock in one row only (in more rows the buttons sit in an even grid, so a name could
+-- not sit over its own group without pushing the next one out of line).
+-- C: a dock's settings (db for the main dock); the dock in docks.cur when not given.
+local function labelH(C)
+	C = C or (docks.cur and docks.cur.cfg) or db
+	if C.vertical or C.collapsed or not db.labels or Dock.rows(C) > 1 then return 0 end
+	return LABEL_H
+end
+
+local function isRogue()
+	if not UnitClass then return false end
+	local _, class = UnitClass("player")
+	return class == "ROGUE"
+end
+
+local TITLES = { -- the names over the groups; cut to the group's width with ".." (see Dock.fitText)
+	trinket = { "Trinket", "Trinket" },
+	favs = { "Sık Kullanılan", "Frequent" },
+	quest = { "Görev", "Quest" },
+	spell = { "Atak", "Attack" },
+	strike = { "Saldırı", "Offense" },
+	guard = { "Koruma", "Defense" },
+	heal = { "Heal Pot", "Healing" },
+	mana = { "Mana Pot", "Mana" },
+	bomb = { "Bomba", "Bombs" },
+	food = { "Yemek", "Food" },
+	water = { "Su/Yemek", "Water/Food" },
+	petfood = { "Pet Yemeği", "Pet Food" },
+	weapon = { "Silah", "Weapon" },
+	poison = { "Zehir", "Poison" },
+	bandage = { "Bandaj", "Bandages" },
+	mount = { "Binek", "Mounts" },
+	companion = { "Süs Peti", "Pets" },
+	scroll = { "Scroll", "Scrolls" },
+	prof = { "Meslek", "Professions" },
+}
+local function title(key)
+	if key == "weapon" and isRogue() then key = "poison" end
+	local t = TITLES[key]
+	return L(t[1], t[2])
+end
+
+local function closeHint()
+	return L("Kullanmazsan, fare ayrıldıktan " .. DRAWER_OPEN .. " sn sonra kendisi kapanır.",
+		"Closes by itself " .. DRAWER_OPEN .. " s after the mouse leaves it.")
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Buffs. In combat the game hides auras from addons ("secret"): reading one then is an error. The buffs seen last
+-- stay (their end times keep counting down) until the auras can be read again.
+
+local function aurasHidden()
+	if C_Secrets and C_Secrets.ShouldAurasBeSecret then
+		local ok, hidden = pcall(C_Secrets.ShouldAurasBeSecret)
+		if ok and hidden == true then return true end
+	end
+	return false
+end
+
+-- One buff: true, name, expires, spellId, icon; false when the game refuses it; nil past the last one.
+local function readAura(i)
+	if C_Secrets and C_Secrets.ShouldUnitAuraIndexBeSecret then
+		local ok, hidden = pcall(C_Secrets.ShouldUnitAuraIndexBeSecret, "player", i, "HELPFUL")
+		if ok and hidden == true then return false end
+	end
+	if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+		local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, "player", i, "HELPFUL")
+		if not ok or secret(a) then return false end
+		if type(a) ~= "table" then return nil end
+		return true, a.name, a.expirationTime, a.spellId, a.icon
+	elseif UnitBuff then
+		local ok, n, icon, _, _, _, exp, _, _, _, sid = pcall(UnitBuff, "player", i)
+		if not ok or secret(n) then return false end
+		if n == nil then return nil end
+		return true, n, exp, sid, icon
+	end
+	return nil
+end
+
+-- Well Fed: food gives many buffs, each its own spell, and the client may name it its own way. One key for all of them,
+-- found by the known spell IDs, by the icon of the game's Well Fed (Spell_Misc_Food), or by the name.
+local FED = "@wellfed"
+local isWellFed
+do
+	local fedIcon
+	function isWellFed(name, spellId, icon)
+		if spellId ~= nil and ns.WELL_FED[spellId] then return true end
+		if icon ~= nil then
+			if fedIcon == nil then fedIcon = Core.spellIcon(ns.WELL_FED_SPELL) or false end
+			if fedIcon and icon == fedIcon then return true end
+			if type(icon) == "string" and icon:lower():find("spell_misc_food", 1, true) then return true end
+		end
+		return name ~= nil and (name == "Well Fed" or name == Core.wellFedName())
+	end
+end
+
+local function readBuffs()
+	if aurasHidden() then return end
+	local fresh, refused = {}, false
+	for i = 1, 40 do
+		local ok, name, expires, spellId, icon = readAura(i)
+		if ok == nil then break end
+		if ok then
+			local exp = 0
+			if not secret(expires) and type(expires) == "number" then exp = expires end
+			if secret(name) then name = nil end
+			if secret(spellId) then spellId = nil end
+			if secret(icon) then icon = nil end
+			if name ~= nil then fresh[name] = exp end
+			if spellId ~= nil then fresh[spellId] = exp end
+			if isWellFed(name, spellId, icon) then
+				fresh[FED] = exp
+				Core.noteWellFed(name)
+			end
+		else
+			refused = true
+		end
+	end
+	if refused then
+		for k, v in pairs(fresh) do buffs[k] = v end -- some were hidden: keep what was known, add what was read
+	else
+		buffs = fresh
+	end
+end
+
+-- Seconds left until an expiration time; math.huge for no end; nil when gone.
+local function timeLeft(exp)
+	if not exp then return nil end
+	if exp == 0 then return math.huge end
+	local left = exp - GetTime()
+	return left > 0 and left or nil
+end
+
+-- The buff of a scroll's spell on you.
+local function buffLeft(itemID)
+	local name, spellID = Core.itemSpell(itemID)
+	return timeLeft((spellID and buffs[spellID]) or (name and buffs[name]))
+end
+
+local function wellFedLeft() return timeLeft(buffs[FED]) end
+
+-- A spell's buff on you (a protection spell: an armor, a shield), by its ID or name.
+local function timeLeftOf(spellID)
+	local name = Core.spellName(spellID)
+	return timeLeft(buffs[spellID] or (name and buffs[name]))
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The Well Fed warning, in the middle of the screen like a raid warning. Settings: on / off (fedWarn), minutes before
+-- the end (fedWarnBefore), minutes between reminders while it is missing and buff food is in your bags (fedRepeat).
+-- Checked every second (also in combat, from the buffs seen last).
+
+do
+	local fed = {} -- had: Well Fed was on you; soon: "ends soon" was said; last: when the last warning was (or the start)
+
+	local function warnOnScreen(s)
+		s = T(s)
+		if RaidNotice_AddMessage and RaidWarningFrame then
+			RaidNotice_AddMessage(RaidWarningFrame, s, { r = 1, g = 0.6, b = 0.1 })
+		elseif UIErrorsFrame and UIErrorsFrame.AddMessage then
+			UIErrorsFrame:AddMessage(s, 1, 0.6, 0.1)
+		end
+	end
+
+	function Dock.checkFed()
+		if not db then return end
+		local now = GetTime()
+		if not db.fedWarn or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
+			fed.had, fed.soon, fed.last = false, false, now -- dead: the buffs are gone, no "it ended"
+			return
+		end
+		local food = bestFood and Core.itemInfo(bestFood)
+		local eat = food and "\n" .. L("Ye: ", "Eat: ") .. food or "" -- on a second line: one line is too long
+		local left = wellFedLeft()
+		if left then
+			local before = (db.fedWarnBefore or 0) * 60
+			if left ~= math.huge and before > 0 and left <= before then
+				if not fed.soon then
+					fed.soon = true
+					local m = math.max(1, math.ceil(left / 60))
+					warnOnScreen(L("Yemek buff'ın " .. m .. " dk içinde bitiyor", "Well Fed ends in " .. m .. " min") .. eat)
+				end
+			else
+				fed.soon = false -- (eaten again)
+			end
+			fed.had, fed.last = true, now
+			return
+		end
+		if fed.had then
+			fed.had, fed.soon, fed.last = false, false, now
+			warnOnScreen(L("Yemek buff'ın bitti!", "Well Fed is gone!") .. eat)
+			return
+		end
+		if not fed.last then fed.last = now end -- not at login: the first reminder comes after fedRepeat minutes
+		local every = (db.fedRepeat or 0) * 60
+		if every > 0 and bestFood and not InCombatLockdown() and now - fed.last >= every then
+			fed.last = now
+			warnOnScreen(L("Yemek buff'ın yok!", "No Well Fed!") .. eat)
+		end
+	end
+
+	-- The sleeping bag's Well-Rested (restWarn): a warning REST_WARN_BEFORE minutes before it ends, one when it ends, and
+	-- every restRepeat minutes while it is missing, the bag is in your bags and ready, out of combat, below the top level
+	-- (the buff only gives experience). The bag's name on a second line. Death takes the buff away: no "it ended" then.
+	local rest = {} -- had: Well-Rested was on you; soon: "ends soon" was said; last: the last reminder (or the start)
+	function Dock.restedLeft()
+		local left = timeLeftOf(ns.WELL_RESTED_SPELL) or timeLeft(buffs["Well-Rested"])
+		if left == math.huge then return nil end
+		return left
+	end
+	local function bagReady() -- the bag in your bags and off its cooldown
+		if Core.count(ns.SLEEPING_BAG) <= 0 then return false end
+		if not Core.itemCooldown then return true end
+		local ok, start, dur = pcall(Core.itemCooldown, ns.SLEEPING_BAG)
+		if not ok or secret(start) or secret(dur) or type(start) ~= "number" or type(dur) ~= "number" then return true end
+		return start == 0 or start + dur <= GetTime()
+	end
+	local function topLevel()
+		if not UnitLevel then return false end
+		local lv, top = UnitLevel("player"), GetMaxPlayerLevel and GetMaxPlayerLevel() or 60
+		return type(lv) == "number" and type(top) == "number" and lv >= top
+	end
+	function Dock.checkRested()
+		if not db then return end
+		local now = GetTime()
+		if not db.restWarn or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
+			rest.had, rest.soon, rest.last = false, false, now
+			return
+		end
+		local function bagLine(tr, en)
+			if Core.count(ns.SLEEPING_BAG) <= 0 then return "" end
+			return "\n" .. L(tr, en) .. (Core.itemInfo(ns.SLEEPING_BAG) or "Cozy Sleeping Bag")
+		end
+		local left = Dock.restedLeft()
+		if left then
+			if left <= ns.REST_WARN_BEFORE * 60 then
+				if not rest.soon then
+					rest.soon = true
+					local m = math.max(1, math.ceil(left / 60))
+					warnOnScreen(L("Uyku tulumu buff'ın " .. m .. " dk içinde bitiyor", "Well-Rested ends in " .. m .. " min")
+						.. bagLine("Yenile: ", "Renew: "))
+				end
+			else
+				rest.soon = false -- (slept on the bag again)
+			end
+			rest.had, rest.last = true, now
+			return
+		end
+		if rest.had then
+			rest.had, rest.soon, rest.last = false, false, now
+			warnOnScreen(L("Uyku tulumu buff'ın bitti!", "Well-Rested is gone!") .. bagLine("Kullan: ", "Use: "))
+			return
+		end
+		if not rest.last then rest.last = now end -- not at login: the first reminder comes after restRepeat minutes
+		local every = (db.restRepeat or 0) * 60
+		if every > 0 and not InCombatLockdown() and now - rest.last >= every and bagReady() and not topLevel() then
+			rest.last = now
+			warnOnScreen(L("Uyku tulumu buff'ın yok!", "No Well-Rested!") .. bagLine("Kullan: ", "Use: "))
+		end
+	end
+end
+
+-- /docks buff: the buffs on you as the addon reads them, and which one counts as Well Fed (for a screenshot when the
+-- food slot shows no time).
+function Dock.buffReport()
+	local function show(v) if secret(v) then return "?" end return tostring(v) end
+	readBuffs()
+	local out = {
+		L("Aura okuma: ", "Reading auras: ") .. (aurasHidden() and L("gizli (savaş)", "hidden (combat)") or L("açık", "open")),
+		L("Yemek buff'ının adı: ", "Well Fed's name: ") .. show(Core.wellFedName()) .. " · " .. ns.WELL_FED_SPELL
+			.. L(" simgesi: ", " icon: ") .. show(Core.spellIcon(ns.WELL_FED_SPELL)),
+	}
+	for i = 1, 40 do
+		local ok, name, _, spellId, icon = readAura(i)
+		if ok == nil then break end
+		if ok then
+			local fedOne = not secret(name) and not secret(spellId) and not secret(icon) and isWellFed(name, spellId, icon)
+			out[#out + 1] = i .. ". " .. show(name) .. " · id " .. show(spellId) .. L(" · simge ", " · icon ") .. show(icon)
+				.. (fedOne and L("  << yemek buff'ı", "  << Well Fed") or "")
+		else
+			out[#out + 1] = i .. ". " .. L("(oyun gizledi)", "(hidden by the game)")
+		end
+	end
+	local left = wellFedLeft()
+	out[#out + 1] = L("Yemek buff'ı: ", "Well Fed: ") .. (left and (left == math.huge and "+" or Parser.fmtTime(left)) or L("yok", "none"))
+	local rest = Dock.restedLeft()
+	out[#out + 1] = L("Uyku tulumu buff'ı: ", "Well-Rested: ") .. (rest and Parser.fmtTime(rest) or L("yok", "none"))
+	return out
+end
+
+-- Seconds left on the temporary enchants (poisons, stones, oils) of the main hand and the off hand; nil: none.
+local function weaponEnchants()
+	if not GetWeaponEnchantInfo then return nil, nil end
+	local ok, hasMain, mainExp, _, _, hasOff, offExp = pcall(GetWeaponEnchantInfo)
+	if not ok then return nil, nil end
+	local function left(has, exp)
+		if secret(has) or secret(exp) or not has or type(exp) ~= "number" then return nil end
+		return exp / 1000
+	end
+	return left(hasMain, mainExp), left(hasOff, offExp)
+end
+
+-- Water: drinking now (the Drink buff), and your mana.
+local function drinkLeft() return timeLeft(buffs[Core.spellName(ns.DRINK_SPELL) or "Drink"]) end
+
+local function manaPercent()
+	if not (UnitPower and UnitPowerMax) then return nil end
+	local ok, cur = pcall(UnitPower, "player", 0)
+	local ok2, max = pcall(UnitPowerMax, "player", 0)
+	if not (ok and ok2) or secret(cur) or secret(max) or type(cur) ~= "number" or type(max) ~= "number" or max <= 0 then return nil end
+	return cur / max
+end
+
+-- The water drawer glows out of combat while your mana is below half and you are not drinking.
+local function manaLow()
+	if InCombatLockdown() then return false end
+	local p = manaPercent()
+	return p ~= nil and p < 0.5 and not drinkLeft()
+end
+
+-- The pet's happiness: 3 happy, 2 content, 1 unhappy; 0 unknown; nil: no pet.
+local function petHappiness()
+	if not UnitExists then return nil end
+	local ok, has = pcall(UnitExists, "pet")
+	if not ok or secret(has) or not has then return nil end
+	if not GetPetHappiness then return 0 end
+	local ok2, h = pcall(GetPetHappiness)
+	if not ok2 or secret(h) or type(h) ~= "number" then return 0 end
+	return h
+end
+
+-- The pet food drawer glows out of combat while your pet is not happy.
+local function petUnhappy()
+	if InCombatLockdown() then return false end
+	local h = petHappiness()
+	return h ~= nil and h > 0 and h < 3
+end
+
+-- (only scrolls that leave a buff on you, Core.scrollBuffs: not an attack, weapon, teleport or lock scroll)
+function Dock.buffScrolls()
+	local out = {}
+	for _, s in ipairs(currentScrolls) do
+		if (s.kind or 3) == 3 and s.buff ~= false then out[#out + 1] = s end
+	end
+	return out
+end
+
+local function nextScroll()
+	return Parser.nextScroll(Dock.buffScrolls(), function(s) return buffLeft(s.id) ~= nil end,
+		function(s) return Core.count(s.id) end)
+end
+
+-- Trinkets: true when it has a Use: and it is ready; false on cooldown; nil (no Use:, empty, or hidden in combat).
+local function trinketReady(slot)
+	local id = Core.equippedTrinket(slot)
+	if not (id and Core.itemSpell(id)) then return nil end
+	if not GetInventoryItemCooldown then return true end
+	local s, d = GetInventoryItemCooldown("player", slot)
+	if secret(s) or secret(d) then return nil end
+	return not (type(s) == "number" and type(d) == "number" and s > 0 and d > 1.5)
+end
+
+-- The trinket on the dock: the slot you put there (Shift + drag), else the first with a Use:, else the first slot.
+local function mainTrinketSlot()
+	local withUse
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do
+		local id = Core.equippedTrinket(slot)
+		if id and slot == db.mainTrinket then return slot end
+		if id and Core.itemSpell(id) then withUse = withUse or slot end
+	end
+	return withUse or ns.TRINKET_SLOTS[1]
+end
+
+local function trinketState(slot)
+	local id = Core.equippedTrinket(slot)
+	if not id then return L("boş", "empty"), 0.6, 0.6, 0.6 end
+	if not Core.itemSpell(id) then return L("pasif", "passive"), 0.6, 0.6, 0.6 end
+	local r = trinketReady(slot)
+	if r then return L("hazır", "ready"), 0.4, 1, 0.4 end
+	if r == false then return L("bekliyor", "on cooldown"), 1, 0.6, 0.2 end
+	return "", 1, 1, 1
+end
+
+-- Auto Shot, Shoot or Attack switched on.
+local function spellActive(id)
+	local name = Core.spellName(id)
+	if IsAutoRepeatSpell and name then
+		local ok, on = pcall(IsAutoRepeatSpell, name)
+		if ok and not secret(on) and on then return true end
+	end
+	if IsCurrentSpell then
+		local ok, on = pcall(IsCurrentSpell, id)
+		if ok and not secret(on) and on then return true end
+	end
+	return false
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Buttons: square icons in a frame, hotkey and count in the game's number fonts. In the "forever" look the frame is
+-- the game's own: the bag bar's slot frame (an atlas) copied with its size and offset, or the action bars' icon frame;
+-- a client without them gets a drawn bronze-gold frame.
+
+local skin -- { atlas, w, h, dx, dy (relative to the button), source }; false: none found
+
+local function copySlotFrame(name)
+	local src = _G[name]
+	local tex = src and src.GetNormalTexture and src:GetNormalTexture()
+	local atlas = tex and tex.GetAtlas and tex:GetAtlas()
+	if type(atlas) ~= "string" or atlas == "" then return nil end
+	local bw, bh = src:GetSize()
+	local w, h = tex:GetSize()
+	if not (type(bw) == "number" and bw > 0 and type(bh) == "number" and bh > 0 and type(w) == "number" and w > 0) then return nil end
+	if w / bw > 2.5 or w / bw < 0.8 then return nil end
+	local dx, dy = 0, 0
+	local cx, cy = src:GetCenter()
+	local tx, ty = tex:GetCenter()
+	if cx and tx then dx, dy = (tx - cx) / bw, (ty - cy) / bh end
+	return { atlas = atlas, w = w / bw, h = (h or w) / bh, dx = dx, dy = dy, source = name }
+end
+
+-- The rest of the game's button (its action bars'): the slot art behind the icon, the hover light (also its "on"
+-- look) and the mask that rounds the icon's corners.
+local PARTS = { slot = "UI-HUD-ActionBar-IconFrame-Slot", over = "UI-HUD-ActionBar-IconFrame-Mouseover",
+	mask = "UI-HUD-ActionBar-IconFrame-Mask" }
+
+local function findSkin()
+	if skin ~= nil then return skin or nil end
+	skin = copySlotFrame("CharacterBag0Slot") or copySlotFrame("MainMenuBarBackpackButton") or false
+	if not skin and atlasExists("UI-HUD-ActionBar-IconFrame") then
+		skin = { atlas = "UI-HUD-ActionBar-IconFrame", w = 1, h = 1, dx = 0, dy = 0, source = "ActionButton" }
+	end
+	if skin then
+		for k, atlas in pairs(PARTS) do
+			if atlasExists(atlas) then skin[k] = atlas end
+		end
+	end
+	return skin or nil
+end
+
+-- The rim: bronze (lit from the top in the "forever" look), gold while the button is active (Auto Shot on...).
+local function setRim(b, gold)
+	gold = gold and true or false
+	local key = tostring(ns.db and ns.db.theme) .. tostring(gold) .. tostring(b.skinned)
+	if b.rimKey == key then return end
+	b.rimKey, b.gold = key, gold
+	local c = theme()
+	if b.skinned then
+		b.activeTex:SetShown(gold)
+		return
+	end
+	b.activeTex:Hide()
+	if gold then
+		colour(b.rim, GOLD)
+	elseif c.rimLow then
+		gradient(b.rim, c.rimLow, c.rim)
+	else
+		colour(b.rim, c.rim)
+	end
+end
+
+local function paintButton(b)
+	local c = theme()
+	local s = c.skin and findSkin() or nil
+	b.icon:ClearAllPoints()
+	b.slotBg:ClearAllPoints()
+	if s then
+		if not b.frame then b.frame = b:CreateTexture(nil, "OVERLAY", nil, -2) end
+		setAtlas(b.frame, s.atlas)
+		local w, h = b:GetSize()
+		w, h = w or SIZE, h or SIZE
+		b.frame:ClearAllPoints()
+		b.frame:SetPoint("CENTER", b, "CENTER", s.dx * w, s.dy * h)
+		b.frame:SetSize(s.w * w, s.h * h)
+		b.frame:Show()
+		b.edge:Hide()
+		b.rim:Hide()
+		-- like the game's buttons: the icon fills the slot under the frame, corners masked, the slot art behind it
+		b.icon:SetAllPoints(b)
+		b.slotBg:SetAllPoints(b)
+		if setAtlas(b.slotBg, s.slot) then
+			b.slotBg:SetVertexColor(1, 1, 1, 1)
+		else
+			b.slotBg:SetColorTexture(c.slot[1], c.slot[2], c.slot[3], 1)
+		end
+		if s.mask and not b.mask and b.CreateMaskTexture then
+			local m = b:CreateMaskTexture()
+			if m and setAtlas(m, s.mask) then
+				m:SetAllPoints(b.icon)
+				b.mask = m
+			end
+		end
+		if b.mask and not b.masked and b.icon.AddMaskTexture then
+			b.icon:AddMaskTexture(b.mask)
+			b.masked = true
+		end
+		if s.over then
+			setAtlas(b.hlTex, s.over)
+			setAtlas(b.activeTex, s.over)
+		end
+	else
+		if b.frame then b.frame:Hide() end
+		b.edge:Show()
+		b.rim:Show()
+		b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+		b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+		b.slotBg:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+		b.slotBg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+		b.slotBg:SetColorTexture(c.slot[1], c.slot[2], c.slot[3], 1)
+		if b.masked and b.icon.RemoveMaskTexture then b.icon:RemoveMaskTexture(b.mask) end
+		b.masked = false
+		b.hlTex:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+		b.hlTex:SetTexCoord(0, 1, 0, 1)
+		b.activeTex:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+		b.activeTex:SetTexCoord(0, 1, 0, 1)
+	end
+	if not b.keepCoords then
+		if b.masked then b.icon:SetTexCoord(0, 1, 0, 1) else b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+	end
+	b.skinned = s ~= nil
+	b.rimKey = nil
+	setRim(b, b.gold)
+end
+
+local function makeButton(name, parent, template, size)
+	size = size or SIZE
+	local tpl = (template == true and "SecureActionButtonTemplate") or (type(template) == "string" and template) or nil
+	local b = CreateFrame("Button", name, parent, tpl)
+	b:SetSize(size, size)
+	if template == true then
+		-- both down and up: the game acts on the one its "cast on key down" option picks; our own handlers act on up
+		b:RegisterForClicks("LeftButtonUp", "LeftButtonDown", "RightButtonUp", "RightButtonDown")
+	else
+		b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	end
+	b.edge = b:CreateTexture(nil, "BACKGROUND", nil, 0) -- a dark outer line
+	b.edge:SetColorTexture(0, 0, 0, 1)
+	b.edge:SetPoint("TOPLEFT", b, "TOPLEFT", -1, 1)
+	b.edge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
+	b.rim = b:CreateTexture(nil, "BACKGROUND", nil, 1) -- the rim (bronze, or gold when active)
+	b.rim:SetAllPoints()
+	b.slotBg = b:CreateTexture(nil, "BACKGROUND", nil, 2) -- the dark slot
+	b.slotBg:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+	b.slotBg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+	b.icon = b:CreateTexture(nil, "ARTWORK")
+	b.icon:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+	b.icon:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+	b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+	local pushed = b:CreateTexture(nil, "OVERLAY")
+	pushed:SetColorTexture(0, 0, 0, 0.45)
+	pushed:SetAllPoints(b.icon)
+	if b.SetPushedTexture then b:SetPushedTexture(pushed) end
+	local hl = b:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+	hl:SetBlendMode("ADD")
+	hl:SetAllPoints(b.icon)
+	if b.SetHighlightTexture then b:SetHighlightTexture(hl) end
+	b.hlTex = hl
+	b.activeTex = b:CreateTexture(nil, "OVERLAY", nil, 1) -- active (game frame look): a gold light over the icon
+	b.activeTex:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+	b.activeTex:SetBlendMode("ADD")
+	b.activeTex:SetAllPoints(b.icon)
+	b.activeTex:Hide()
+
+	b.cd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+	b.cd:SetAllPoints(b.icon)
+	if b.cd.SetHideCountdownNumbers then b.cd:SetHideCountdownNumbers(true) end
+	if b.cd.SetDrawEdge then b.cd:SetDrawEdge(false) end
+	-- the time left on the buff the button gives, in the game's countdown numbers: a cooldown frame that draws only
+	-- its numbers (no sweep: the button is not on cooldown)
+	b.buffCd = CreateFrame("Cooldown", nil, b, "CooldownFrameTemplate")
+	b.buffCd:SetAllPoints(b.icon)
+	if b.buffCd.SetDrawSwipe then b.buffCd:SetDrawSwipe(false) end
+	if b.buffCd.SetDrawEdge then b.buffCd:SetDrawEdge(false) end
+	if b.buffCd.SetDrawBling then b.buffCd:SetDrawBling(false) end
+	if b.buffCd.SetHideCountdownNumbers then b.buffCd:SetHideCountdownNumbers(false) end
+
+	-- the ready glow, the texts and the marks sit above the cooldown sweep
+	local k = size / 36
+	b.over = CreateFrame("Frame", nil, b)
+	b.over:SetAllPoints()
+	b.over:SetFrameLevel((b.cd:GetFrameLevel() or 1) + 2)
+	b.over:EnableMouse(false)
+	b.glow = b.over:CreateTexture(nil, "OVERLAY")
+	b.glow:SetTexture("Interface\\Buttons\\UI-ActionButton-Border")
+	b.glow:SetBlendMode("ADD")
+	b.glow:SetVertexColor(1, 0.82, 0.2, 1)
+	b.glow:SetPoint("CENTER", b, "CENTER", 0, 0)
+	b.glow:SetSize(66 * k, 66 * k)
+	b.glow:Hide()
+	local ok, ag = pcall(b.glow.CreateAnimationGroup, b.glow)
+	if ok and ag then -- a slow pulse while a trinket is ready
+		pcall(function()
+			local a = ag:CreateAnimation("Alpha")
+			a:SetFromAlpha(1)
+			a:SetToAlpha(0.35)
+			a:SetDuration(0.9)
+			ag:SetLooping("BOUNCE")
+		end)
+		b.glowAnim = ag
+	end
+	b.count = text(b.over, 13, 1, 1, 1, "OUTLINE", "RIGHT", NUM_FONT, NumberFontNormal)
+	b.count:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -2, 2)
+	b.key = text(b.over, 10, 0.9, 0.9, 0.9, "OUTLINE", "RIGHT", NUM_FONT, NumberFontNormalSmall)
+	b.key:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -3)
+	b.buff = text(b.over, 10, 1, 1, 1, "OUTLINE", "LEFT", NUM_FONT) -- "+": a buff without an end is on
+	b.buff:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 3, 3)
+	b.pend = b.over:CreateTexture(nil, "OVERLAY")
+	b.pend:SetTexture("Interface\\Icons\\INV_Misc_PocketWatch_01") -- the watch: waits for the end of combat
+	b.pend:SetTexCoord(0.08, 0.92, 0.08, 0.92)
+	b.pend:SetSize(13, 13)
+	b.pend:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+	b.pend:Hide()
+
+	b:SetScript("OnEnter", function(self)
+		showTip(self)
+		Dock.leaveScrolls(self)
+	end)
+	b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	if name then allButtons[#allButtons + 1] = b end
+	painted[#painted + 1] = b
+	paintButton(b)
+	return b
+end
+
+local ACTION_ATTRS = { "type1", "item1", "unit1", "spell1", "target-slot1", "macrotext1",
+	"type2", "item2", "unit2", "spell2", "target-slot2" }
+
+-- What a secure button does: an entry { item = id }, { spell = id } or { slot = inventory slot }, nil for nothing.
+-- Out of combat only.
+-- opts: unit1/unit2 (on whom), slot1/slot2 (the weapon slot a poison or stone goes on), feed (the item is pet food:
+-- the button casts Feed Pet on it).
+local function assign(b, e, opts)
+	for _, a in ipairs(ACTION_ATTRS) do b:SetAttribute(a, nil) end
+	b.entry = e
+	b.itemID = e and e.item or nil
+	b.spellID = e and e.spell or nil
+	if not e then return end
+	opts = opts or {}
+	if e.slot then
+		b:SetAttribute("type1", "item")
+		b:SetAttribute("item1", tostring(e.slot))
+	elseif e.item and opts.feed then
+		b:SetAttribute("type1", "macro")
+		b:SetAttribute("macrotext1", "/cast " .. (Core.spellName(ns.FEED_PET) or "Feed Pet") .. "\n/use item:" .. e.item)
+	elseif e.item then
+		local item = "item:" .. e.item
+		b:SetAttribute("type1", "item")
+		b:SetAttribute("item1", item)
+		if opts.unit1 then b:SetAttribute("unit1", opts.unit1) end
+		if opts.slot1 then b:SetAttribute("target-slot1", opts.slot1) end
+		if opts.unit2 or opts.slot2 then
+			b:SetAttribute("type2", "item")
+			b:SetAttribute("item2", item)
+			if opts.unit2 then b:SetAttribute("unit2", opts.unit2) end
+			if opts.slot2 then b:SetAttribute("target-slot2", opts.slot2) end
+		end
+	elseif e.spell then
+		-- an attack or defense spell: a lower rank you put there casts that rank (its tooltip says which: tipRank); the
+		-- highest is cast by name. (Not professions, mounts or conjures: always by name.)
+		local key = b.group and b.group.key
+		local cast
+		if key == "strike" or key == "guard" then cast = ns.Ranks.lower(e.spell) end
+		b:SetAttribute("type1", "spell")
+		b:SetAttribute("spell1", cast or Core.spellName(e.spell) or e.spell)
+	end
+end
+
+local function setGlow(b, on)
+	on = on and true or false
+	if b.glowOn == on then return end
+	b.glowOn = on
+	if on then
+		b.glow:Show()
+		if b.glowAnim and not b.glowAnim:IsPlaying() then b.glowAnim:Play() end
+	else
+		if b.glowAnim then b.glowAnim:Stop() end
+		b.glow:Hide()
+	end
+end
+
+-- Countdown numbers: the game's own, on its cooldown frames, while its option shows them (Options > Action Bars > Show
+-- numbers for cooldowns: CVar countdownForCooldowns). A time on the docks then looks like one on the action bars, and a
+-- cooldown hidden from addons in combat still shows its seconds. With that option off: our own text, in the same place.
+function Dock.gameNumbers()
+	if not GetCVar then return false end
+	local ok, v = pcall(GetCVar, "countdownForCooldowns")
+	return ok and (v == "1" or v == 1 or v == true)
+end
+
+-- spell: the spell the button casts (its cooldown can come as the game's duration object)
+local function setCooldown(b, start, dur, enable, spell)
+	b.cdStart, b.cdDur, b.cdHidden = nil, nil, nil
+	if secret(start) or secret(dur) or secret(enable) then
+		-- hidden from addons (cooldowns restricted: combat). The cooldown frame refuses hidden numbers from an addon
+		-- (SetCooldown); a spell's cooldown comes as the game's duration object instead, which it takes as it is.
+		b.cdHidden = true
+		local d = spell and Core.spellCooldownDuration(spell)
+		if d and b.cd.SetCooldownFromDurationObject then
+			pcall(b.cd.SetCooldownFromDurationObject, b.cd, d, true)
+		else
+			pcall(b.cd.SetCooldown, b.cd, start, dur)
+		end
+		return
+	end
+	local on = type(start) == "number" and type(dur) == "number" and start > 0 and dur > 1.5 and enable ~= 0 and enable ~= false
+	if on then
+		b.cd:SetCooldown(start, dur)
+		b.cdStart, b.cdDur = start, dur
+	else
+		if b.cd.Clear then b.cd:Clear() else b.cd:SetCooldown(0, 0) end
+	end
+end
+
+-- One time on a button, always the game's own (no text of ours): its cooldown, the game's sweep, with the game's
+-- countdown numbers as its "Show numbers for cooldowns" option says, like the action bars; else the time left on the
+-- buff it gives (a scroll's, Well Fed on the food, the weapon's enchant) in the game's countdown numbers, without a
+-- sweep. game: Dock.gameNumbers(), read once by tick() for every button.
+function Dock.showTime(b, now, game)
+	if game == nil then game = Dock.gameNumbers() end
+	if b.cd.SetHideCountdownNumbers then b.cd:SetHideCountdownNumbers(not game) end
+	local cdLeft = b.cdStart and b.cdStart + b.cdDur - now
+	if cdLeft and cdLeft <= 0 then cdLeft = nil end
+	local buffLeft = not (cdLeft or b.cdHidden) and b.buffEnd and b.buffEnd - now or nil
+	if buffLeft and buffLeft <= 0 then buffLeft = nil end
+	if buffLeft then
+		if not b.buffCdEnd or math.abs(b.buffCdEnd - b.buffEnd) > 0.5 then -- (set again only when the end moves)
+			b.buffCdEnd = b.buffEnd
+			b.buffCd:SetCooldown(now, buffLeft)
+		end
+	elseif b.buffCdEnd then
+		b.buffCdEnd = nil
+		if b.buffCd.Clear then b.buffCd:Clear() else b.buffCd:SetCooldown(0, 0) end
+	end
+end
+
+-- icon, count (nil: none), start, duration, enabled
+local function entryInfo(e)
+	if not e then return nil end
+	if e.slot then
+		local id = Core.equippedTrinket(e.slot)
+		local icon = id and ((GetInventoryItemTexture and GetInventoryItemTexture("player", e.slot)) or select(4, Core.itemInfo(id)))
+		local s, d, en
+		if GetInventoryItemCooldown then s, d, en = GetInventoryItemCooldown("player", e.slot) end
+		return icon or EMPTY_TRINKET, nil, s, d, en
+	elseif e.item then
+		local s, d, en
+		if Core.itemCooldown then s, d, en = Core.itemCooldown(e.item) end
+		return select(4, Core.itemInfo(e.item)), Core.count(e.item), s, d, en
+	elseif e.spell then
+		local s, d, en = Core.spellCooldown(e.spell)
+		return Core.spellIcon(e.spell), nil, s, d, en
+	end
+end
+
+-- Icon, count, cooldown, fade, buff, glow and rim of one button. Any time, in combat too.
+local function refreshButton(b)
+	local e = b.entry
+	if b.represent then e = b.represent() end -- a drawer's slot shows one of its entries
+	b.shownEntry = e
+	local icon, count, start, dur, enable = entryInfo(e)
+	b.icon:SetTexture(icon or b.emptyIcon or QUESTION)
+	setCooldown(b, start, dur, enable, e and e.spell)
+
+	local fade, grey = 1, false
+	if not e and b.emptyIcon then fade, grey = 0.5, true end -- an empty shelf: drop something on it
+	if b.kind == "next" then
+		local _, missing = nextScroll()
+		b.count:SetText(missing > 0 and missing or "")
+		if missing == 0 then fade, grey = 0.45, true end
+	elseif type(count) == "number" then
+		b.count:SetText(b.noCount and "" or count)
+		if count == 0 then fade, grey = 0.45, true end
+	else
+		b.count:SetText("")
+	end
+	if e and e.conjure then fade, grey = 0.45, true end -- a mage's conjure spell for what is not in the bags
+	-- a buff the button gives: a scroll's buff, Well Fed on the food drawer, the main hand enchant on the weapon drawer.
+	-- Its time is written here at once, not left to tick(): a refresh comes on every aura and cooldown event, several
+	-- times a second while you eat, and an empty text until the next tick made the time blink.
+	b.buffEnd = nil
+	local left = b.buffLeft and b.buffLeft(e)
+	if left then
+		fade = math.min(fade, 0.6)
+		if left ~= math.huge then b.buffEnd = GetTime() + left end
+	end
+	b.buff:SetText(left == math.huge and "+" or "")
+	Dock.showTime(b, GetTime())
+	b.icon:SetDesaturated(grey)
+	b.icon:SetAlpha(fade)
+	setGlow(b, b.glows and b.glows(e) or false)
+	setRim(b, b.kind == "next" or (e ~= nil and e.spell ~= nil and spellActive(e.spell)))
+	b.pend:SetShown(b.pending and b.pending(e) ~= nil or false)
+end
+
+-- Seconds on cooldowns and buffs, four times a second.
+local function tick()
+	if not dock or not dock:IsShown() then return end
+	local now, game = GetTime(), Dock.gameNumbers()
+	for _, b in ipairs(shown) do
+		if b.liveGlow then setGlow(b, b.glows(b.shownEntry)) end -- low mana, an unhappy pet
+		if (b.cdStart and b.cdStart + b.cdDur <= now) or (b.buffEnd and b.buffEnd <= now) then
+			refreshButton(b) -- a cooldown or a buff ended
+		elseif b.cdStart or b.buffEnd then
+			Dock.showTime(b, now, game)
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Directions. A popup opens "away" from the dock (up or down for a horizontal dock, left or right for a vertical
+-- one) and grows along it, both toward the middle of the screen, so it stays on the screen.
+
+local VEC = { UP = { 0, 1 }, DOWN = { 0, -1 }, RIGHT = { 1, 0 }, LEFT = { -1, 0 } }
+local FLIP = { TOP = "BOTTOM", BOTTOM = "TOP", LEFT = "RIGHT", RIGHT = "LEFT" }
+local OPPOSITE = { UP = "DOWN", DOWN = "UP", LEFT = "RIGHT", RIGHT = "LEFT" }
+local ROTATION = { UP = 0, LEFT = math.pi / 2, DOWN = math.pi, RIGHT = -math.pi / 2 }
+
+local function vertical(d) return d == "UP" or d == "DOWN" end
+
+local function computeDirs(D)
+	D = D or dock
+	local right, up = true, true
+	local cx, cy = D:GetCenter()
+	local w, h = UIParent:GetWidth(), UIParent:GetHeight()
+	if type(cx) == "number" and type(cy) == "number" and type(w) == "number" and type(h) == "number" and w > 0 then
+		local s = D:GetScale() or 1
+		right, up = cx * s <= w / 2, cy * s <= h / 2
+	end
+	if (D.cfg or db).vertical then return right and "RIGHT" or "LEFT", up and "UP" or "DOWN" end
+	return up and "UP" or "DOWN", right and "RIGHT" or "LEFT"
+end
+
+-- Popups and menus open from the dock their slot sits on: its directions and lines of buttons (set by relayout).
+local function useDock(D)
+	D = D or dock
+	docks.cur = D
+	away, screenGrow, lineCount = D.away or away, D.screenGrow or screenGrow, D.lineCount or 1
+	grow = screenGrow
+end
+
+-- The popup corner next to the dock: vertical part, horizontal part.
+local function corner()
+	local v = vertical(away) and away or grow
+	local h = vertical(away) and grow or away
+	return (v == "UP" and "BOTTOM" or "TOP"), (h == "RIGHT" and "LEFT" or "RIGHT")
+end
+
+-- From a slot's edge to the dock's edge, on the side popups open: past the other lines of buttons on that side.
+-- Line 0 is the top row (the left column when vertical).
+local function edgeGap(slot)
+	local k = slot and slot.line or 0
+	local beyond = (away == "UP" or away == "LEFT") and k or math.max(0, lineCount - 1 - k)
+	local gap = PAD + beyond * (labelH() + SIZE + LINE_GAP)
+	if away == "UP" then gap = gap + labelH() end
+	return gap
+end
+
+-- Puts a popup next to a slot: gap away from it, shifted back along the dock by shift.
+local function anchorPop(pop, slot, gap, shift)
+	local V, H = corner()
+	local sV, sH = V, H
+	if vertical(away) then sV = FLIP[V] else sH = FLIP[H] end
+	local a, g = VEC[away], VEC[grow]
+	pop:ClearAllPoints()
+	pop:SetPoint(V .. H, slot, sV .. sH, a[1] * gap - g[1] * shift, a[2] * gap - g[2] * shift)
+end
+
+-- A button inside a popup: a steps away from the dock, c steps along it (extra pixels along it).
+local function cell(pop, b, a, c, extra)
+	local V, H = corner()
+	local av, gv = VEC[away], VEC[grow]
+	local step = SIZE + GAP
+	local sx = av[1] ~= 0 and av[1] or gv[1]
+	local sy = av[2] ~= 0 and av[2] or gv[2]
+	local x = sx * POP_PAD + (av[1] * a + gv[1] * c) * step + gv[1] * (extra or 0)
+	local y = sy * POP_PAD + (av[2] * a + gv[2] * c) * step + gv[2] * (extra or 0)
+	b:ClearAllPoints()
+	b:SetPoint(V .. H, pop, V .. H, x, y)
+end
+
+-- A popup's size for `along` cells away from the dock and `across` cells along it.
+local function sizePop(pop, along, across, extra)
+	local step = SIZE + GAP
+	local a = 2 * POP_PAD + along * step - GAP
+	local c = 2 * POP_PAD + across * step - GAP + (extra or 0)
+	if vertical(away) then pop:SetSize(c, a) else pop:SetSize(a, c) end
+end
+
+local function point(tex, dir)
+	if tex.SetRotation then
+		tex:SetTexture(ARROW_UP)
+		pcall(tex.SetRotation, tex, ROTATION[dir])
+	else
+		tex:SetTexture(dir == "DOWN" and ARROW_DOWN or ARROW_UP)
+	end
+end
+
+-- Closed, an arrow points where its popup opens; open, back toward the dock.
+local function updateArrows()
+	for _, t in ipairs(toggles) do
+		local a = (t.group and t.group.main.dockAt or dock).away or away -- its own dock's
+		point(t.arrow, t.pop:IsShown() and OPPOSITE[a] or a)
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Popups and their toggles. A toggle is a secure handler: it opens and closes its popup in combat too. A drawer
+-- (autoClose) is closed by the game 15 seconds after the mouse leaves it (RegisterAutoHide). Without the secure
+-- handlers (an old client) a popup opens out of combat only and a timer closes it.
+
+local function closeLater(pop, sec)
+	pop.token = (pop.token or 0) + 1
+	local token = pop.token
+	C_Timer.After(sec, function()
+		if pop.token ~= token or not pop:IsShown() then return end
+		if InCombatLockdown() then pop.closeAfterCombat = true else pop:Hide() end
+	end)
+end
+
+local function afterToggle(t)
+	updateArrows()
+	-- another drawer closed the list (only its own arrow keeps it open: a list a hover opened is not kept)
+	if G.scroll and not G.scroll.pop:IsShown() then db.scrollsOpen = false end -- another drawer closed the list
+	if t.onToggle then t.onToggle() end
+	if t.pop:IsShown() and t.autoClose and not t.autoHide then closeLater(t.pop, DRAWER_OPEN) end
+	if GameTooltip:IsOwned(t) then showTip(t) end
+end
+
+local function makePop(name)
+	local pop = CreateFrame("Frame", name, dock, BD)
+	panel(pop)
+	pop:SetFrameStrata(STRATA)
+	pop:SetFrameLevel((dock:GetFrameLevel() or 1) + 10)
+	pop:SetClampedToScreen(true)
+	pop:Hide()
+	pop:SetScript("OnShow", function()
+		updateArrows()
+		if escFrame and not escFrame:IsShown() then escFrame:Show() end
+	end)
+	pop:SetScript("OnHide", function()
+		pop.closeAfterCombat = nil
+		pop.token = (pop.token or 0) + 1
+		updateArrows()
+		if not escFrame then return end
+		for _, t in ipairs(toggles) do
+			if t.pop:IsShown() then return end
+		end
+		escFrame:Hide()
+	end)
+	return pop
+end
+
+-- The small button on a slot's corner: the slot uses its item, the corner opens the drawer with the rest.
+local function makeToggle(name, pop, autoClose)
+	local secure = SecureHandler_OnClick ~= nil
+	local tpl = secure and "SecureHandlerClickTemplate" or nil
+	local t = CreateFrame("Button", name, dock, tpl)
+	t:SetSize(CORNER, CORNER)
+	t:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	t.corner = true
+	t.arrow = t:CreateTexture(nil, "ARTWORK")
+	t.arrow:SetAllPoints()
+	local hl = t:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+	hl:SetBlendMode("ADD")
+	hl:SetAllPoints()
+	t:SetScript("OnEnter", function(self)
+		showTip(self)
+		Dock.leaveScrolls(self)
+	end)
+	t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	t.isToggle, t.pop, t.autoClose = true, pop, autoClose
+	t.autoHide = secure and autoClose and type(RegisterAutoHide) == "function"
+	if secure then
+		t:SetFrameRef("pop", pop)
+		t:SetAttribute("_onclick", t.autoHide and ns.SNIPPETS.drawer or ns.SNIPPETS.toggle)
+		t:HookScript("OnClick", function() afterToggle(t) end)
+	else
+		t:SetScript("OnClick", function()
+			if InCombatLockdown() then
+				Core.Print(L("Savaşta açılamıyor; savaştan sonra dene.", "Cannot open in combat; try after combat."))
+				return
+			end
+			if pop:IsShown() then
+				pop:Hide()
+			else
+				for _, o in ipairs(toggles) do
+					if o ~= t and o.pop:IsShown() then o.pop:Hide() end
+				end
+				pop:Show()
+			end
+			afterToggle(t)
+		end)
+	end
+	point(t.arrow, away)
+	toggles[#toggles + 1] = t
+	return t
+end
+
+-- Every other dock button closes a scroll list a hover opened when the mouse goes onto it: SNIPPETS.unpeek around its
+-- OnEnter, in combat too (once, when the dock is built; out of combat Dock.leaveScrolls does it as well).
+function Dock.wrapUnpeek()
+	local sg = G.scroll
+	if not (sg and SecureHandlerWrapScript and sg.toggle:GetAttribute("_onclick")) then return end
+	local function wrap(f)
+		if not f or f == sg.main or f == sg.toggle or f.unpeek then return end
+		local p = f
+		while p do
+			if p == sg.pop then return end -- (the list's own buttons)
+			p = p.GetParent and p:GetParent()
+		end
+		local ok, protected = pcall(f.IsProtected, f)
+		if not (ok and protected) then return end
+		f.unpeek = pcall(SecureHandlerWrapScript, f, "OnEnter", sg.toggle, ns.SNIPPETS.unpeek)
+	end
+	for _, b in ipairs(allButtons) do wrap(b) end
+	for _, t in ipairs(toggles) do wrap(t) end
+end
+
+-- Every secure toggle knows the other popups, so its snippet can close them (once, when the dock is built).
+local function linkToggles()
+	for _, t in ipairs(toggles) do
+		if t:GetAttribute("_onclick") then
+			local n = 0
+			for _, o in ipairs(toggles) do
+				if o ~= t then
+					n = n + 1
+					t:SetFrameRef("other" .. n, o.pop)
+				end
+			end
+			t:SetAttribute("others", n)
+		end
+	end
+end
+
+-- Shift + hover (or Shift pressed over a slot): its drawer opens, and closes DRAWER_PEEK seconds after the mouse leaves
+-- it and the slot. Out of combat here; in combat the secure wrapper around the slot's OnEnter does it.
+local function peek(g)
+	local t = g.toggle
+	if not (t and t.peek) or g.pop:IsShown() or InCombatLockdown() then return end
+	if t:GetAttribute("_onclick") and SecureHandlerExecute then
+		SecureHandlerExecute(t, ns.SNIPPETS.peek)
+	else
+		for _, o in ipairs(toggles) do
+			if o ~= t and o.pop:IsShown() then o.pop:Hide() end
+		end
+		g.pop:Show()
+		closeLater(g.pop, DRAWER_OPEN)
+	end
+	if G.scroll and not G.scroll.pop:IsShown() then db.scrollsOpen = false end -- another drawer closed the list
+end
+
+-- The mouse went onto a dock button (f): a scroll list a hover opened closes when f is not its slot, its arrow or one
+-- of its own buttons (the arrow keeps it open: db.scrollsOpen). Out of combat; in combat SNIPPETS.unpeek does it.
+function Dock.leaveScrolls(f)
+	local sg = G.scroll
+	if not (sg and sg.pop:IsShown()) or db.scrollsOpen or InCombatLockdown() then return end
+	local p = f
+	while p do
+		if p == sg.pop or p == sg.main or p == sg.toggle then return end
+		p = p.GetParent and p:GetParent()
+	end
+	sg.away = nil
+	sg.pop:Hide()
+end
+
+-- Which drawers Shift + hover opens: the ones whose drawer button is on the dock (set by relayout, out of combat).
+local function setPeek(t, on)
+	t.peek = on and true or false
+	if t:GetAttribute("_onclick") then t:SetAttribute("peek", t.peek) end
+end
+
+-- Right click on a popup button (or Shift + right click on a shelf's main button).
+local function onRight(b, shift)
+	local g = b.group
+	if not g then return end
+	if g.key == "trinket" then
+		if b.entry and b.entry.slot then Dock.toggleFlyout(b.entry.slot) end
+	elseif g.key == "spell" and b.spellID then
+		if b.kind ~= "main" then
+			db.rangedFirst = b.spellID ~= ns.ATTACK
+			Dock.relayout()
+		end
+	elseif (g.key == "strike" or g.key == "guard") and b.spellID then
+		if shift then
+			Core.removeFromSpellDrawer(g.key, b.spellID)
+		elseif b.kind ~= "main" then
+			Core.firstInSpellDrawer(g.key, b.spellID)
+		end
+		Dock.relayout()
+	elseif (g.key == "mount" or g.key == "companion") and b.entry then
+		if shift then
+			Core.hideInCollection(g.key, b.entry)
+		elseif b.kind ~= "main" then
+			Core.setCollectionMain(g.key, b.entry)
+		end
+		Dock.relayout()
+	end
+end
+
+local function popClick(self, button, down)
+	if down then return end
+	if button == "RightButton" then
+		onRight(self, IsShiftKeyDown())
+	elseif button == "LeftButton" and self.group and self.group.autoClose and not IsShiftKeyDown() then
+		-- used: the drawer closes a moment later (in combat the game's 15 seconds close it)
+		if not InCombatLockdown() and self.drawerPop:IsShown() then closeLater(self.drawerPop, 1) end
+	end
+end
+
+local function mainClick(self, button, down)
+	if down or button ~= "RightButton" then return end
+	if IsShiftKeyDown() then
+		onRight(self, true)
+	elseif self.group and self.group.key == "trinket" then
+		onRight(self, false) -- the trinket swap menu
+	end
+end
+
+-- A popup group: a main button on the dock (it uses its item) and the popup with the rest, opened by the arrow on the
+-- main button's corner (named ...Drawer for a drawer, ...Toggle for a shelf, as the key bindings know them).
+local function makeGroup(key, name, style, autoClose, max, buttonName)
+	local g = { key = key, current = {}, buttons = {}, list = {}, autoClose = autoClose }
+	g.pop = makePop("DocksForever" .. name .. "Pop")
+	g.main = makeButton("DocksForever" .. name .. "Main", dock, true)
+	g.main.group, g.main.kind = g, "main"
+	g.main:HookScript("OnClick", mainClick)
+	g.toggle = makeToggle("DocksForever" .. name .. (style == "drawer" and "Drawer" or "Toggle"), g.pop, autoClose)
+	g.toggle.group = g
+	if autoClose then
+		-- Shift + hover over the slot opens the drawer: the game's secure wrapper (in combat too); else peek()
+		local secure = g.toggle:GetAttribute("_onclick") and SecureHandlerWrapScript and true or false
+		if secure then
+			g.toggle:SetFrameRef("main", g.main)
+			SecureHandlerWrapScript(g.main, "OnEnter", g.toggle, ns.SNIPPETS.peek)
+		end
+		g.main:HookScript("OnEnter", function()
+			if not secure and IsShiftKeyDown() then peek(g) end
+			if G.scroll and not G.scroll.pop:IsShown() then db.scrollsOpen = false end -- the drawer closed the list
+		end)
+	end
+	for i = 1, max do
+		local b = makeButton(buttonName and buttonName(i) or ("DocksForever" .. name .. i), g.pop, true)
+		b.group, b.kind, b.drawerPop = g, "pop", g.pop
+		b:HookScript("OnClick", popClick)
+		g.buttons[i] = b
+	end
+	G[key] = g
+	return g
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Tooltip
+
+local DRAWERS = { trinket = true, spell = true, strike = true, guard = true, heal = true, mana = true, food = true, water = true, petfood = true, weapon = true,
+	bandage = true, bomb = true, prof = true }
+
+-- Everything a drawer holds: the one on the dock and the rest.
+local function total(g) return #g.current + (g.main.entry and 1 or 0) end
+
+local function orderHint()
+	tipLine(L("Shift + sürükle: başka biriyle yer değiştir (bardakinin üstüne bırak: barda o dursun)",
+		"Shift + drag: swap places with another (drop it on the one on the dock: it stays on the dock)"), 0.7, 0.7, 0.7)
+end
+
+-- Our tooltips go where the game puts its own (bottom right, or where you moved it), not over the dock and the screen;
+-- by default a bit left of it (Settings: db.tipPos), or next to the button.
+local function tipOwner(b)
+	local where = db and db.tipPos or "left"
+	if where == "button" or not GameTooltip_SetDefaultAnchor then
+		GameTooltip:SetOwner(b, "ANCHOR_TOPRIGHT")
+		return
+	end
+	GameTooltip_SetDefaultAnchor(GameTooltip, b)
+	local shift = (where == "left" and 200) or (where == "left2" and 400) or nil
+	local p, rel, rp, x, y = GameTooltip:GetPoint(1)
+	if shift and p then
+		GameTooltip:ClearAllPoints()
+		GameTooltip:SetPoint(p, rel, rp, (tonumber(x) or 0) - shift, tonumber(y) or 0)
+	end
+end
+
+-- On a slot whose drawer holds n more: how to open it
+local function cornerHint(n)
+	tipLine(L("Köşedeki ok ya da Shift + üzerine gel: çekmeceyi aç (", "The arrow on its corner, or Shift + hover: open the drawer (")
+		.. n .. ")", 0.7, 0.7, 0.7)
+end
+
+-- On the dock's own buttons (not in drawers): how to move the dock D (each dock has its own lock)
+local function moveHint(D)
+	if (D and D.cfg or db).locked then
+		tipLine(L("Alt + sağ tık: menü", "Alt + right click: the menu"), 0.5, 0.5, 0.5)
+	else
+		tipLine(L("Alt + sürükle: dock'u taşı · Alt + sağ tık: menü", "Alt + drag: move the dock · Alt + right click: the menu"), 0.5, 0.5, 0.5)
+	end
+	if Dock.dockCount() > 1 then
+		tipLine(L("Shift + Alt + sağ tık: bu rafı sonraki dock'a taşı", "Shift + Alt + right click: move this shelf to the next dock"), 0.5, 0.5, 0.5)
+	end
+end
+
+local function drawerTip(b, g)
+	GameTooltip:AddLine(T(L("Çekmece: ", "Drawer: ") .. title(g.key)), 1, 0.82, 0)
+	if g.key == "trinket" then
+		for _, slot in ipairs(ns.TRINKET_SLOTS) do
+			local id = Core.equippedTrinket(slot)
+			local state, r, gg, bb = trinketState(slot)
+			GameTooltip:AddDoubleLine((id and Core.itemInfo(id)) or T(L("Yuva ", "Slot ") .. slot), T(state), 1, 1, 1, r, gg, bb)
+		end
+	elseif g.key == "food" then
+		tipLine(L("Buff veren yemek: ", "Buff food: ") .. total(g))
+		local left = wellFedLeft()
+		if left then
+			tipLine(Core.wellFedName() .. ": " .. (left == math.huge and "+" or Parser.fmtTime(left)), 0.4, 1, 0.4)
+		else
+			tipLine(Core.wellFedName() .. L(" üstünde değil", ": not on you"), 1, 0.6, 0.2)
+		end
+	elseif g.key == "weapon" then
+		local mh, oh = weaponEnchants()
+		tipLine(L("Sağ el: ", "Main hand: ") .. (mh and Parser.fmtTime(mh) or L("yok", "none")), mh and 0.4 or 1, mh and 1 or 0.6, mh and 0.4 or 0.2)
+		tipLine(L("Sol el: ", "Off hand: ") .. (oh and Parser.fmtTime(oh) or L("yok", "none")), oh and 0.4 or 1, oh and 1 or 0.6, oh and 0.4 or 0.2)
+	elseif g.key == "bandage" then
+		tipLine(L("Bandaj: ", "Bandages: ") .. total(g))
+	elseif g.key == "prof" then
+		tipLine(L("Bildiğin meslek: ", "Professions you know: ") .. total(g))
+	elseif g.key == "spell" then
+		tipLine(L("Barda biri, çekmecede diğeri (menzilli / yakın)", "One on the dock, the other in the drawer (ranged / melee)"))
+
+	elseif g.key == "strike" or g.key == "guard" then
+		tipLine(title(g.key) .. ": " .. total(g) .. L(" büyü", " spells"))
+		tipLine(L("Büyü kitabından dock'a sürükle: hasar verenler saldırıya, kalkan ve korumalar buraya.",
+			"Drag spells from your spellbook onto the dock: damage goes to offense, shields and wards to protection."), 0.7, 0.7, 0.7)
+	elseif g.key == "heal" or g.key == "mana" or g.key == "bomb" then
+		tipLine(title(g.key) .. ": " .. total(g) .. L(" çeşit", " kinds"))
+	elseif g.key == "water" then
+		tipLine(L("Su ve üretilmiş yemek: ", "Water and conjured food: ") .. total(g) .. L(" çeşit", " kinds"))
+		if Core.bestConjure(ns.CONJURE_WATER) then
+			tipLine(L("Ctrl + sol tık: su üret · Ctrl + sağ tık: yemek üret", "Ctrl + left click: conjure water · Ctrl + right click: food"), 0.6, 0.8, 1)
+		end
+		local p = manaPercent()
+		if p then tipLine(L("Mana: %", "Mana: ") .. math.floor(p * 100 + 0.5) .. L("", "%"), 0.5, 0.7, 1) end
+		local left = drinkLeft()
+		if left then tipLine(L("İçiyorsun: ", "Drinking: ") .. Parser.fmtTime(left), 0.4, 1, 0.4) end
+		tipLine(L("Savaş dışında mana yarının altındaysa parlar.", "Glows out of combat while your mana is below half."), 0.7, 0.7, 0.7)
+	elseif g.key == "petfood" then
+		local h = petHappiness()
+		if h == nil then
+			tipLine(L("Petin yanında değil", "Your pet is not out"), 1, 0.6, 0.2)
+		else
+			local name = UnitName and UnitName("pet")
+			if secret(name) then name = nil end
+			local moods = { { L("mutsuz", "unhappy"), 1, 0.3, 0.3 }, { L("memnun", "content"), 1, 0.82, 0 }, { L("mutlu", "happy"), 0.4, 1, 0.4 } }
+			local m = moods[h]
+			GameTooltip:AddDoubleLine(T(name or L("Pet", "Pet")), m and T(m[1]) or "", 1, 1, 1, m and m[2] or 1, m and m[3] or 1, m and m[4] or 1)
+			if GetPetFoodTypes then
+				local ok, a, b2, c2, d2, e2, f2 = pcall(GetPetFoodTypes)
+				local diet = ok and { a, b2, c2, d2, e2, f2 } or {}
+				local words = {}
+				for _, w in ipairs(diet) do if type(w) == "string" and not secret(w) then words[#words + 1] = w end end
+				if #words > 0 then tipLine(L("Yediği: ", "Eats: ") .. table.concat(words, ", "), 0.8, 0.8, 0.8) end
+			end
+		end
+		tipLine(L("Petin yemediği yemek çekmeceden kendiliğinden çıkar.", "Food your pet refuses leaves the drawer by itself."), 0.7, 0.7, 0.7)
+	end
+	tipLine(b.pop:IsShown() and L("Tıkla: kapat", "Click: close") or L("Tıkla: aç", "Click: open"))
+	tipLine(closeHint(), 0.7, 0.7, 0.7)
+end
+
+local function itemHints(b, g, e)
+	local key = g and g.key
+	if b.kind == "quest" then
+		tipLine(L("Görev eşyası · Sol tık: kullan", "Quest item · Left click: use"), 1, 0.82, 0)
+		tipLine(L("Çantana yenisi gelince burada çıkar; görev alıp götürünce kaybolur.",
+			"A new one shows here when it comes into your bags, and goes when the quest takes it."), 0.7, 0.7, 0.7)
+		tipLine(L("Shift + sürükle: başka bir görev eşyasıyla yer değiştir", "Shift + drag: swap places with another quest item"), 0.7, 0.7, 0.7)
+		if not db.locked then tipLine(L("Alt + sürükle: görev barını taşı", "Alt + drag: move the quest bar"), 0.5, 0.5, 0.5) end
+	elseif b.kind == "fav" then
+		tipLine(L("Sol tık: kullan", "Left click: use"))
+		tipLine(b.pinned and L("Senin eklediğin eşya", "Pinned by you") or L("En çok kullandıklarından öğrenildi", "Learned from your most used items"), 0.7, 0.7, 0.7)
+		tipLine(L("Sağ tık: dock'a eşya ekle", "Right click: add an item to the dock"), 0.7, 0.7, 0.7)
+		tipLine(L("Shift + sağ tık: dock'tan çıkar", "Shift + right click: take it off the dock"), 0.7, 0.7, 0.7)
+		tipLine(L("Shift + sürükle: başka bir eşyayla yer değiştir", "Shift + drag: swap places with another item"), 0.7, 0.7, 0.7)
+	elseif b.kind == "next" then
+		local s, missing = nextScroll()
+		tipLine(L("Her basışta eksik olan bir sonraki scroll'u kullanır.", "Each press uses the next scroll whose buff is missing."))
+		if s then
+			tipLine(L("Sıradaki: ", "Next: ") .. s.name .. "  (" .. missing .. L(" eksik)", " missing)"))
+		else
+			tipLine(L("Bütün scroll buff'ları üstünde.", "Every scroll buff is on you."), 0.4, 1, 0.4)
+		end
+	elseif key == "trinket" then
+		tipLine(L("Sol tık: kullan", "Left click: use"))
+		if #Core.bagTrinkets() > 0 then
+			tipLine(L("Sağ tık: çantadaki trinketlerle değiştir", "Right click: swap with a trinket from your bags"))
+		else
+			tipLine(L("Çantanda takılacak başka trinket yok", "No other trinkets in your bags"), 0.7, 0.7, 0.7)
+		end
+		local p = e and e.slot and Core.pending(e.slot)
+		if p then tipLine(L("Savaş bitince takılacak: ", "Equips after combat: ") .. (Core.itemInfo(p) or p), 1, 0.6, 0.2) end
+		orderHint()
+	elseif key == "scroll" and b.kind == "main" and b.spellID then -- Comprehend Scroll
+		tipLine(L("Sol tık: Comprehend Scroll (çözülmemiş bir scroll'u okur)", "Left click: Comprehend Scroll (reads an undeciphered scroll)"))
+		tipLine(L("Üzerine gel: scroll'ların açılır; önce atak ve polymorph, sonra silah buff'ları, en sonda teleport",
+			"Hover: your scrolls open; attack and polymorph first, then weapon buffs, teleports last"), 0.7, 0.7, 0.7)
+		tipLine(L("Köşedeki ok: listeyi açık tut / kapat", "The arrow on its corner: keep the list open / close it"), 0.7, 0.7, 0.7)
+	elseif key == "scroll" then
+		if b.kind == "main" then
+			tipLine(L("En çok kullandığın scroll", "Your most used scroll"), 1, 0.82, 0)
+			tipLine(L("Köşedeki ok: bütün scroll'ları aç / kapat", "The arrow on its corner: open / close all scrolls"), 0.7, 0.7, 0.7)
+		end
+		if e and e.item and Core.scrollKind(e.item) == 2 then -- a weapon buff: straight onto the weapon
+			tipLine(L("Sol tık: sağ el silahına · Sağ tık: sol el silahına", "Left click: main hand weapon · Right click: off hand weapon"))
+		else
+			tipLine(L("Sol tık: kendine · Sağ tık: hedefine", "Left click: yourself · Right click: your target"))
+		end
+		if b.kind == "main" then
+			tipLine(L("Bir scroll'u buraya Shift + sürükle: barda o dursun", "Shift + drag a scroll here: it stays on the dock"), 0.7, 0.7, 0.7)
+		else
+			orderHint()
+		end
+		local left = e and e.item and buffLeft(e.item)
+		if left then tipLine(L("Buff üstünde: ", "Buff on you: ") .. (left == math.huge and "+" or Parser.fmtTime(left)), 0.4, 1, 0.4) end
+	elseif key == "spell" then
+		if b.kind == "main" then tipLine(L("Yakın dövüş ve menzilli atak", "Melee and ranged attack"), 1, 0.82, 0) end
+		tipLine(L("Sol tık: aç / kapat", "Left click: start / stop"))
+		if b.kind ~= "main" then tipLine(L("Sağ tık: dock'a koy", "Right click: put it on the dock")) end
+		if b.kind == "main" and #g.current > 0 then cornerHint(#g.current) end
+		tipLine(L("Shift + sürükle: ikisinin yerini değiştir", "Shift + drag: swap the two"), 0.7, 0.7, 0.7)
+	elseif key == "strike" or key == "guard" then
+		if b.kind ~= "main" then tipLine(L("Sağ tık: dock'a koy", "Right click: put it on the dock")) end
+		tipLine(L("Sol tık: kullan", "Left click: cast"))
+		tipLine(L("Shift + sağ tık: çekmeceden çıkar", "Shift + right click: take it out of the drawer"), 0.7, 0.7, 0.7)
+		if b.kind == "main" and #g.current > 0 then
+			cornerHint(#g.current)
+		end
+		orderHint()
+		tipLine(L("Büyü eklemek: büyü kitabından dock'a sürükle", "To add a spell: drag it from your spellbook onto the dock"), 0.7, 0.7, 0.7)
+	elseif key == "mount" then
+		if b.kind == "main" then
+			tipLine(L("Sabit binek", "Fixed mount"), 1, 0.82, 0)
+		else
+			tipLine(L("Sağ tık: sabit binek yap", "Right click: make it the fixed mount"))
+		end
+		if e then tipLine(L("Sol tık: bin", "Left click: mount")) end
+		tipLine(L("Shift + sağ tık: çekmeceden çıkar", "Shift + right click: take it out of the drawer"), 0.7, 0.7, 0.7)
+		tipLine(L("Shift + sürükle: başka bir binekle yer değiştir", "Shift + drag: swap places with another mount"), 0.7, 0.7, 0.7)
+		tipLine(L("Binek eklemek: büyü kitabından ya da çantandan bu rafa sürükle", "To add a mount: drag it here from your spellbook or bags"), 0.7, 0.7, 0.7)
+		if Core.ridingLevel() == 0 then
+			tipLine(L("Riding yeteneğin yok: binek yuvası kapalı (40. seviyede bir Riding Instructor öğretir)",
+				"No riding skill: the mount slot is off (a Riding Instructor teaches it at level 40)"), 1, 0.3, 0.3)
+		elseif (Core.unridable or 0) > 0 then
+			tipLine(L("Riding yeteneğinin yetmediği binek: ", "Mounts your riding is not enough for: ") .. Core.unridable
+				.. L(" (gizli)", " (hidden)"), 1, 0.6, 0.2)
+		end
+	elseif key == "companion" then
+		if b.kind == "main" then
+			tipLine(L("Sabit süs peti", "Fixed companion pet"), 1, 0.82, 0)
+		else
+			tipLine(L("Sağ tık: sabit süs peti yap", "Right click: make it the fixed pet"))
+		end
+		if e then tipLine(L("Sol tık: çağır / gönder", "Left click: summon / dismiss")) end
+		tipLine(L("Shift + sağ tık: çekmeceden çıkar", "Shift + right click: take it out of the drawer"), 0.7, 0.7, 0.7)
+		orderHint()
+		tipLine(L("Süs peti eklemek: çantandan ya da büyü kitabından bu rafa sürükle", "To add a pet: drag it here from your bags or spellbook"), 0.7, 0.7, 0.7)
+	elseif key == "heal" then
+		tipLine(L("Sol tık: iç", "Left click: drink"))
+	elseif key == "mana" then
+		local gem = Core.bestConjure(ns.CONJURE_GEM)
+		if e and e.spell then
+			tipLine(L("Sol tık: üret (bu taş çantanda yok)", "Left click: conjure (this gem is not in your bags)"))
+		else
+			tipLine(L("Sol tık: kullan", "Left click: use"))
+		end
+		if gem then tipLine(L("Ctrl + sol tık: üret: ", "Ctrl + left click: conjure ") .. (Core.spellName(gem) or "?"), 0.6, 0.8, 1) end
+	elseif key == "bomb" then
+		tipLine(L("Sol tık: at (yere nişan al)", "Left click: throw (aim at the ground)"))
+	elseif key == "food" then
+		tipLine(L("Sol tık: ye", "Left click: eat"))
+	elseif key == "water" then
+		if e and e.spell then
+			tipLine(L("Sol tık: su üret (çantada su yok)", "Left click: conjure water (none in your bags)"))
+		elseif e and e.item and Core.isConjuredFood(e.item) then
+			tipLine(L("Sol tık: ye", "Left click: eat"))
+		else
+			tipLine(L("Sol tık: iç", "Left click: drink"))
+		end
+		local cw, cf = Core.bestConjure(ns.CONJURE_WATER), Core.bestConjure(ns.CONJURE_FOOD)
+		if cw then tipLine(L("Ctrl + sol tık: su üret (en yüksek rütbe)", "Ctrl + left click: conjure water (highest rank)"), 0.6, 0.8, 1) end
+		if cf then tipLine(L("Ctrl + sağ tık: yemek üret (en yüksek rütbe)", "Ctrl + right click: conjure food (highest rank)"), 0.6, 0.8, 1) end
+	elseif key == "petfood" then
+		tipLine(L("Sol tık: petine yedir (Feed Pet)", "Left click: feed it to your pet (Feed Pet)"))
+		tipLine(L("Petin yemezse bu yemek çekmeceden çıkar.", "If your pet refuses it, it leaves the drawer."), 0.7, 0.7, 0.7)
+	elseif key == "weapon" then
+		tipLine(L("Sol tık: sağ el silahına", "Left click: main hand weapon"))
+		tipLine(L("Sağ tık: sol el silahına", "Right click: off hand weapon"))
+	elseif key == "bandage" then
+		tipLine(L("Sol tık: kendine · Sağ tık: hedefine", "Left click: yourself · Right click: your target"))
+	elseif key == "prof" then
+		tipLine(L("Sol tık: meslek penceresini aç (ya da kullan)", "Left click: open its window (or use it)"))
+	end
+	if DRAWERS[key] and key ~= "trinket" and key ~= "spell" and key ~= "strike" and key ~= "guard" then
+		if b.kind == "main" and #g.current > 0 then
+			cornerHint(#g.current)
+		end
+		orderHint()
+	end
+	local on = b:GetParent()
+	if on and on.dockNo then moveHint(on) end
+end
+
+-- A spell's rank at the top right of its tooltip, grey, as the game's action bars show it ("Rank 8"): the dock's
+-- tooltip (SetSpellByID) leaves it out. Numbered ranks only (not a profession's "Journeyman").
+function Dock.tipRank(id)
+	local s = ns.Ranks.subtext(id)
+	local ok, numbered = pcall(string.match, s or "", "%d")
+	if not (ok and numbered) then return end
+	local right = _G[(GameTooltip:GetName() or "GameTooltip") .. "TextRight1"]
+	if not (right and right.SetText) then return end
+	right:SetText(s)
+	right:SetTextColor(0.5, 0.5, 0.5)
+	right:Show()
+end
+
+showTip = function(b)
+	local g = b.group
+	tipOwner(b)
+	if b.corner and DRAWERS[g.key] then
+		drawerTip(b, g)
+		GameTooltip:Show()
+		return
+	end
+	if b.corner then
+		GameTooltip:AddLine(T(title(g.key)), 1, 0.82, 0)
+		local n = g.key == "scroll" and #currentScrolls or #g.current
+		tipLine(b.pop:IsShown() and L("Tıkla: kapat", "Click: close") or (L("Tıkla: hepsini aç (", "Click: open all (") .. n .. ")"))
+		if g.autoClose then tipLine(closeHint(), 0.7, 0.7, 0.7) end
+		GameTooltip:Show()
+		return
+	end
+	if b == iconButton or b.emptyOf then -- the minimized dock's icon, or the one on a dock with nothing on it
+		local n = b.emptyOf and b.emptyOf.dockNo
+		GameTooltip:AddLine(n and ("Docks Forever · Dock " .. n) or "Docks Forever", 1, 0.82, 0)
+		if ((b.emptyOf or dock).cfg or db).collapsed then
+			tipLine(L("Sol tık: dock'u büyüt", "Left click: restore the dock"))
+		else
+			tipLine(L("Bu dock boş. Tıkla: raflardan birini buraya taşı", "This dock is empty. Click: move a shelf here"))
+		end
+		tipLine(L("Sağ tık: menü", "Right click: menu"))
+		if not ((b.emptyOf or dock).cfg or db).locked then tipLine(L("Sürükle: dock'u taşı", "Drag: move the dock"), 0.7, 0.7, 0.7) end
+		GameTooltip:Show()
+		return
+	end
+	local e = b.shownEntry or b.entry
+	-- No "Equipped" comparison tooltips beside ours: a trinket on the dock IS the equipped one, so the game would show
+	-- it again next to itself (bag items still compare, in the bags and in the swap menu). This is the game's own
+	-- switch (TooltipUtil.ShouldDoItemComparison); the game turns it off again when the tooltip hides.
+	GameTooltip.suppressAutomaticCompareItem = true
+	if e and e.slot then
+		if Core.equippedTrinket(e.slot) then
+			GameTooltip:SetInventoryItem("player", e.slot)
+		else
+			tipLine(L("Boş trinket yuvası", "Empty trinket slot"), 0.7, 0.7, 0.7)
+		end
+	elseif e and e.item then
+		local where = ns.bag[e.item]
+		if where and GameTooltip.SetBagItem then
+			GameTooltip:SetBagItem(where.bag, where.slot)
+		elseif GameTooltip.SetItemByID then
+			GameTooltip:SetItemByID(e.item)
+		else
+			GameTooltip:SetHyperlink("item:" .. e.item)
+		end
+	elseif e and e.spell then
+		if GameTooltip.SetSpellByID then GameTooltip:SetSpellByID(e.spell) else tipLine(Core.spellName(e.spell) or "?") end
+		Dock.tipRank(e.spell)
+	end
+	-- the compare key (Shift, which also moves buttons here) still asks for them: close them
+	if TooltipComparisonManager and TooltipComparisonManager.Clear then
+		pcall(TooltipComparisonManager.Clear, TooltipComparisonManager, GameTooltip)
+	elseif GameTooltip_HideShoppingTooltips then
+		pcall(GameTooltip_HideShoppingTooltips, GameTooltip)
+	end
+	GameTooltip:AddLine(" ")
+	GameTooltip:AddLine("Docks Forever", 1, 0.82, 0)
+	itemHints(b, g, e)
+	if e and e.item and g and g.key ~= "mount" and g.key ~= "companion" then tipLine(L("Kullanım: ", "Used: ") .. (db.uses[e.item] or 0) .. L(" kez", " times"), 0.75, 0.75, 0.75) end
+	GameTooltip:Show()
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Trinket swap menu (plain buttons: equipping is allowed from code out of combat; in combat it waits)
+
+local function menuFrame(name)
+	local f = CreateFrame("Frame", name, UIParent, BD)
+	f:SetFrameStrata("DIALOG")
+	f:SetClampedToScreen(true)
+	panel(f, true)
+	-- the title: gold, larger, with a shadow and a thin gold line under it (cut short with "..." if too long)
+	f.title = text(f, 14, 1, 0.82, 0, nil, "LEFT", FONT)
+	f.title:SetShadowOffset(1, -1)
+	f.title:SetShadowColor(0, 0, 0, 1)
+	f.title:SetWordWrap(false)
+	f.title:SetPoint("TOPLEFT", f, "TOPLEFT", 10, -9)
+	f.title:SetPoint("RIGHT", f, "RIGHT", -10, 0)
+	f.titleLine = f:CreateTexture(nil, "ARTWORK")
+	f.titleLine:SetColorTexture(1, 0.82, 0.35, 0.4)
+	f.titleLine:SetHeight(1)
+	f.titleLine:SetPoint("TOPLEFT", f, "TOPLEFT", 8, -28)
+	f.titleLine:SetPoint("TOPRIGHT", f, "TOPRIGHT", -8, -28)
+	f:Hide()
+	tinsert(UISpecialFrames, name)
+	return f
+end
+
+local function menuButton(name, parent, size, onClick, hint)
+	local b = makeButton(name, parent, nil, size)
+	b:SetScript("OnClick", onClick)
+	b:SetScript("OnEnter", function(self)
+		tipOwner(self)
+		local where = ns.bag[self.itemID]
+		if where and GameTooltip.SetBagItem then
+			GameTooltip:SetBagItem(where.bag, where.slot)
+		elseif GameTooltip.SetItemByID then
+			GameTooltip:SetItemByID(self.itemID)
+		end
+		GameTooltip:AddLine(" ")
+		hint(self)
+		GameTooltip:Show()
+	end)
+	return b
+end
+
+-- Lays menu buttons out in rows under the title; returns the menu's size.
+local function menuGrid(f, list, buttons, make, per)
+	local size = 32
+	for i, id in ipairs(list) do
+		local b = buttons[i]
+		if not b then
+			b = make(i, size)
+			buttons[i] = b
+		end
+		b.itemID = id
+		local _, _, _, icon = Core.itemInfo(id)
+		b.icon:SetTexture(icon or QUESTION)
+		b.count:SetText(Core.count(id))
+		local s, d, e = 0, 0, 0
+		if Core.itemCooldown then s, d, e = Core.itemCooldown(id) end
+		setCooldown(b, s, d, e)
+		b:ClearAllPoints()
+		b:SetPoint("TOPLEFT", f, "TOPLEFT", 10 + ((i - 1) % per) * (size + 6), -34 - math.floor((i - 1) / per) * (size + 6))
+		b:Show()
+	end
+	for i = #list + 1, #buttons do buttons[i]:Hide() end
+	local cols = math.max(1, math.min(per, #list))
+	local rows = #list > 0 and math.ceil(#list / per) or 0
+	return math.max(220, 20 + cols * (size + 6) - 6), 40 + rows * (size + 6)
+end
+
+-- One of the dock's menus at a time (the trinket swap menu, the add menu, the dock's menu, the Settings window): they
+-- open in the same place and would cover each other.
+local function closeMenus(keep)
+	if flyout and flyout ~= keep then flyout:Hide() end
+	if addMenu and addMenu ~= keep then addMenu:Hide() end
+	if gearMenu and gearMenu ~= keep then gearMenu:Hide() end
+	if options and options ~= keep then options:Hide() end
+end
+
+-- A short message where the game puts its own ("Not enough mana"): for a click that has nothing to do.
+local function sayOnScreen(s)
+	if UIErrorsFrame and UIErrorsFrame.AddMessage then UIErrorsFrame:AddMessage(T(s), 1, 0.82, 0) end
+end
+
+local function refreshFlyout()
+	if not flyout or not flyout.slot then return end
+	local list = Core.bagTrinkets()
+	if #list == 0 then -- the last one was put on: nothing left to show
+		flyout:Hide()
+		return
+	end
+	setText(flyout.title, L("Yuva ", "Slot ") .. flyout.slot .. L(" · çantadaki trinketler", " · trinkets in your bags"))
+	local w, h = menuGrid(flyout, list, flyButtons, function(_, size)
+		return menuButton(nil, flyout, size, function(self)
+			Core.equip(self.itemID, flyout.slot)
+			flyout:Hide()
+		end, function()
+			tipLine(L("Tıkla: yuva ", "Click: equip in slot ") .. flyout.slot .. L(" için tak", ""), 1, 0.82, 0)
+			if InCombatLockdown() then tipLine(L("Savaştasın: savaş bitince takılır.", "In combat: equips after combat."), 1, 0.6, 0.2) end
+		end)
+	end, 5)
+	flyout:SetSize(w, h)
+end
+
+function Dock.toggleFlyout(slot)
+	if not flyout then flyout = menuFrame("DocksForeverFlyout") end
+	if flyout:IsShown() and flyout.slot == slot then
+		flyout:Hide()
+		return
+	end
+	if #Core.bagTrinkets() == 0 then -- no empty menu: say it instead
+		flyout:Hide()
+		sayOnScreen(L("Çantanda takılacak başka trinket yok", "No other trinkets in your bags"))
+		return
+	end
+	closeMenus(flyout)
+	flyout.slot = slot
+	refreshFlyout()
+	useDock(G.trinket.main.dockAt)
+	grow = G.trinket.grow or screenGrow
+	-- next to the open drawer, or (closed) next to the trinket on the dock
+	anchorPop(flyout, G.trinket.pop:IsShown() and G.trinket.pop or G.trinket.main, G.trinket.pop:IsShown() and 4 or edgeGap(G.trinket.main) + 3, 0)
+	useDock(dock)
+	flyout:Show()
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Add menu (right click on the dock): the usable items in your bags that the dock does not reach yet
+
+local function refreshAddMenu()
+	if not addMenu then return end
+	local list = Core.addable(favIds)
+	while #list > 24 do table.remove(list) end
+	setText(addMenu.title, #list > 0 and L("Sık kullanılanlara ekle", "Add to frequent items")
+		or L("Çantanda eklenecek eşya yok", "Nothing in your bags to add"))
+	local w, h = menuGrid(addMenu, list, addButtons, function(i, size)
+		return menuButton("DocksForeverAddItem" .. i, addMenu, size, function(self)
+			Core.pin(self.itemID)
+			addMenu:Hide()
+			Dock.relayout()
+		end, function(self)
+			tipLine(L("Tıkla: dock'a ekle", "Click: add to the dock"), 1, 0.82, 0)
+			tipLine(L("Kullanım: ", "Used: ") .. (db.uses[self.itemID] or 0) .. L(" kez", " times"), 0.75, 0.75, 0.75)
+		end)
+	end, 6)
+	addMenu.hint:SetWidth(w - 20)
+	addMenu:SetSize(w, h + 30)
+end
+
+-- owner: what was clicked (it opens next to that one's dock)
+function Dock.toggleAddMenu(owner)
+	if not addMenu then
+		addMenu = menuFrame("DocksForeverAddMenu")
+		addMenu.hint = text(addMenu, 10, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
+		addMenu.hint:SetPoint("BOTTOMLEFT", addMenu, "BOTTOMLEFT", 10, 8)
+		setText(addMenu.hint, L("Eşya ya da büyü sürükleyip bırakmak da olur. Çıkarmak: Shift + sağ tık.",
+			"Dragging an item or a spell onto the dock works too. Remove: Shift + right click."))
+	end
+	if addMenu:IsShown() then
+		addMenu:Hide()
+		return
+	end
+	closeMenus(addMenu)
+	refreshAddMenu()
+	local D = Dock.dockOf(owner)
+	useDock(D)
+	anchorPop(addMenu, D, 4, 0)
+	useDock(dock)
+	addMenu:Show()
+end
+
+-- The dock f sits on (a dock, a button on it, its cover or its icon); the main dock otherwise.
+function Dock.dockOf(f)
+	if f and f.dockNo then return f end
+	local D = f and (f.emptyOf or f.dockAt or f.bar or (f.GetParent and f:GetParent()))
+	return (D and D.dockNo) and D or dock
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Layout (out of combat)
+
+-- Group names and dividers: each dock has its own.
+local function getLabel(D, i)
+	local pool = D.labels
+	if not pool[i] then
+		pool[i] = text(D, 10, 1, 0.82, 0, nil, "CENTER", FONT, GameFontNormalSmall)
+		if pool[i].SetWordWrap then pool[i]:SetWordWrap(false) end
+	end
+	return pool[i]
+end
+
+local function getDivider(D, i)
+	local pool = D.dividers
+	if not pool[i] then
+		pool[i] = D:CreateTexture(nil, "ARTWORK")
+	end
+	colour(pool[i], theme().divider)
+	return pool[i]
+end
+
+local SCROLL_UNITS = { unit1 = "player", unit2 = "target" }
+Dock.WEAPON_SLOTS = { slot1 = 16, slot2 = 17 } -- left click: the main hand weapon; right click: the off hand
+-- A scroll's clicks: a weapon buff (Imbue...) goes straight onto the weapon, as an oil from the weapon drawer does (no
+-- cursor to pick the weapon with); the others on you (left) or your target (right).
+function Dock.scrollOpts(s) return (s and s.kind == 2) and Dock.WEAPON_SLOTS or SCROLL_UNITS end
+
+local function updateNext()
+	local s = nextScroll()
+	assign(nextButton, s and { item = s.id }, { unit1 = "player" })
+end
+
+-- A popup group's buttons: the entries on them. Where they sit is set once the dock is laid out (layoutColumn).
+local function fillColumn(g, entries, opts)
+	wipe(g.list)
+	local want -- a static group (trinkets): each button keeps its slot; the ones whose slot is in entries show
+	if g.static then
+		want = {}
+		for _, e in ipairs(entries) do want[e.slot] = true end
+	end
+	for i, b in ipairs(g.buttons) do
+		b:Hide()
+		if not want then assign(b, entries[i], opts) end
+		local on
+		if want then on = b.entry ~= nil and want[b.entry.slot] else on = entries[i] ~= nil end
+		if on then
+			b:Show()
+			shown[#shown + 1] = b
+			g.list[#g.list + 1] = b
+		end
+	end
+	g.count = #g.list
+end
+
+-- A drawer's buttons away from the dock, in lines of PER_LINE. Returns how many.
+local function layoutColumn(g)
+	local list = {}
+	for _, b in ipairs(g.list) do list[#list + 1] = b end
+	local n = #list
+	for i, b in ipairs(list) do cell(g.pop, b, (i - 1) % PER_LINE, math.floor((i - 1) / PER_LINE)) end
+	sizePop(g.pop, math.max(1, math.min(n, PER_LINE)), math.max(1, math.ceil(n / PER_LINE)))
+	return n
+end
+
+-- The scroll list's buttons, then "next missing scroll".
+local function fillScrollRow(g)
+	local n = 0
+	wipe(g.list)
+	for i, b in ipairs(g.buttons) do
+		local s = currentScrolls[i]
+		b:Hide()
+		assign(b, s and { item = s.id }, Dock.scrollOpts(s))
+		if s then
+			b:Show()
+			shown[#shown + 1] = b
+			g.list[#g.list + 1] = b
+			n = i
+		end
+	end
+	g.count = n
+	nextButton:Hide()
+	updateNext()
+	if #Dock.buffScrolls() > 1 then
+		nextButton:Show()
+		shown[#shown + 1] = nextButton
+	end
+end
+
+-- The scroll list: one line along the dock, then "next missing scroll". Returns how many.
+local function layoutScrollRow(g)
+	local n, extra = g.count or 0, 0
+	for i = 1, n do cell(g.pop, g.buttons[i], 0, i - 1) end
+	if nextButton:IsShown() then
+		cell(g.pop, nextButton, 0, n, 4)
+		n, extra = n + 1, 4
+	end
+	sizePop(g.pop, 1, math.max(1, n), extra)
+	return n
+end
+
+local function items(list)
+	local out = {}
+	for i, id in ipairs(list) do out[i] = { item = id } end
+	return out
+end
+
+-- The order you set (Shift + drag) first, the rest after them as they came. keyOf: what is saved for an entry.
+local function ordered(key, list, keyOf)
+	local saved = db.order[key]
+	if type(saved) ~= "table" or #saved == 0 then return list end
+	local rank, pos, out = {}, {}, {}
+	for i, k in ipairs(saved) do rank[k] = rank[k] or i end
+	for i, x in ipairs(list) do pos[x], out[i] = i, x end
+	table.sort(out, function(a, b)
+		local ra = rank[keyOf and keyOf(a) or a] or (10000 + pos[a])
+		local rb = rank[keyOf and keyOf(b) or b] or (10000 + pos[b])
+		return ra < rb
+	end)
+	return out
+end
+
+-- The scroll list: its groups in order (Core.scrollKind: attack and crowd control, weapon buffs, the rest, teleports
+-- last); in each, the order you set (Shift + drag), then the most used (every rank of a kind counts), then by name.
+function Dock.sortScrolls(list)
+	local pos = {}
+	for i, f in ipairs(type(db.order.scroll) == "table" and db.order.scroll or {}) do pos[f] = pos[f] or i end
+	local function uses(s) return (db.scrollUses[s.family] or 0) * 100000 + (db.uses[s.id] or 0) end
+	table.sort(list, function(a, b)
+		local ka, kb = a.kind or 3, b.kind or 3
+		if ka ~= kb then return ka < kb end
+		local pa, pb = pos[a.family] or math.huge, pos[b.family] or math.huge
+		if pa ~= pb then return pa < pb end
+		local ua, ub = uses(a), uses(b)
+		if ua ~= ub then return ua > ub end
+		return a.family < b.family
+	end)
+	return list
+end
+
+-- Where a drawer's order is saved. The food drawer's is one per class (the settings are shared by every character, and
+-- a mage wants other food first than a warrior).
+function Dock.orderKey(key)
+	if key == "food" then return "food:" .. tostring(Core.playerClass() or "") end
+	return key
+end
+
+-- A drawer's order stays as it is, so the item on the dock does not change by itself: items keep their places and a
+-- new one goes at the end. Only Shift + drag changes it. (Items not in the bags keep their places for when they come
+-- back; the oldest of them go once the list is long.) Food: a new one goes before the first food that is worse for
+-- your class (Core.foodRank), so the best one is on the dock. Mana: a mage's gems always before the potions.
+local function fixedOrder(key, list)
+	local rankOf = key == "food" and Core.foodRank or nil
+	local firstOf = key == "mana" and Core.isManaGem or nil
+	key = Dock.orderKey(key)
+	local saved = db.order[key]
+	if type(saved) ~= "table" then
+		saved = {}
+		db.order[key] = saved
+	end
+	local have, known = {}, {}
+	for _, id in ipairs(list) do have[id] = true end
+	for _, id in ipairs(saved) do known[id] = true end
+	for _, id in ipairs(list) do
+		if not known[id] then
+			local at = #saved + 1
+			if rankOf then
+				local r = rankOf(id)
+				for i, s in ipairs(saved) do
+					if rankOf(s) < r then at = i break end
+				end
+			end
+			table.insert(saved, at, id)
+			known[id] = true
+		end
+	end
+	for i = #saved, 1, -1 do
+		if #saved <= 40 then break end
+		if not have[saved[i]] then table.remove(saved, i) end
+	end
+	local out, rest = {}, {}
+	for _, id in ipairs(saved) do
+		if have[id] then
+			if firstOf and not firstOf(id) then rest[#rest + 1] = id else out[#out + 1] = id end
+		end
+	end
+	for _, id in ipairs(rest) do out[#out + 1] = id end
+	return out
+end
+
+local function without(list, main)
+	local out = {}
+	for _, e in ipairs(list) do
+		if e ~= main then out[#out + 1] = e end
+	end
+	return out
+end
+
+-- How many docks: the main one and the ones you added (up to MAX_DOCKS in all).
+Dock.MAX_DOCKS = 4
+function Dock.dockCount() return 1 + (type(db.extra) == "table" and #db.extra or 0) end
+
+-- A frame for each dock, each with its settings (cfg): db itself for the main dock, db.extra[n - 1] for dock n (its
+-- pos, vertical, rows). A frame whose dock was removed keeps no settings and stays hidden. Out of combat.
+function Dock.syncDocks()
+	local extra = type(db.extra) == "table" and db.extra or {}
+	dock.cfg = db
+	for n = 2, math.max(#docks, 1 + #extra) do
+		local C = type(extra[n - 1]) == "table" and extra[n - 1] or nil
+		if C and not docks[n] then Dock.makeDock(n) end
+		if docks[n] then docks[n].cfg = C end
+	end
+end
+
+function Dock.showDocks()
+	for _, D in ipairs(docks) do
+		if D.cfg and not db.dockHidden then D:Show() else D:Hide() end
+	end
+end
+
+function Dock.place()
+	if not dock then return end
+	if InCombatLockdown() then dirty = true return end
+	Dock.syncDocks()
+	for n, D in ipairs(docks) do
+		if D.cfg then
+			D:ClearAllPoints()
+			local p = D.cfg.pos
+			if type(p) == "table" and p[1] then
+				D:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
+			elseif n == 1 then
+				D:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 170)
+			else
+				D:SetPoint("CENTER", UIParent, "CENTER", 0, 100 - 60 * n) -- a new dock: in the middle, the next under it
+			end
+		end
+	end
+	if Dock.placeQuest then Dock.placeQuest() end
+end
+
+-- Puts every bar back in its first place.
+function Dock.resetPlaces()
+	db.pos, db.questPos = nil, nil
+	if type(db.extra) == "table" then
+		for _, C in ipairs(db.extra) do C.pos = nil end
+	end
+	Dock.place()
+end
+
+-- The shelves in their order on a dock (also the menu's list of which dock each one sits on).
+Dock.SHELVES = { "trinket", "favs", "spell", "strike", "guard", "heal", "mana", "food", "water", "petfood", "weapon",
+	"bandage", "bomb", "mount", "companion", "scroll", "prof" }
+
+-- The dock a shelf sits on: the one you chose in the menu (db.home), the main dock (1) when none or that dock is gone.
+function Dock.homeOf(key)
+	local at = type(db.home) == "table" and tonumber(db.home[key])
+	if not at or at < 2 or at > Dock.dockCount() then return 1 end
+	return math.floor(at)
+end
+
+function Dock.relayout()
+	if not dock then return end
+	if InCombatLockdown() then
+		dirty = true
+		Dock.update()
+		return
+	end
+	dirty = false
+	readBuffs()
+	Dock.syncDocks()
+	for _, D in ipairs(docks) do
+		D:SetScale(db.scale or 1)
+		D.away, D.screenGrow = computeDirs(D)
+		for _, l in pairs(D.labels) do l:Hide() end
+		for _, d in pairs(D.dividers) do d:Hide() end
+		if D.empty then D.empty:Hide() end
+	end
+	useDock(dock)
+	wipe(shown)
+	wipe(favIds)
+	for _, t in ipairs(toggles) do t:Hide() end
+	for _, b in ipairs(favButtons) do b:Hide() end
+	for _, g in pairs(G) do
+		if g.main then g.main:Hide() end
+		g.allowed, g.cornerOn = false, false
+	end
+	iconButton:Hide()
+
+	-- What is on every button. Also when minimized or hidden: a key binding clicks a hidden button.
+	local favs = db.showFavs and Core.favs() or {}
+	for i, b in ipairs(favButtons) do
+		local f = favs[i]
+		b.pinned = f and f.pinned or nil
+		assign(b, f and { item = f.id })
+		if f then favIds[f.id] = true end
+	end
+
+	-- the attack drawer: the first attack on the dock, the other (ranged or melee) in its drawer
+	local attacks = Core.attacks()
+	assign(G.spell.main, attacks[1] and { spell = attacks[1] })
+	G.spell.current = attacks[2] and { { spell = attacks[2] } } or {}
+	fillColumn(G.spell, G.spell.current)
+
+	-- the spell drawers: the first spell on the dock, the rest in the drawer
+	for _, g in ipairs({ G.strike, G.guard }) do
+		local entries = {}
+		if db.showSpells then
+			for _, id in ipairs(Core.spellDrawer(g.key)) do
+				if Core.spellName(id) and #entries <= ns.MAX_DRAWER then entries[#entries + 1] = { spell = id } end
+			end
+		end
+		assign(g.main, entries[1])
+		g.current = without(entries, entries[1])
+		fillColumn(g, g.current)
+	end
+
+	-- the professions drawer: the first one you know on the dock (in your Shift + drag order), the others in the drawer
+	do
+		local profs = db.showProfs and ordered("prof", Core.professions(), function(e) return e.prof end) or {}
+		assign(G.prof.main, profs[1])
+		G.prof.current = without(profs, profs[1])
+		fillColumn(G.prof, G.prof.current)
+	end
+
+	-- a drawer: its first item (in its fixed order) on the dock, the rest in the drawer
+	-- conjure: a list of a mage's conjure spells for what is not in the bags, each after the items, faded (refreshButton),
+	-- made with a click. With no items they are on the dock.
+	local function drawer(g, show, list, opts, conjure)
+		local entries = show and items(fixedOrder(g.key, list)) or {}
+		if show and type(conjure) == "table" then
+			for _, id in ipairs(conjure) do entries[#entries + 1] = { spell = id, conjure = true } end
+		end
+		assign(g.main, entries[1], opts)
+		g.current = without(entries, entries[1])
+		fillColumn(g, g.current, opts)
+	end
+	-- Mages: Ctrl + click conjures, the highest rank you know. Water drawer (water and conjured food): Ctrl + left
+	-- click water, Ctrl + right click food. Mana drawer: Ctrl + left click your best mana gem.
+	local cWater, cFood, cGem = Core.bestConjure(ns.CONJURE_WATER), Core.bestConjure(ns.CONJURE_FOOD), Core.bestConjure(ns.CONJURE_GEM)
+	drawer(G.heal, db.showHeal, Core.healPotions())
+	-- the mana drawer: a mage's gems first (one that comes goes on top), then potions. The gem of your best Conjure Mana
+	-- spell, while it is not in the bags: after them, faded, a click makes it (on the dock when there is no potion either).
+	do
+		local potions, missing = Core.manaPotions(), {}
+		if cGem then
+			local want, have = ns.GEM_ITEM[cGem], false
+			if want then
+				have = Core.count(want) > 0
+			else
+				for _, id in ipairs(potions) do if Core.isManaGem(id) then have = true end end
+			end
+			if not have then missing[1] = cGem end
+		end
+		drawer(G.mana, db.showMana and Core.usesMana(), potions, nil, missing)
+	end
+	drawer(G.bomb, db.showBombs, Core.explosives())
+	local foods = Core.foods()
+	bestFood = fixedOrder("food", foods)[1]
+	drawer(G.food, db.showFood, foods)
+	-- the water drawer (water and a mage's conjured food): the conjure spell of what is not in the bags goes in it, so a
+	-- click makes it. No water: Conjure Water (with nothing at all, on the dock). No conjured food: Conjure Food.
+	do
+		local waters, missing, hasWater, hasFood = Core.waters(), {}, false, false
+		for _, id in ipairs(waters) do
+			if Core.isConjuredFood(id) then hasFood = true else hasWater = true end
+		end
+		if cWater and not hasWater then missing[#missing + 1] = cWater end
+		if cFood and not hasFood then missing[#missing + 1] = cFood end
+		drawer(G.water, db.showWater and Core.usesMana(), waters, nil, missing)
+	end
+	local function conjureKeys(g, left, right)
+		local function set(b)
+			b:SetAttribute("ctrl-type1", left and "spell" or nil)
+			b:SetAttribute("ctrl-spell1", left and (Core.spellName(left) or left) or nil)
+			b:SetAttribute("ctrl-type2", right and "spell" or nil)
+			b:SetAttribute("ctrl-spell2", right and (Core.spellName(right) or right) or nil)
+		end
+		set(g.main)
+		for _, b in ipairs(g.buttons) do set(b) end
+	end
+	conjureKeys(G.water, cWater, cFood)
+	conjureKeys(G.mana, cGem, nil)
+	drawer(G.petfood, db.showPetFood and Core.isHunter(), Core.petFoods(), { feed = true })
+	drawer(G.weapon, db.showWeapon, Core.weaponBuffs(), Dock.WEAPON_SLOTS)
+	drawer(G.bandage, db.showBandage, Core.bandages(), SCROLL_UNITS)
+
+	-- trinkets: one on the dock, the other in the drawer
+	local tslot = mainTrinketSlot()
+	assign(G.trinket.main, { slot = tslot })
+	G.trinket.current = {}
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do
+		if slot ~= tslot then G.trinket.current[#G.trinket.current + 1] = { slot = slot } end
+	end
+	fillColumn(G.trinket, G.trinket.current)
+
+	local mounts = db.showMounts and Core.mounts() or {}
+	local mainMount = Core.mainMount(mounts)
+	assign(G.mount.main, mainMount)
+	G.mount.current = without(mounts, mainMount)
+	fillColumn(G.mount, G.mount.current)
+
+	local pets = db.showCompanions and Core.collection("companion") or {}
+	local mainPet = Core.collectionMain("companion", pets)
+	assign(G.companion.main, mainPet)
+	G.companion.current = without(pets, mainPet)
+	fillColumn(G.companion, G.companion.current)
+
+	currentScrolls = Dock.sortScrolls(Core.scrolls())
+	while #currentScrolls > ns.MAX_SCROLLS do table.remove(currentScrolls) end
+	-- a mage who knows Comprehend Scroll: it stays on the slot, and a hover over it opens the scrolls
+	local comprehend = Core.spellKnown(ns.COMPREHEND_SCROLL) and ns.COMPREHEND_SCROLL or nil
+	G.scroll.hover = comprehend ~= nil
+	if comprehend then
+		assign(G.scroll.main, { spell = comprehend })
+	else
+		local mainScroll = Core.mostUsedScroll(currentScrolls)
+		assign(G.scroll.main, mainScroll and { item = mainScroll.id }, Dock.scrollOpts(mainScroll))
+	end
+	fillScrollRow(G.scroll)
+
+	-- Which dock each shelf sits on: the one you chose in the menu (Dock.homeOf; the main dock when none). A shelf (its
+	-- secure buttons) sits on one dock only, and stays there: each dock is minimized, restored and laid out on its own.
+	local seqs = {}
+	for i = 1, #docks do seqs[i] = {} end
+	local function group(i, key, list)
+		local seq = seqs[i]
+		if seq and #list > 0 then seq[#seq + 1] = { key = key, list = list } end
+	end
+	-- alwaysToggle: the arrow shows with nothing else in the drawer; allowEmpty: the shelf shows with nothing on it
+	local function shelf(g, show, alwaysToggle, allowEmpty)
+		if not (show and (g.main.entry or allowEmpty)) then return {} end
+		g.cornerOn = alwaysToggle or #g.current > 0
+		return { g.main }
+	end
+
+	local SHOW = { trinket = "showTrinkets", spell = "showSpells", mount = "showMounts", companion = "showCompanions" }
+	for di, D in ipairs(docks) do
+		if D.cfg and D.cfg.collapsed then
+			-- minimized: its toolbox (from its own shelves), up to 3 buttons (the attack drawer, a drawer's slot with
+			-- its drawer arrow, your mount...), each only when it has something; or the addon icon that restores it
+			for _, key in ipairs(Dock.miniKeys(D)) do
+				if G[key] and G[key].main then group(di, key, shelf(G[key], true, key == "scroll")) end
+			end
+		elseif D.cfg then
+			for _, key in ipairs(Dock.SHELVES) do
+				if Dock.homeOf(key) == di then
+					if key == "favs" then
+						local list = {}
+						for i, b in ipairs(favButtons) do
+							if favs[i] then list[#list + 1] = b end
+						end
+						group(di, key, list)
+					else
+						group(di, key, shelf(G[key], not SHOW[key] or db[SHOW[key]], key == "scroll", key == "mount" or key == "scroll"))
+					end
+				end
+			end
+		end
+	end
+
+	-- Where they sit on each dock. One line (rows 1): the groups in order along its axis, a divider between groups.
+	-- More lines (rows; columns when vertical): an even grid in reading order, the groups whose drawer holds something
+	-- first so they take the top row (see below).
+	local step = SIZE + GAP
+	for di, D in ipairs(docks) do
+		if D.cfg then
+			docks.cur = D
+			local C, seq = D.cfg, seqs[di]
+			local mini = C.collapsed and true or false
+			local vert, lh = C.vertical and true or false, labelH(C)
+			-- nothing on it: the addon icon (minimized: it restores the dock; else its menu)
+			if #seq == 0 then seq[1] = { list = { di == 1 and iconButton or D.empty }, quiet = true } end
+			local want = mini and 1 or Dock.rows(C)
+			local len, lines = 0, 1
+			-- b of group s at x, y on this dock. line: its row (its column when vertical); at: how far along that line.
+			local function place(b, s, line, at, x, y)
+				b.at, b.line, b.dockAt = at, line, D
+				if b:GetParent() ~= D then b:SetParent(D) end
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", D, "TOPLEFT", x, -y)
+				b:Show()
+				if not s.quiet then shown[#shown + 1] = b end
+				if b.group and (b.isToggle or b.kind == "main") then b.group.allowed = true end
+			end
+			if want > 1 then
+				-- An even grid in reading order (left to right, then the next row down), the same gap both ways, so
+				-- every button sits in line with the others (no dividers, no names). The groups whose drawer holds
+				-- something come first and take the top row; then the rest. Each kind keeps its order.
+				local cells = {}
+				for pass = 1, 2 do
+					for _, s in ipairs(seq) do
+						local g = s.key and G[s.key]
+						local full = (g and g.cornerOn and (g.count or 0) > 0) and true or false
+						if full == (pass == 1) then
+							for _, b in ipairs(s.list) do cells[#cells + 1] = { b = b, s = s } end
+						end
+					end
+				end
+				local n = math.max(1, #cells)
+				local across = vert and math.min(want, n) or math.ceil(n / want) -- buttons in a row on screen
+				local down = math.ceil(n / across)                                -- rows on screen
+				for i, c in ipairs(cells) do
+					local r, col = math.floor((i - 1) / across), (i - 1) % across
+					local x, y = PAD + col * step, PAD + r * step
+					if vert then place(c.b, c.s, col, y, x, y) else place(c.b, c.s, r, x, x, y) end
+				end
+				lines = vert and across or down
+				len = PAD * 2 + (vert and down or across) * step - GAP
+			else
+				-- One line: a divider between groups (not in the minimized toolbox); on a horizontal dock their names
+				-- over them.
+				local pos, divs = PAD, 0
+				for i, s in ipairs(seq) do
+					if i > 1 and not mini then
+						pos = pos - GAP + GROUP_GAP / 2
+						divs = divs + 1
+						local d = getDivider(D, divs)
+						d:ClearAllPoints()
+						if vert then
+							d:SetPoint("TOPLEFT", D, "TOPLEFT", PAD, -pos)
+							d:SetSize(SIZE, 1)
+						else
+							d:SetPoint("TOPLEFT", D, "TOPLEFT", pos, -(PAD - 1))
+							d:SetSize(1, lh + SIZE)
+						end
+						d:Show()
+						pos = pos + 1 + GROUP_GAP / 2
+					end
+					local start = pos
+					for _, b in ipairs(s.list) do
+						if vert then place(b, s, 0, pos, PAD, pos) else place(b, s, 0, pos, pos, PAD + lh) end
+						pos = pos + step
+					end
+					if lh > 0 and s.key then
+						local stop = pos - GAP
+						-- the name centred over its group, up to 3 px into the gap on each side; longer: cut with ".."
+						local lab, room = getLabel(D, i), stop - start + 6
+						Dock.fitText(lab, title(s.key), room)
+						lab:ClearAllPoints()
+						lab:SetPoint("TOP", D, "TOPLEFT", (start + stop) / 2, -(PAD - 1))
+						lab:SetWidth(room + 4)
+						lab:Show()
+					end
+				end
+				len = pos - GAP + PAD
+			end
+			D.lineCount, D.len, D.vert = lines, len, vert
+			local thick = PAD * 2 + lines * (lh + SIZE) + (lines - 1) * LINE_GAP
+			if vert then D:SetSize(thick, len) else D:SetSize(len, thick) end
+			D.noBrackets = (vert or mini) and true or false -- the corner brackets: on the long dock only
+			paintPanel(D)
+		end
+	end
+
+	-- a shelf's drawer button: on its main button's corner. It and the drawer belong to the dock the slot sits on.
+	for _, g in pairs(G) do
+		local D = g.main.dockAt or dock
+		if g.toggle:GetParent() ~= D then g.toggle:SetParent(D) end
+		if g.pop:GetParent() ~= D then
+			g.pop:SetParent(D)
+			g.pop:SetFrameStrata(STRATA)
+			g.pop:SetFrameLevel((D:GetFrameLevel() or 1) + 10)
+		end
+		local on = g.main and g.cornerOn and g.main:IsShown()
+		if on then
+			g.toggle:ClearAllPoints()
+			g.toggle:SetPoint("CENTER", g.main, "TOPLEFT", 4, -4)
+			g.toggle:SetFrameLevel((g.main:GetFrameLevel() or 1) + 8)
+			g.toggle:Show()
+		end
+		setPeek(g.toggle, on and (g.autoClose or g.hover) and (g.count or 0) > 0)
+		if g.toggle:GetAttribute("_onclick") then g.toggle:SetAttribute("hover", g.hover and true or false) end
+	end
+
+	-- the popups: next to their slot, growing over its dock toward the dock's middle (a slot on the right half of the
+	-- dock opens to the left); open only while their group is on a dock and has something in it
+	for _, g in pairs(G) do
+		local slot = g.main or g.toggle
+		local D = slot.dockAt or dock
+		useDock(D)
+		local beyond = (slot.at or 0) + SIZE / 2 > (D.len or 0) / 2
+		if D.vert then g.grow = beyond and "UP" or "DOWN" else g.grow = beyond and "LEFT" or "RIGHT" end
+		grow = g.grow
+		local n = (g == G.scroll) and layoutScrollRow(g) or layoutColumn(g)
+		anchorPop(g.pop, slot, edgeGap(slot) + 3, POP_PAD)
+		if not g.allowed or n == 0 then g.pop:Hide() end
+	end
+	useDock(dock)
+	Dock.layoutQuest()
+	if G.scroll.allowed and (G.scroll.count or 0) > 0 then
+		local pop = G.scroll.pop -- (a list opened by a hover stays while the mouse is on it or its slot)
+		if db.scrollsOpen then pop:Show()
+		elseif not (pop:IsShown() and (pop:IsMouseOver() or G.scroll.main:IsMouseOver())) then pop:Hide() end
+	end
+	local st = G.scroll.toggle -- (the secure side's "kept open by its arrow")
+	if st:GetAttribute("_onclick") and not InCombatLockdown() then st:SetAttribute("pinned", db.scrollsOpen and true or false) end
+	updateArrows()
+
+	Dock.updateCover()
+	Dock.showDocks()
+	Dock.updateKeys()
+	Dock.update()
+	if flyout and flyout:IsShown() then refreshFlyout() end
+	if addMenu and addMenu:IsShown() then refreshAddMenu() end
+	if gearMenu and gearMenu:IsShown() and Dock.refreshMenu then Dock.refreshMenu() end
+end
+
+function Dock.update()
+	if not dock then return end
+	for _, b in ipairs(shown) do refreshButton(b) end
+end
+
+function Dock.onAura()
+	readBuffs()
+	if dock and not InCombatLockdown() then updateNext() end
+	Dock.update()
+end
+
+function Dock.afterCombat()
+	for _, g in pairs(G) do
+		if g.pop.closeAfterCombat then g.pop:Hide() end
+	end
+	if dirty then
+		Dock.place()
+		Dock.relayout()
+	else
+		Dock.update()
+	end
+	if flyout and flyout:IsShown() then refreshFlyout() end
+end
+
+function Dock.isDirty() return dirty end
+
+function Dock.updateKeys()
+	if not dock then return end
+	for _, b in ipairs(allButtons) do
+		local name = b:GetName()
+		local k = name and GetBindingKey and GetBindingKey("CLICK " .. name .. ":LeftButton")
+		b.key:SetText(Parser.shortKey(k))
+	end
+end
+
+local function outOfCombat()
+	if InCombatLockdown() then
+		Core.Print(L("Savaşta dock değiştirilemez; savaştan sonra tekrar dene.", "The dock cannot change in combat; try again after combat."))
+		return false
+	end
+	return true
+end
+
+-- Every dock (the ones you added too).
+function Dock.setHidden(hide)
+	if not outOfCombat() then return end
+	db.dockHidden = hide and true or nil
+	Dock.showDocks()
+end
+
+-- D: which dock (the main one when not given).
+function Dock.setVertical(on, D)
+	if not outOfCombat() then return end
+	local C = D and D.cfg or db
+	C.vertical = on and true or false
+	Dock.relayout()
+end
+
+function Dock.setCollapsed(on, D)
+	if not outOfCombat() then return end
+	local C = D and D.cfg or db
+	C.collapsed = on and true or false
+	Dock.relayout()
+end
+
+-- Lines of buttons on a dock (C: its settings; the main dock's when not given): 1 to 4 rows (columns when vertical).
+-- More lines, a shorter dock.
+function Dock.rows(C)
+	C = C or db
+	return math.max(1, math.min(4, math.floor(tonumber(C.rows) or 1)))
+end
+
+-- n: 1 to 4; nil: the next one (1, 2, 3, 4, 1...). D: which dock (the main one when not given).
+function Dock.setRows(n, D)
+	if not outOfCombat() then return end
+	local C = D and D.cfg or db
+	n = tonumber(n) or (Dock.rows(C) % 4 + 1)
+	C.rows = math.max(1, math.min(4, math.floor(n)))
+	Dock.relayout()
+end
+
+local function rowsName(C)
+	C = C or db
+	return (C.vertical and L("Sütun: ", "Columns: ") or L("Satır: ", "Rows: ")) .. Dock.rows(C)
+end
+
+-- More docks: each with the shelves you put on it once (its menu: Shelves; a shelf sits on one dock only), its own
+-- place, rows, direction, minimized or not and toolbox. A new one starts empty in the middle of the screen.
+function Dock.addDock()
+	if not outOfCombat() then return end
+	if type(db.extra) ~= "table" then db.extra = {} end
+	if Dock.dockCount() >= Dock.MAX_DOCKS then return end
+	db.extra[#db.extra + 1] = {}
+	local n = Dock.dockCount()
+	Dock.place()
+	Dock.relayout()
+	Core.Print(L("Dock " .. n .. " eklendi (ekranın ortasında; Alt + sürükle: taşı). Raflarını menüden seç: bir raf tek bir dock'ta durur. Her dock'un satırı, yönü ve simge hali kendinin.",
+		"Dock " .. n .. " added (in the middle of the screen; Alt + drag: move it). Pick its shelves in the menu: a shelf sits on one dock only. Each dock has its own rows, direction and minimized state."))
+	if docks[n] then Dock.toggleMenu(docks[n], "shelves") end
+end
+
+-- Dock n goes; its shelves go back to the main dock (the docks after it move up one).
+function Dock.removeDock(n)
+	if not outOfCombat() then return end
+	if not (n and n >= 2 and type(db.extra) == "table" and db.extra[n - 1]) then return end
+	table.remove(db.extra, n - 1)
+	if type(db.home) == "table" then
+		for key, at in pairs(db.home) do
+			if at == n then
+				db.home[key] = nil
+			elseif type(at) == "number" and at > n then
+				db.home[key] = at - 1
+			end
+		end
+	end
+	if #db.extra == 0 then db.extra = nil end
+	Dock.place()
+	Dock.relayout()
+end
+
+-- Puts a shelf on dock `at` (1: the main dock).
+function Dock.setHome(key, at)
+	if not outOfCombat() then return end
+	at = math.floor(tonumber(at) or 1)
+	if type(db.home) ~= "table" then db.home = {} end
+	db.home[key] = (at > 1 and at <= Dock.dockCount()) and at or nil
+	Dock.relayout()
+end
+
+-- Shift + Alt + right click over a shelf (on its dock's cover, which takes the mouse while Alt is down): that shelf
+-- goes to the next dock. True when the click was over a shelf of dock D.
+function Dock.moveShelfUnder(D)
+	for _, key in ipairs(Dock.SHELVES) do
+		local list = key == "favs" and favButtons or { G[key] and G[key].main }
+		for _, b in ipairs(list) do
+			if b:IsShown() and b.dockAt == D and b:IsMouseOver() then
+				local count = Dock.dockCount()
+				if count < 2 then
+					sayOnScreen(L("Rafı taşımak için önce yeni bir dock ekle (menü: Yeni dock ekle)", "To move a shelf, add another dock first (menu: Add a dock)"))
+					return true
+				end
+				local at = Dock.homeOf(key) % count + 1
+				Dock.setHome(key, at)
+				if Dock.homeOf(key) == at then
+					sayOnScreen(Dock.shelfName(key) .. " → " .. (at == 1 and L("Ana dock", "Main dock") or ("Dock " .. at)))
+				end
+				return true
+			end
+		end
+	end
+	return false
+end
+
+-- What the minimized dock can hold, a toolbox: up to 3 of these, in the order you ticked them (Settings): that group's
+-- slot on the dock, with its drawer arrow. The saved keys shot / melee (the two attack buttons before) mean "spell".
+local MINI = {
+	{ "spell", "Atak çekmecesi", "Attack drawer" }, { "trinket", "Trinket", "Trinket" },
+	{ "strike", "Saldırı büyüsü", "Offense spell" }, { "guard", "Koruma büyüsü", "Defense spell" }, { "heal", "Heal pot", "Healing potion" },
+	{ "mana", "Mana pot", "Mana potion" }, { "food", "Yemek", "Food" }, { "water", "Su / yemek", "Water / food" },
+	{ "petfood", "Pet yemeği", "Pet food" }, { "weapon", "Zehir / silah", "Poison / weapon" }, { "bandage", "Bandaj", "Bandage" },
+	{ "bomb", "Bomba", "Explosive" }, { "mount", "Binek", "Mount" }, { "companion", "Süs peti", "Companion" },
+	{ "scroll", "Scroll", "Scroll" }, { "prof", "Meslek", "Professions" },
+}
+local MINI_MAX = 3
+local MINI_DEFAULT = { "spell", "heal", "mount" }
+local MINI_OK = {}
+for _, m in ipairs(MINI) do MINI_OK[m[1]] = true end
+
+-- A shelf's name in the menus and messages.
+function Dock.shelfName(key)
+	if key == "favs" then return L("Sık kullanılanlar", "Frequent items") end
+	for _, m in ipairs(MINI) do
+		if m[1] == key then return L(m[2], m[3]) end
+	end
+	return key
+end
+
+-- Dock D's toolbox (the main dock when not given): only its own shelves (a shelf on another dock is not on it). Not
+-- chosen yet: the main dock's default (attack, heal, mount); another dock's first three shelves.
+function Dock.miniKeys(D)
+	D = D or dock
+	local n, C = D.dockNo or 1, D.cfg or db
+	local saved = type(C.miniKeys) == "table" and C.miniKeys or (n == 1 and MINI_DEFAULT) or Dock.SHELVES
+	local out, seen = {}, {}
+	for _, k in ipairs(saved) do
+		if k == "shot" or k == "melee" then k = "spell" end -- the two attacks became one drawer
+		if MINI_OK[k] and not seen[k] and #out < MINI_MAX and Dock.homeOf(k) == n then out[#out + 1], seen[k] = k, true end
+	end
+	return out
+end
+
+function Dock.inMini(key, D)
+	for _, k in ipairs(Dock.miniKeys(D)) do
+		if k == key then return true end
+	end
+	return false
+end
+
+-- Puts key in dock D's toolbox (at the end) or takes it out. Refused past MINI_MAX, and for a shelf on another dock.
+function Dock.setMini(key, on, D)
+	D = D or dock
+	local out = {}
+	for _, k in ipairs(Dock.miniKeys(D)) do
+		if k ~= key then out[#out + 1] = k end
+	end
+	if on and MINI_OK[key] and Dock.homeOf(key) == (D.dockNo or 1) then
+		if #out >= MINI_MAX then
+			Core.Print(L("Simge halinde en fazla 3 buton olur: önce birini kaldır.", "Up to 3 buttons on the minimized dock: take one off first."))
+		else
+			out[#out + 1] = key
+		end
+	end
+	local C = D.cfg or db
+	C.miniKeys = out
+	Dock.relayout()
+end
+
+local function repaint()
+	for _, f in ipairs(panels) do paintPanel(f) end
+	for _, b in ipairs(painted) do paintButton(b) end
+	for _, D in ipairs(docks) do
+		for _, d in pairs(D.dividers) do colour(d, theme().divider) end
+	end
+end
+
+-- "forever", "bronze" or "navy"; anything else switches to the next one. Looks only: works in combat too.
+function Dock.setTheme(name)
+	if THEMES[name] then
+		db.theme = name
+	else
+		local cur = THEMES[db.theme] and db.theme or "forever"
+		for i, n in ipairs(THEME_ORDER) do
+			if n == cur then
+				db.theme = THEME_ORDER[i % #THEME_ORDER + 1]
+				break
+			end
+		end
+	end
+	repaint()
+end
+
+-- The game's frames are laid out once the world is entered: look for its slot frame again.
+function Dock.refreshSkin()
+	skin = nil
+	if dock then repaint() end
+end
+
+local function themeName()
+	if db.theme == "navy" then return L("Lacivert", "Navy") end
+	if db.theme == "bronze" then return L("Bronz", "Bronze") end
+	return "Forever"
+end
+
+-- /docks doku: which slot frame the dock copied, and what the bag bar's slot is made of (to match a client's UI).
+function Dock.skinReport()
+	local out = { L("Tema: ", "Theme: ") .. themeName() }
+	local s = findSkin()
+	out[#out + 1] = s and (L("Yuva çerçevesi: ", "Slot frame: ") .. s.atlas .. " (" .. s.source .. ")")
+		or L("Yuva çerçevesi: oyunda bulunamadı, kendi bronz çerçevesini çiziyor", "Slot frame: not found in the game, drawing its own bronze frame")
+	out[#out + 1] = L("Forever çerçevesi (heavybronze): ", "Forever frame (heavybronze): ") .. (hasHeavy() and L("var", "found") or L("yok", "not found"))
+	local function num(v) return type(v) == "number" and string.format("%.0f", v) or "?" end
+	for _, name in ipairs({ "CharacterBag0Slot", "MainMenuBarBackpackButton", "ActionButton1" }) do
+		local src = _G[name]
+		if src and src.GetRegions then
+			local bw, bh = src:GetSize()
+			out[#out + 1] = name .. " " .. num(bw) .. "x" .. num(bh) .. ":"
+			local regions = { src:GetRegions() }
+			local n = 0
+			for _, r in ipairs(regions) do
+				if n < 8 and r.GetObjectType and r:GetObjectType() == "Texture" and r:IsShown() then
+					local atlas = r.GetAtlas and r:GetAtlas()
+					local w, h = r:GetSize()
+					out[#out + 1] = "   " .. tostring((r.GetDrawLayer and r:GetDrawLayer()) or "") .. " " .. (atlas and ("atlas " .. atlas)
+						or ("file " .. tostring(r:GetTexture()))) .. " " .. num(w) .. "x" .. num(h)
+					n = n + 1
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- What the cursor holds: "item", id | "spell", id, isMount | nil.
+local function cursorThing()
+	local kind, a, b, c = GetCursorInfo()
+	if kind == "item" and a then return "item", a end
+	if kind == "spell" then
+		local id = c
+		if not id and a and GetSpellBookItemInfo then
+			local ok, _, sid = pcall(GetSpellBookItemInfo, a, b)
+			if ok then id = sid end
+		end
+		if not id and a and C_SpellBook and C_SpellBook.GetSpellBookItemInfo then
+			local ok, info = pcall(C_SpellBook.GetSpellBookItemInfo, a, b)
+			if ok and type(info) == "table" then id = info.spellID or info.actionID end
+		end
+		if id then return "spell", id end
+	elseif kind == "mount" and C_MountJournal then
+		for _, fn in ipairs({ C_MountJournal.GetMountInfoByID or false, C_MountJournal.GetDisplayedMountInfo or false }) do
+			if fn then
+				local ok, _, sid = pcall(fn, a)
+				if ok and type(sid) == "number" then return "spell", sid, "mount" end
+			end
+		end
+	elseif kind == "companion" and (b == "MOUNT" or b == "CRITTER") and GetCompanionInfo then
+		local ok, _, _, sid = pcall(GetCompanionInfo, b, a)
+		if ok and type(sid) == "number" then return "spell", sid, b == "MOUNT" and "mount" or "companion" end
+	end
+end
+
+-- Something dropped on the dock. On the mount or pet shelf (target "mount" / "companion"; main: on the one on the
+-- dock, it takes its place), or a mount or pet anywhere: it goes on its shelf. Else an item is pinned and a spell goes
+-- on the spell shelf.
+function Dock.dropCursor(target, main)
+	local kind, id, from = cursorThing()
+	if not kind then return end
+	ClearCursor()
+	local into = (target == "mount" or target == "companion") and target or from
+	if not into and not target then
+		if kind == "spell" then
+			into = (Core.isMountSpell(id) and "mount") or (Core.isCompanionSpell(id) and "companion") or nil
+		else
+			into = (Core.isMountItem(id) and "mount") or (Core.isCompanionItem(id) and "companion") or nil
+		end
+	end
+	if into then
+		Core.addToCollection(into, kind == "spell" and { spell = id } or { item = id }, main)
+	elseif kind == "item" then
+		Core.pin(id)
+	elseif Core.isAttack(id) then
+		Core.Print(L("Atak çekmecesinde yakın dövüş ve menzilli atak kendiliğinden var.", "The attack drawer has your melee and ranged attack by itself."))
+	else
+		Core.addToSpellDrawer((target == "strike" or target == "guard") and target or Core.spellKind(id), id)
+	end
+	Dock.relayout()
+end
+local function drop() Dock.dropCursor() end
+
+-- WoW Forever's spellbook makes a spell glow when it is on no action bar (Blizzard_PlayerSpells, SpellBookItemMixin:
+-- UpdateActionBarAnim, from C_ActionBar.FindSpellActionButtons). The dock's buttons are not action slots, so a spell on
+-- a dock glowed as if it were nowhere. After the book decides, the glow stops for a spell on a dock: a post-hook that
+-- writes nothing on the book's item, so casting from the book stays untainted. The book's tooltip line ("not on your
+-- action bars") stays. Classic Era's spellbook has no such glow.
+function Dock.dockSpellNames()
+	local now = GetTime()
+	if Dock.spellNames and Dock.spellNamesAt == now then return Dock.spellNames end -- once a frame
+	local names = {}
+	local function add(id)
+		local n = id and Core.spellName(id)
+		if type(n) == "string" then names[n] = true end
+	end
+	for _, g in pairs(G) do
+		if g.main and g.main.entry then add(g.main.entry.spell) end
+		for _, b in ipairs(g.buttons or {}) do
+			if b.entry then add(b.entry.spell) end
+		end
+	end
+	if Core.usesMana() then -- a mage's conjures: Ctrl + click on the water and mana drawers
+		if db.showWater then
+			add(Core.bestConjure(ns.CONJURE_WATER))
+			add(Core.bestConjure(ns.CONJURE_FOOD))
+		end
+		if db.showMana then add(Core.bestConjure(ns.CONJURE_GEM)) end
+	end
+	Dock.spellNames, Dock.spellNamesAt = names, now
+	return names
+end
+
+function Dock.hookSpellBook()
+	if Dock.bookHooked or not hooksecurefunc or type(SpellBookItemMixin) ~= "table"
+		or type(SpellBookItemMixin.UpdateActionBarAnim) ~= "function" then return end
+	Dock.bookHooked = true
+	local function after(item)
+		local hl = item and item.Button and item.Button.ActionBarHighlight
+		local info = item and item.spellBookItemInfo
+		if not (hl and hl.Anim and info and hl.Anim:IsPlaying()) then return end
+		local ok, n = pcall(Core.spellName, info.actionID)
+		if ok and type(n) == "string" and not secret(n) and Dock.dockSpellNames()[n] then hl.Anim:Stop() end
+	end
+	hooksecurefunc(SpellBookItemMixin, "UpdateActionBarAnim", after)
+	-- the book's items copy the mixin when they are made: the ones made before this got the function without the hook
+	local book = PlayerSpellsFrame and PlayerSpellsFrame.SpellBookFrame
+	local paged = book and book.PagedSpellsFrame
+	if paged and paged.EnumerateFrames then
+		pcall(function()
+			for a, b in paged:EnumerateFrames() do
+				local item = type(b) == "table" and b or a
+				if type(item) == "table" and item.UpdateActionBarAnim then hooksecurefunc(item, "UpdateActionBarAnim", after) end
+			end
+		end)
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The dock's menu (Alt + right click on the dock, or right click on the minimized icon)
+
+-- The rows of the menu of the dock in gearMenu.dockAt. Page "shelves": which dock each shelf sits on (a click moves
+-- it to the next dock). Page "mini": this dock's toolbox when minimized (a click puts a shelf in or takes it out).
+local function menuRows()
+	local D = gearMenu.dockAt or dock
+	local C, n, count = D.cfg or db, D.dockNo or 1, Dock.dockCount()
+	local function dockName(i) return i == 1 and L("Ana dock", "Main dock") or ("Dock " .. i) end
+	local shelfName = Dock.shelfName
+	local back = { L("< Geri", "< Back"), function() gearMenu.page = nil end, true }
+	if gearMenu.page == "shelves" then
+		local list = { back }
+		for _, key in ipairs(Dock.SHELVES) do
+			local at = Dock.homeOf(key)
+			list[#list + 1] = { (at == n and "|cff66ff66" or "|cffbbbbbb") .. shelfName(key) .. ": " .. dockName(at) .. "|r",
+				function() Dock.setHome(key, at % count + 1) end, true }
+		end
+		return list
+	end
+	if gearMenu.page == "mini" then
+		local list = { back }
+		for _, key in ipairs(Dock.SHELVES) do
+			if key ~= "favs" and Dock.homeOf(key) == n then
+				local on = Dock.inMini(key, D)
+				list[#list + 1] = { (on and "|cff66ff66" or "|cffbbbbbb") .. shelfName(key) .. (on and L(": simgede", ": on it") or "") .. "|r",
+					function() Dock.setMini(key, not on, D) end, true }
+			end
+		end
+		if #list == 1 then
+			list[2] = { "|cff999999" .. L("Bu dock'ta raf yok", "No shelves on this dock") .. "|r", function() end, true }
+		end
+		return list
+	end
+	local list = {
+		{ L("Eşya ekle...", "Add an item..."), function() Dock.toggleAddMenu(D) end },
+		{ C.vertical and L("Yatay yap", "Make it horizontal") or L("Dikey yap", "Make it vertical"), function() Dock.setVertical(not C.vertical, D) end },
+		{ rowsName(C) .. L("  (tıkla: değiştir)", "  (click: change)"), function() Dock.setRows(nil, D) end, true },
+	}
+	local function add(label, fn, keep) list[#list + 1] = { label, fn, keep } end
+	add(C.collapsed and L("Dock'u büyüt", "Restore the dock") or L("Simge haline küçült", "Minimize"), function() Dock.setCollapsed(not C.collapsed, D) end)
+	add(L("Simgede görünenler...", "On it when minimized..."), function() gearMenu.page = "mini" end, true)
+	if count > 1 then add(L("Raflar: hangisi hangi dock'ta...", "Shelves: which dock..."), function() gearMenu.page = "shelves" end, true) end
+	if n > 1 then
+		add(L("Bu dock'u kaldır", "Remove this dock"), function() Dock.removeDock(n) end)
+	elseif count < Dock.MAX_DOCKS then
+		add(L("Yeni dock ekle", "Add a dock"), function() Dock.addDock() end)
+	end
+	add(L("Görünüm: ", "Look: ") .. themeName(), function() Dock.setTheme() end, true)
+	-- this dock's own lock (the main dock's also holds the quest bar)
+	add(C.locked and L("Konum kilidini aç", "Unlock the position") or L("Konumu kilitle", "Lock the position"), function() C.locked = not C.locked; Dock.relayout() end, true)
+	add(L("Ayarlar", "Settings"), function() Dock.toggleOptions() end)
+	return list
+end
+
+local function refreshMenu()
+	local list = menuRows()
+	local n = gearMenu.dockAt and gearMenu.dockAt.dockNo or 1
+	local name = n == 1 and "Docks Forever" or ("Docks Forever · Dock " .. n)
+	if gearMenu.page == "shelves" then name = L("Raflar · tıkla: taşı", "Shelves · click: move") end
+	if gearMenu.page == "mini" then name = L("Simgede görünenler (en fazla 3)", "When minimized (up to 3)") end
+	setText(gearMenu.title, name)
+	local w = 176
+	for i, it in ipairs(list) do
+		local r = gearMenu.rows[i]
+		if not r then
+			r = CreateFrame("Button", nil, gearMenu)
+			r:SetSize(176, 20)
+			r:SetPoint("TOPLEFT", gearMenu, "TOPLEFT", 6, -33 - (i - 1) * 20)
+			r:RegisterForClicks("LeftButtonUp")
+			r.text = text(r, 12, 1, 1, 1, nil, "LEFT", FONT, GameFontHighlight)
+			r.text:SetPoint("LEFT", r, "LEFT", 6, 0)
+			local hl = r:CreateTexture(nil, "HIGHLIGHT")
+			hl:SetColorTexture(1, 0.82, 0.35, 0.18)
+			hl:SetAllPoints()
+			r:SetScript("OnClick", function(self)
+				if not self.keep then gearMenu:Hide() end
+				self.fn()
+				if self.keep and gearMenu:IsShown() then refreshMenu() end
+			end)
+			gearMenu.rows[i] = r
+		end
+		setText(r.text, it[1])
+		r.fn, r.keep = it[2], it[3]
+		r:Show()
+		local tw = r.text.GetStringWidth and r.text:GetStringWidth()
+		if type(tw) == "number" then w = math.max(w, tw + 16) end
+	end
+	for i = #list + 1, #gearMenu.rows do gearMenu.rows[i]:Hide() end
+	for i = 1, #list do gearMenu.rows[i]:SetWidth(w) end
+	gearMenu:SetSize(w + 12, 41 + #list * 20)
+end
+Dock.refreshMenu = refreshMenu
+
+-- owner: what was clicked (the menu is that one's dock's); page "shelves": open on which dock each shelf sits on.
+function Dock.toggleMenu(owner, page)
+	if not gearMenu then
+		gearMenu = menuFrame("DocksForeverMenu")
+		gearMenu.rows = {}
+	end
+	local D = Dock.dockOf(owner)
+	if gearMenu:IsShown() and gearMenu.dockAt == D and gearMenu.page == page then
+		gearMenu:Hide()
+		return
+	end
+	closeMenus(gearMenu)
+	gearMenu.dockAt, gearMenu.page = D, page
+	refreshMenu()
+	useDock(D)
+	anchorPop(gearMenu, owner or D, 4, 0)
+	useDock(dock)
+	gearMenu:Show()
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Settings window (the game's dialog box with the gold header)
+
+local function buildOptions()
+	options = CreateFrame("Frame", "DocksForeverOptions", UIParent, BD)
+	options:SetSize(440, 384)
+	options:SetPoint("CENTER", UIParent, "CENTER", 0, 80)
+	options:SetFrameStrata("DIALOG")
+	options:SetMovable(true)
+	options:EnableMouse(true)
+	options:SetClampedToScreen(true)
+	options:RegisterForDrag("LeftButton")
+	options:SetScript("OnDragStart", options.StartMoving)
+	options:SetScript("OnDragStop", options.StopMovingOrSizing)
+	panel(options, true)
+	local heading = text(options, 14, 1, 0.82, 0, nil, "CENTER", FONT, GameFontNormalLarge)
+	heading:SetPoint("TOP", options, "TOP", 0, -10)
+	heading:SetText("Docks Forever")
+	local version = text(options, 10, 0.55, 0.55, 0.55, nil, "RIGHT", FONT)
+	version:SetPoint("BOTTOMRIGHT", options, "BOTTOMRIGHT", -16, 14)
+	version:SetText(ns.VERSION)
+	local close = CreateFrame("Button", nil, options, "UIPanelCloseButton")
+	close:SetPoint("TOPRIGHT", options, "TOPRIGHT", -5, -5)
+
+	local columns = {
+		{
+			{ "locked", L("Konumu kilitle", "Lock the position") },
+			{ "vertical", L("Dikey dock", "Vertical dock") },
+			{ "collapsed", L("Simge haline küçült", "Minimize (toolbox)") },
+			{ "labels", L("Grup adlarını göster", "Show group names") },
+			{ "rankWheel", L("Alt + tekerlek: büyü rütbesi", "Alt + wheel: spell rank") },
+			{ "scrollsOpen", L("Bütün scroll'lar açık", "All scrolls open") },
+			{ "showTrinkets", L("Trinket çekmecesi", "Trinket drawer") },
+			{ "showFavs", L("Sık kullanılanlar rafı", "Frequent items shelf") },
+			-- under the shelf it belongs to: the shelf also takes the items you use most by itself (else only yours)
+			{ "autoLearn", L("Çok kullandıklarımı da ekle", "Also add my most used"), sub = "showFavs" },
+			{ "showSpells", L("Atak ve büyü çekmeceleri", "Attack shelf and spell drawers") },
+		},
+		{
+			{ "showHeal", L("Heal pot çekmecesi", "Healing potion drawer") },
+			{ "showMana", L("Mana pot çekmecesi", "Mana potion drawer") },
+			{ "showFood", L("Yemek çekmecesi", "Food drawer") },
+			{ "showWater", L("Su / yemek çekmecesi", "Water / food drawer") },
+			{ "showPetFood", L("Pet yemeği (hunter)", "Pet food (hunters)") },
+			{ "showWeapon", isRogue() and L("Zehir çekmecesi", "Poison drawer") or L("Silah çekmecesi (taş, yağ)", "Weapon drawer (stones, oils)") },
+			{ "showBandage", L("Bandaj çekmecesi", "Bandage drawer") },
+			{ "showBombs", L("Bomba çekmecesi", "Explosives drawer") },
+			{ "showProfs", L("Meslek çekmecesi", "Professions drawer") },
+			{ "showMounts", L("Binek rafı", "Mount shelf") },
+			{ "showCompanions", L("Süs peti rafı", "Companion pet shelf") },
+			{ "showQuest", L("Görev eşyası barı (ayrı)", "Quest item bar (its own)") },
+		},
+	}
+	options.checks = {}
+	-- a sub option (indented under its own) is greyed out while that one is off
+	options.subs = {} -- buttons that follow a check: { button, key }, greyed out while db[key] is off
+	local function refreshChecks()
+		for _, cb in ipairs(options.checks) do
+			cb:SetChecked(db[cb.key] and true or false)
+			if cb.sub then
+				local on = db[cb.sub] and true or false
+				if on then cb:Enable() else cb:Disable() end
+				cb.label:SetTextColor(on and 1 or 0.5, on and 1 or 0.5, on and 1 or 0.5)
+			end
+		end
+		for _, s in ipairs(options.subs) do
+			if db[s[2]] then s[1]:Enable() else s[1]:Disable() end
+		end
+	end
+	options.refreshChecks = refreshChecks
+	-- c: { key, label, sub = the key it belongs under (indented, greyed out while that one is off) }
+	local function makeCheck(c, x, y)
+		local cb = CreateFrame("CheckButton", nil, options, "UICheckButtonTemplate")
+		cb:SetSize(26, 26)
+		cb:SetPoint("TOPLEFT", options, "TOPLEFT", x + (c.sub and 16 or 0), y)
+		local lab = text(options, 12, 1, 1, 1, nil, "LEFT", FONT, GameFontHighlight)
+		lab:SetPoint("LEFT", cb, "RIGHT", 2, 1)
+		setText(lab, c[2])
+		cb.key, cb.sub, cb.label = c[1], c.sub, lab
+		cb:SetScript("OnClick", function(self)
+			local on = self:GetChecked() and true or false
+			if self.key == "vertical" then
+				Dock.setVertical(on)
+			elseif self.key == "collapsed" then
+				Dock.setCollapsed(on)
+			else
+				db[self.key] = on
+				if self.key ~= "locked" and self.key ~= "fedWarn" and self.key ~= "restWarn" then Dock.relayout() end
+			end
+			refreshChecks() -- a change refused in combat unticks again; a sub option follows its own
+			if options.rowsButton then options.rowsButton:SetText(T(rowsName())) end -- rows / columns
+		end)
+		options.checks[#options.checks + 1] = cb
+		return cb
+	end
+	for col, list in ipairs(columns) do
+		for i, c in ipairs(list) do makeCheck(c, 18 + (col - 1) * 205, -36 - (i - 1) * 24) end
+	end
+
+	local y = -36 - math.max(#columns[1], #columns[2]) * 24 - 8
+
+	-- the minimized dock's toolbox: tick up to 3 (they show in the order you tick them)
+	local miniTitle = text(options, 12, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormal)
+	miniTitle:SetPoint("TOPLEFT", options, "TOPLEFT", 22, y)
+	setText(miniTitle, L("Simge halinde görünenler (en fazla 3, işaretleme sırasıyla):", "On the minimized dock (up to 3, in the order you tick them):"))
+	-- (the main dock's; another dock's toolbox is in its own menu)
+	options.minis = {}
+	for i, m in ipairs(MINI) do
+		local col, row = (i - 1) % 3, math.floor((i - 1) / 3)
+		local cb = CreateFrame("CheckButton", nil, options, "UICheckButtonTemplate")
+		cb:SetSize(24, 24)
+		cb:SetPoint("TOPLEFT", options, "TOPLEFT", 18 + col * 138, y - 16 - row * 22)
+		local lab = text(options, 11, 1, 1, 1, nil, "LEFT", FONT, GameFontHighlightSmall)
+		lab:SetPoint("LEFT", cb, "RIGHT", 1, 1)
+		setText(lab, L(m[2], m[3]))
+		cb.key, cb.label = m[1], lab
+		cb:SetScript("OnClick", function(self)
+			Dock.setMini(self.key, self:GetChecked() and true or false)
+			options.refreshMinis() -- a 4th is refused: unticks
+		end)
+		-- a shelf on another dock: greyed out here (that dock's menu picks its own toolbox)
+		cb:SetScript("OnEnter", function(self)
+			local at = Dock.homeOf(self.key)
+			if at == 1 then return end
+			GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+			local at_ = at == 2 and "'de" or "'te" -- Dock 2'de, Dock 3'te
+			tipLine(L("Bu raf Dock " .. at .. at_ .. ": onun menüsünden seç (Simgede görünenler)",
+				"This shelf is on Dock " .. at .. ": pick it in that dock's menu (When minimized)"))
+			GameTooltip:Show()
+		end)
+		cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		options.minis[#options.minis + 1] = cb
+	end
+	-- the main dock's toolbox: its own shelves only
+	function options.refreshMinis()
+		for _, c in ipairs(options.minis) do
+			local mine = Dock.homeOf(c.key) == 1
+			c:SetChecked(Dock.inMini(c.key))
+			if mine then c:Enable() else c:Disable() end
+			c.label:SetTextColor(mine and 1 or 0.5, mine and 1 or 0.5, mine and 1 or 0.5)
+		end
+	end
+	y = y - 16 - math.ceil(#MINI / 3) * 22 - 10
+
+	-- the Well Fed warning: on / off, how many minutes before it ends, how often while it is missing (click: next)
+	makeCheck({ "fedWarn", L("Yemek buff'ı uyarısı", "Well Fed warning") }, 18, y + 2)
+	-- a button that steps db[key] through steps (name(value): its text); sub: greyed out while db[sub] is off
+	local function cycleButton(x, yy, w, key, steps, name, title, tip1, tip2, sub)
+		local b = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+		b:SetSize(w, 22)
+		b:SetPoint("TOPLEFT", options, "TOPLEFT", x, yy)
+		b.refresh = function() b:SetText(T(name(db[key]))) end
+		b:SetScript("OnClick", function()
+			local now, nextOne = db[key], steps[1]
+			for i, v in ipairs(steps) do
+				if v == now then nextOne = steps[i % #steps + 1] end
+			end
+			db[key] = nextOne
+			b.refresh()
+			if GameTooltip:IsOwned(b) then b:GetScript("OnEnter")(b) end
+		end)
+		b:SetScript("OnEnter", function()
+			GameTooltip:SetOwner(b, "ANCHOR_TOPRIGHT")
+			GameTooltip:AddLine(T(title), 1, 0.82, 0)
+			tipLine(tip1)
+			tipLine(tip2, 0.7, 0.7, 0.7)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		b.refresh()
+		if sub then options.subs[#options.subs + 1] = { b, sub } end
+		return b
+	end
+	options.cycleButton = cycleButton
+	local fedTitle = L("Yemek buff'ı uyarısı", "Well Fed warning")
+	options.fedBefore = cycleButton(190, y, 112, "fedWarnBefore", { 0, 1, 2, 5 }, function(m)
+		m = m or 0
+		return m > 0 and L("Önceden: ", "Before: ") .. m .. L(" dk", " min") or L("Önceden: yok", "Before: none")
+	end, fedTitle, L("Bitmeden kaç dakika önce uyarsın", "How many minutes before it ends to warn"),
+		L("Bittiğinde de uyarır. Tıkla: değiştir", "It warns when it ends too. Click: change"), "fedWarn")
+	options.fedRepeat = cycleButton(306, y, 116, "fedRepeat", { 0, 2, 5, 10 }, function(m)
+		m = m or 0
+		return m > 0 and L("Tekrar: ", "Repeat: ") .. m .. L(" dk", " min") or L("Tekrar: yok", "Repeat: off")
+	end, fedTitle, L("Buff yokken kaç dakikada bir hatırlatsın", "How often to remind you while it is missing"),
+		L("Çantanda buff yemeği varsa ve savaşta değilsen. Tıkla: değiştir", "When buff food is in your bags, out of combat. Click: change"),
+		"fedWarn")
+	y = y - 26
+	-- the sleeping bag's Well-Rested: on / off, how often while it is missing (3 minutes before it ends: always)
+	makeCheck({ "restWarn", L("Uyku tulumu uyarısı", "Sleeping bag warning") }, 18, y + 2)
+	options.restRepeat = cycleButton(306, y, 116, "restRepeat", { 0, 2, 5, 10 }, function(m)
+		m = m or 0
+		return m > 0 and L("Tekrar: ", "Repeat: ") .. m .. L(" dk", " min") or L("Tekrar: yok", "Repeat: off")
+	end, L("Uyku tulumu uyarısı", "Sleeping bag warning"),
+		L("Well-Rested yokken kaç dakikada bir hatırlatsın", "How often to remind you while Well-Rested is missing"),
+		L("Çantanda uyku tulumu varsa, hazırsa ve savaşta değilsen. Bitmeden 3 dk önce ve bittiğinde de uyarır. Tıkla: değiştir",
+			"When the sleeping bag is in your bags and ready, out of combat. It also warns 3 min before it ends and when it ends. Click: change"),
+		"restWarn")
+	y = y - 32
+
+	options:SetHeight(-y + 156)
+	local sizeLabel = text(options, 12, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormal)
+	sizeLabel:SetPoint("TOPLEFT", options, "TOPLEFT", 22, y - 5)
+	local function sizeButton(label, delta, xOff)
+		local b = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+		b:SetSize(28, 22)
+		b:SetPoint("TOPLEFT", options, "TOPLEFT", xOff, y)
+		b:SetText(label)
+		b:SetScript("OnClick", function()
+			if InCombatLockdown() then return end
+			db.scale = math.max(0.5, math.min(2, math.floor(((db.scale or 1) + delta) * 10 + 0.5) / 10))
+			setText(sizeLabel, L("Boyut: ", "Size: ") .. db.scale)
+			Dock.relayout()
+		end)
+	end
+	sizeButton("-", -0.1, 120)
+	sizeButton("+", 0.1, 152)
+
+	local themeButton = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+	themeButton:SetSize(112, 22)
+	themeButton:SetPoint("TOPLEFT", options, "TOPLEFT", 190, y)
+	themeButton:SetScript("OnClick", function(self)
+		Dock.setTheme()
+		self:SetText(T(L("Görünüm: ", "Look: ") .. themeName()))
+	end)
+	options.themeButton = themeButton
+
+	-- lines of buttons: 1 to 4 rows (columns when vertical), under the look button
+	local rowsButton = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+	rowsButton:SetSize(112, 22)
+	rowsButton:SetPoint("TOPLEFT", options, "TOPLEFT", 190, y - 28)
+	rowsButton:SetScript("OnClick", function(self)
+		Dock.setRows()
+		self:SetText(T(rowsName()))
+	end)
+	options.rowsButton = rowsButton
+
+	-- where the dock's tooltips show: left of the game's own spot (bottom right) by default
+	local TIP_NAMES = { game = { "oyunun yeri", "game's spot" }, left = { "biraz solda", "a bit left" },
+		left2 = { "daha solda", "more left" }, button = { "yanında", "by the button" } }
+	options.tipButton = options.cycleButton(306, y - 28, 116, "tipPos", { "game", "left", "left2", "button" }, function(v)
+		local n = TIP_NAMES[v] or TIP_NAMES.left
+		return L("İpucu: ", "Tooltip: ") .. L(n[1], n[2])
+	end, L("Dock'un ipuçları", "The dock's tooltips"),
+		L("Oyunun ipucu yerine (sağ alt) göre nerede çıksın", "Where they show, from the game's own tooltip spot (bottom right)"),
+		L("Tıkla: değiştir", "Click: change"))
+	local rowsHint = text(options, 11, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
+	rowsHint:SetPoint("RIGHT", rowsButton, "LEFT", -8, 0)
+	setText(rowsHint, L("Dizilim (daha kısa dock):", "Layout (a shorter dock):"))
+
+	local reset = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
+	reset:SetSize(116, 22)
+	reset:SetPoint("TOPLEFT", options, "TOPLEFT", 306, y)
+	reset:SetText(T(L("Konumu sıfırla", "Reset position")))
+	reset:SetScript("OnClick", function()
+		Dock.resetPlaces()
+		Dock.relayout()
+	end)
+
+	-- the interface language: Turkish or English (not chosen: the game client's); the dock is built once, so /reload
+	options.langButton = cycleButton(18, y - 56, 160, "lang", { "tr", "en" }, function(v)
+		v = v or ns.lang
+		return (v == "tr" and "Dil: Türkçe" or "Language: English") .. (v ~= ns.lang and " (/reload)" or "")
+	end, "Dil / Language", L("Arayüzün dili: Türkçe ya da İngilizce. /reload ile uygulanır.", "The interface language: Turkish or English. Applies after /reload."),
+		L("Tıkla: değiştir", "Click: change"))
+
+	local hint = text(options, 11, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
+	hint:SetPoint("TOPLEFT", options, "TOPLEFT", 20, y - 90)
+	hint:SetWidth(400)
+	setText(hint, L("Eklemek için: dock'a sağ tıkla, ya da bir eşyayı, büyüyü veya bineği dock'a sürükle. Çıkarmak için: Shift + sağ tık. "
+		.. "Sıra: Shift + sürükle. Taşımak: Alt'a basılı tutup dock'u sürükle (Alt + sağ tık: menü) ya da Düzen Modu'nda sürükle. "
+		.. "Tuşlar: Esc > Tuş Atamaları > Docks Forever.",
+		"Add: right click the dock, or drag an item, a spell or a mount onto it. Remove: Shift + right click. "
+		.. "Order: Shift + drag. Move: hold Alt and drag the dock (Alt + right click: menu), or drag it in Edit Mode. "
+		.. "Keys: Esc > Key Bindings > Docks Forever."))
+
+	options:SetScript("OnShow", function()
+		closeMenus(options) -- not under (or over) the dock's menus
+		refreshChecks()
+		options.fedBefore.refresh()
+		options.fedRepeat.refresh()
+		options.restRepeat.refresh()
+		options.tipButton.refresh()
+		options.langButton.refresh()
+		setText(sizeLabel, L("Boyut: ", "Size: ") .. (db.scale or 1))
+		options.themeButton:SetText(T(L("Görünüm: ", "Look: ") .. themeName()))
+		options.rowsButton:SetText(T(rowsName()))
+		options.refreshMinis()
+	end)
+	options:Hide()
+	tinsert(UISpecialFrames, "DocksForeverOptions")
+end
+
+function Dock.toggleOptions()
+	if not options then buildOptions() end
+	if options:IsShown() then options:Hide() else options:Show() end
+end
+
+function DocksForever_OnAddonCompartmentClick() Dock.toggleOptions() end
+
+-- ---------------------------------------------------------------------------------------------
+-- Build (at login)
+
+-- Moving leaves nothing on screen (the dock, and the quest bar the same way). Hold Alt and a cover over the whole dock takes the mouse (the buttons under it get
+-- no clicks while Alt is down): drag it to move the dock, right click it for the menu. It follows the dock's size, so
+-- the minimized dock moves the same way. In the game's Edit Mode the cover shows, tinted with the addon's name, and
+-- drags without Alt. Never in combat: the dock holds secure buttons, so the game does not let it move then. Locked,
+-- the dock does not move (Alt + right click still opens the menu; Edit Mode still moves it).
+
+local covers = {} -- one per bar that moves: the dock's (cover) and the quest bar's
+
+-- bar: a dock or the quest bar; its place is saved in its settings (bar.cfg, else db) under bar.posKey
+local function startMove(bar)
+	if InCombatLockdown() or ((bar.cfg or db).locked and not editMode) then return end -- its own lock (a dock's)
+	bar:StartMoving()
+	bar.moving = true
+end
+
+local function stopMove(bar)
+	if not bar.moving then return end
+	bar.moving = nil
+	bar:StopMovingOrSizing()
+	if bar.SetUserPlaced then bar:SetUserPlaced(false) end -- the place lives in the saved variables, not the game's layout file
+	local p, _, rel, x, y = bar:GetPoint()
+	local into = bar.cfg or db -- a dock's own settings (db for the main dock and the quest bar)
+	into[bar.posKey] = { p, rel, x, y }
+	Dock.relayout() -- the popups may open the other way now
+	Dock.updateCover()
+end
+
+-- f drags bar (the dock when not given): a cover, or the addon icon
+local function draggable(f, bar)
+	f:RegisterForDrag("LeftButton")
+	f:SetScript("OnDragStart", function() startMove(bar or dock) end)
+	f:SetScript("OnDragStop", function() stopMove(bar or dock) end)
+end
+
+-- Out of combat: in Edit Mode, or while Alt is down. Also while its bar moves (letting go of Alt mid-drag must not
+-- drop the drag).
+function Dock.updateCover()
+	for _, c in ipairs(covers) do
+		local on = c.bar.moving or (not InCombatLockdown() and (editMode or IsAltKeyDown()))
+		c.tint:SetShown(editMode and true or false)
+		c.name:SetShown(editMode and true or false)
+		if on then c:Show() else c:Hide() end
+	end
+end
+
+-- A cover over bar: label in Edit Mode and on its tooltip, moveTip what dragging it does.
+local function buildCover(bar, name, label, moveTip)
+	local c = CreateFrame("Button", name, bar)
+	c.bar = bar
+	c:SetAllPoints(bar)
+	c:SetFrameLevel((bar:GetFrameLevel() or 1) + 50) -- over every button and drawer arrow on it
+	c:RegisterForClicks("RightButtonUp")
+	draggable(c, bar)
+	local hl = c:CreateTexture(nil, "HIGHLIGHT")
+	hl:SetAllPoints()
+	hl:SetColorTexture(1, 0.82, 0.35, 0.14)
+	c.tint = c:CreateTexture(nil, "ARTWORK")
+	c.tint:SetAllPoints()
+	c.tint:SetColorTexture(0.25, 0.55, 1, 0.3)
+	c.name = text(c, 12, 1, 1, 1, "OUTLINE", "CENTER", FONT, GameFontHighlight)
+	c.name:SetPoint("CENTER", c, "CENTER", 0, 0)
+	c.name:SetText(T(label))
+	c:SetScript("OnClick", function(self)
+		if IsShiftKeyDown() and bar.dockNo and Dock.moveShelfUnder(bar) then return end -- Shift + Alt: the shelf moves
+		Dock.toggleMenu(self)
+	end)
+	c:SetScript("OnEnter", function(self)
+		tipOwner(self)
+		GameTooltip:AddLine(T(label), 1, 0.82, 0)
+		if (bar.cfg or db).locked and not editMode then
+			tipLine(L("Konumu kilitli (menüden açılır)", "The position is locked (unlock it in the menu)"), 1, 0.6, 0.2)
+		else
+			tipLine(moveTip)
+		end
+		tipLine(L("Sağ tık: menü", "Right click: the menu"))
+		if bar.dockNo and Dock.dockCount() > 1 then
+			tipLine(L("Shift + sağ tık bir rafın üstünde: rafı sonraki dock'a taşı", "Shift + right click over a shelf: move it to the next dock"), 0.7, 0.7, 0.7)
+		end
+		GameTooltip:Show()
+	end)
+	c:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	c:SetScript("OnHide", function(self)
+		if GameTooltip:GetOwner() == self then GameTooltip:Hide() end
+	end)
+	-- Alt let go while the game was not in front (Alt + Tab): the key-up never came, so check while the cover is up
+	c:SetScript("OnUpdate", function(self)
+		if not bar.moving and (InCombatLockdown() or not (editMode or IsAltKeyDown())) then self:Hide() end
+	end)
+	c:Hide()
+	covers[#covers + 1] = c
+	return c
+end
+
+-- The dock's cover also watches Alt, Shift, combat and Edit Mode for every cover.
+local function watchMoves(c)
+	c:RegisterEvent("MODIFIER_STATE_CHANGED")
+	c:RegisterEvent("PLAYER_REGEN_DISABLED")
+	c:RegisterEvent("PLAYER_REGEN_ENABLED")
+	c:SetScript("OnEvent", function(self, event, key, down)
+		if event == "PLAYER_REGEN_DISABLED" then -- the last moment a bar may still stop moving
+			for _, o in ipairs(covers) do
+				stopMove(o.bar)
+				o:Hide()
+			end
+			return
+		end
+		Dock.updateCover()
+		if event == "MODIFIER_STATE_CHANGED" and (key == "LSHIFT" or key == "RSHIFT") and down == 1 then
+			-- Shift pressed with the mouse already over a slot: its drawer opens (out of combat)
+			for _, g in pairs(G) do
+				if g.toggle and g.toggle.peek and g.main:IsVisible() and g.main:IsMouseOver() then
+					peek(g)
+					break
+				end
+			end
+		end
+	end)
+	if EventRegistry and EventRegistry.RegisterCallback then -- Edit Mode (Classic Era 1.15.9+, WoW Forever)
+		EventRegistry:RegisterCallback("EditMode.Enter", function()
+			editMode = true
+			Dock.updateCover()
+		end, c)
+		EventRegistry:RegisterCallback("EditMode.Exit", function()
+			editMode = false
+			for _, o in ipairs(covers) do stopMove(o.bar) end
+			Dock.updateCover()
+		end, c)
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Order: Shift + drag a button onto another of its kind and they swap places: frequent items, and in every drawer its
+-- items (onto the one on the dock: it goes on the dock). The scroll list: Shift + drag a scroll onto the scroll on
+-- the dock and it stays there. Out of combat.
+
+-- (inside a function of its own: the file's main chunk is near Lua's limit of 200 locals)
+local orderable = (function()
+	local dragFrom, dragIcon
+
+	local function orderButtons(kind)
+		local out = {}
+		if kind == "fav" then
+			for _, b in ipairs(favButtons) do
+				if b.itemID then out[#out + 1] = b end
+			end
+		elseif kind == "quest" then
+			for _, b in ipairs(Dock.questButtons or {}) do
+				if b.itemID and b:IsShown() then out[#out + 1] = b end
+			end
+		else
+			local g = G[kind]
+			if kind ~= "scroll" and g.main.entry then out[#out + 1] = g.main end -- the scroll list holds the dock's scroll too
+			for _, b in ipairs(g.list) do out[#out + 1] = b end
+		end
+		return out
+	end
+
+	local function scrollOf(b)
+		for _, s in ipairs(currentScrolls) do
+			if s.id == b.itemID then return s end
+		end
+	end
+
+	local function swapOrder(a, b)
+		local list = orderButtons(a.reorder)
+		local ia, ib
+		for i, x in ipairs(list) do
+			if x == a then ia = i end
+			if x == b then ib = i end
+		end
+		if not (ia and ib) then return end
+		list[ia], list[ib] = list[ib], list[ia]
+		if a.reorder == "fav" then
+			local ids, seen = {}, {}
+			for i, x in ipairs(list) do
+				ids[i], seen[x.itemID] = x.itemID, true
+				db.hidden[x.itemID] = nil
+			end
+			for _, id in ipairs(db.pinned) do
+				if not seen[id] then ids[#ids + 1] = id end
+			end
+			db.pinned = ids -- the order you set stays (they stay on the dock until you take one off)
+		elseif a.reorder == "mount" or a.reorder == "companion" then
+			local keys = {}
+			for i, x in ipairs(list) do keys[i] = Core.mountKey(x.entry) end
+			Core.setCollectionOrder(a.reorder, keys)
+		elseif a.reorder == "spell" then
+			db.rangedFirst = list[1].spellID ~= ns.ATTACK
+		elseif a.reorder == "strike" or a.reorder == "guard" then
+			local ids, seen = {}, {}
+			for i, x in ipairs(list) do ids[i], seen[x.spellID] = x.spellID, true end
+			for _, id in ipairs(Core.spellDrawer(a.reorder)) do
+				if not seen[id] then ids[#ids + 1] = id end
+			end
+			Core.setSpellDrawer(a.reorder, ids)
+		elseif a.reorder == "trinket" then
+			db.mainTrinket = list[1].entry and list[1].entry.slot
+		elseif a.reorder == "scroll" then
+			local kinds = {}
+			for _, x in ipairs(list) do
+				local s = scrollOf(x)
+				if s then kinds[#kinds + 1] = s.family end
+			end
+			db.order.scroll = kinds
+		elseif a.reorder == "prof" then -- saved by each profession's first rank, whatever rank you reach
+			local keys, seen = {}, {}
+			for _, x in ipairs(list) do
+				local k = x.entry and x.entry.prof
+				if k then keys[#keys + 1], seen[k] = k, true end
+			end
+			for _, k in ipairs(db.order.prof or {}) do
+				if not seen[k] then keys[#keys + 1] = k end
+			end
+			db.order.prof = keys
+		else -- a drawer of items: potions, food, water, pet food, poisons, bandages, explosives
+			local ids, seen = {}, {}
+			for _, x in ipairs(list) do -- (a conjure spell in the water drawer has no item: it keeps its place, last)
+				if x.itemID then ids[#ids + 1], seen[x.itemID] = x.itemID, true end
+			end
+			local key = Dock.orderKey(a.reorder)
+			for _, id in ipairs(db.order[key] or {}) do
+				if not seen[id] then ids[#ids + 1] = id end
+			end
+			db.order[key] = ids
+		end
+		Core.log("order " .. a.reorder)
+		Dock.relayout()
+	end
+
+	local function startOrderDrag(b)
+		if not IsShiftKeyDown() or InCombatLockdown() or not b.entry then return end
+		dragFrom = b
+		if not dragIcon then
+			dragIcon = CreateFrame("Frame", nil, UIParent)
+			dragIcon:SetSize(SIZE, SIZE)
+			dragIcon:SetFrameStrata("TOOLTIP")
+			dragIcon:SetAlpha(0.75)
+			dragIcon.tex = dragIcon:CreateTexture(nil, "ARTWORK")
+			dragIcon.tex:SetAllPoints()
+			dragIcon:SetScript("OnUpdate", function(self)
+				local x, y = GetCursorPosition()
+				local s = UIParent:GetEffectiveScale()
+				self:ClearAllPoints()
+				self:SetPoint("CENTER", UIParent, "BOTTOMLEFT", x / s, y / s)
+			end)
+		end
+		dragIcon.tex:SetTexture(b.icon:GetTexture())
+		dragIcon:Show()
+	end
+
+	local function stopOrderDrag(b)
+		if dragFrom ~= b then return end
+		dragFrom = nil
+		if dragIcon then dragIcon:Hide() end
+		if InCombatLockdown() then return end
+		local main = G.scroll.main
+		if b.reorder == "scroll" and main.itemID and main:IsVisible() and main:IsMouseOver() then
+			local s = scrollOf(b)
+			if s then
+				db.mainScroll = s.family
+				Dock.relayout()
+			end
+			return
+		end
+		for _, t in ipairs(orderButtons(b.reorder)) do
+			if t ~= b and t:IsVisible() and t:IsMouseOver() then
+				swapOrder(b, t)
+				return
+			end
+		end
+	end
+
+	local function orderable(b, kind)
+		b.reorder = kind
+		b:RegisterForDrag("LeftButton")
+		b:SetScript("OnDragStart", startOrderDrag)
+		b:SetScript("OnDragStop", stopOrderDrag)
+		-- Shift + click does not use it (Shift is for moving it): the game's "do nothing" action type (ATTRIBUTE_NOOP, "")
+		b:SetAttribute("shift-type1", ATTRIBUTE_NOOP or "")
+	end
+	return orderable
+end)()
+
+-- ---------------------------------------------------------------------------------------------
+-- The quest item bar: away from the dock, where you put it (Alt + drag or Edit Mode, like the dock; locked with it).
+-- The quest items you use, side by side, each used with one click (they are hard to find in the bags). It shows only
+-- while you have one. Laid out with the dock (relayout), out of combat.
+
+;(function()
+	local MAX = 12
+	local bar, label
+
+	function Dock.placeQuest()
+		if not bar or InCombatLockdown() then return end
+		bar:ClearAllPoints()
+		local p = db.questPos
+		if type(p) == "table" and p[1] then
+			bar:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
+		else
+			bar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 240) -- over the dock's first place
+		end
+	end
+
+	function Dock.layoutQuest()
+		if not bar then return end
+		local list = db.showQuest and items(fixedOrder("quest", Core.questItems())) or {}
+		local lh = db.labels and LABEL_H or 0
+		for i, b in ipairs(bar.buttons) do
+			local e = list[i]
+			assign(b, e)
+			b:Hide()
+			if e then
+				b:ClearAllPoints()
+				b:SetPoint("TOPLEFT", bar, "TOPLEFT", PAD + (i - 1) * (SIZE + GAP), -(PAD + lh))
+				b:Show()
+				shown[#shown + 1] = b
+			end
+		end
+		local n = math.min(#list, MAX)
+		if n == 0 then
+			bar:Hide()
+			return
+		end
+		bar:SetScale(db.scale or 1)
+		bar:SetSize(PAD * 2 + n * (SIZE + GAP) - GAP, PAD * 2 + lh + SIZE)
+		label:SetShown(lh > 0)
+		bar:Show()
+	end
+
+	function Dock.buildQuest()
+		bar = CreateFrame("Frame", "DocksForeverQuestBar", UIParent, BD)
+		bar:SetFrameStrata(STRATA)
+		bar:SetFrameLevel(LEVEL)
+		bar:SetMovable(true)
+		bar:SetClampedToScreen(true)
+		if bar.SetDontSavePosition then bar:SetDontSavePosition(true) end
+		bar:EnableMouse(true)
+		bar.posKey = "questPos"
+		panel(bar)
+		label = text(bar, 10, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormalSmall)
+		label:SetPoint("TOPLEFT", bar, "TOPLEFT", PAD, -(PAD - 1))
+		setText(label, title("quest"))
+		bar.buttons = {}
+		for i = 1, MAX do
+			local b = makeButton("DocksForeverQuest" .. i, bar, true)
+			b.kind = "quest"
+			orderable(b, "quest")
+			bar.buttons[i] = b
+		end
+		Dock.questButtons = bar.buttons
+		buildCover(bar, "DocksForeverQuestMover", L("Docks Forever · Görev", "Docks Forever · Quest"),
+			L("Sürükle: görev barını taşı", "Drag: move the quest bar"))
+		bar:Hide()
+		Dock.placeQuest()
+	end
+end)()
+
+-- A dock's frame: 1 the main dock (DocksForeverDock), 2 to 4 the ones you add (DocksForeverDock2...). Out of combat.
+function Dock.makeDock(n)
+	if docks[n] then return docks[n] end
+	local D = CreateFrame("Frame", n == 1 and "DocksForeverDock" or ("DocksForeverDock" .. n), UIParent, BD)
+	D.dockNo = n
+	D:SetFrameStrata(STRATA)
+	D:SetFrameLevel(LEVEL)
+	D:SetMovable(true)
+	D:SetClampedToScreen(true)
+	if D.SetDontSavePosition then D:SetDontSavePosition(true) end -- placed from the saved variables only
+	D:EnableMouse(true)
+	D:SetScript("OnReceiveDrag", drop)
+	D:SetScript("OnMouseUp", function(self, button)
+		if GetCursorInfo() then
+			Dock.dropCursor()
+		elseif button == "RightButton" then
+			Dock.toggleAddMenu(self)
+		end
+	end)
+	D.brackets = true
+	D.posKey = "pos"
+	D.labels, D.dividers = n == 1 and labels or {}, n == 1 and dividers or {}
+	panel(D)
+	D.cover = buildCover(D, n == 1 and "DocksForeverMover" or ("DocksForeverMover" .. n),
+		n == 1 and "Docks Forever" or ("Docks Forever · Dock " .. n), L("Sürükle: dock'u taşı", "Drag: move the dock"))
+	if n > 1 then
+		-- nothing on it: the addon icon; a click opens its menu on the shelves, to move one here (minimized: restores it)
+		local e = makeButton(nil, D, nil)
+		e.icon:SetTexture(ADDON_ICON)
+		e.emptyOf = D
+		draggable(e, D)
+		e:SetScript("OnClick", function(self, button)
+			if button == "RightButton" then
+				Dock.toggleMenu(self)
+			elseif D.cfg and D.cfg.collapsed then
+				Dock.setCollapsed(false, D)
+			else
+				Dock.toggleMenu(self, "shelves")
+			end
+		end)
+		e:Hide()
+		D.empty = e
+		D:Hide()
+	end
+	docks[n] = D
+	return D
+end
+
+function Dock.build(savedDb)
+	db, Core = savedDb, ns.Core
+	dock = Dock.makeDock(1)
+	cover = dock.cover
+	watchMoves(cover)
+	Dock.buildQuest()
+	-- the Well Fed and sleeping bag warnings: once a second, whether or not the dock shows
+	local fedClock, fedWait = CreateFrame("Frame"), 0
+	fedClock:SetScript("OnUpdate", function(_, elapsed)
+		fedWait = fedWait + (elapsed or 0)
+		if fedWait < 1 then return end
+		fedWait = 0
+		Dock.checkFed()
+		Dock.checkRested()
+	end)
+	-- the spellbook's "not on an action bar" glow: not for the spells on a dock (the book's addon loads when first opened)
+	do
+		local watch = CreateFrame("Frame")
+		watch:RegisterEvent("ADDON_LOADED")
+		watch:SetScript("OnEvent", function(self)
+			Dock.hookSpellBook()
+			if Dock.bookHooked then self:UnregisterEvent("ADDON_LOADED") end
+		end)
+		Dock.hookSpellBook()
+	end
+
+	-- Esc closes the open drawers (out of combat: in combat the game closes them 15 seconds after the mouse leaves)
+	escFrame = CreateFrame("Frame", "DocksForeverEsc", UIParent)
+	escFrame:Hide()
+	escFrame:SetScript("OnHide", function()
+		if InCombatLockdown() then return end
+		for _, t in ipairs(toggles) do
+			if t.pop:IsShown() then
+				t.pop:Hide()
+				if t.group == G.scroll then db.scrollsOpen = false end
+			end
+		end
+	end)
+	tinsert(UISpecialFrames, "DocksForeverEsc")
+
+	-- trinkets: a drawer with both trinkets (each button uses whatever trinket is in its slot)
+	local tg = makeGroup("trinket", "Trinket", "drawer", true, #ns.TRINKET_SLOTS,
+		function(i) return "DocksForeverTrinket" .. ns.TRINKET_SLOTS[i] end)
+	tg.static = true
+	tg.main.emptyIcon = EMPTY_TRINKET
+	tg.main.glows = function(e) return e ~= nil and trinketReady(e.slot) == true end
+	tg.main.pending = function(e) return e and Core.pending(e.slot) end
+	orderable(tg.main, "trinket")
+	for i, slot in ipairs(ns.TRINKET_SLOTS) do
+		local b = tg.buttons[i]
+		b.entry = { slot = slot }
+		b:SetAttribute("type1", "item")
+		b:SetAttribute("item1", tostring(slot))
+		b.glows = function(e) return trinketReady(e.slot) == true end
+		b.pending = function(e) return Core.pending(e.slot) end
+		orderable(b, "trinket")
+	end
+
+	-- frequent items. One that gives a buff shows its time: buff food Well Fed's, an elixir or a scroll its own.
+	local function favBuff(e)
+		if not (e and e.item) then return nil end
+		if Core.isBuffFood(e.item) then return wellFedLeft() end
+		return buffLeft(e.item)
+	end
+	for i = 1, ns.MAX_FAVS do
+		local b = makeButton("DocksForeverFav" .. i, dock, true)
+		b.kind = "fav"
+		b.buffLeft = favBuff
+		orderable(b, "fav")
+		b:SetScript("OnReceiveDrag", drop)
+		b:HookScript("OnClick", function(self, button, down)
+			if down or button ~= "RightButton" then return end
+			if IsShiftKeyDown() then
+				Core.unpin(self.itemID)
+				Dock.relayout()
+			else
+				Dock.toggleAddMenu(self)
+			end
+		end)
+		favButtons[i] = b
+	end
+
+	-- the attack drawer; its one drawer button keeps the name the "Second attack" key binding clicks
+	local spg = makeGroup("spell", "Spell", "drawer", true, 1, function() return "DocksForeverSpell2" end)
+	orderable(spg.main, "spell")
+	orderable(spg.buttons[1], "spell")
+	for _, key in ipairs({ "strike", "guard" }) do
+		local g = makeGroup(key, key == "strike" and "Strike" or "Guard", "drawer", true, ns.MAX_DRAWER)
+		orderable(g.main, key)
+		for _, b in ipairs(g.buttons) do orderable(b, key) end
+		local function spellBuff(e) return e and e.spell and timeLeftOf(e.spell) end
+		g.main.buffLeft = spellBuff
+		for _, b in ipairs(g.buttons) do b.buffLeft = spellBuff end
+		g.main:SetScript("OnReceiveDrag", function() Dock.dropCursor(key) end)
+		g.toggle:SetScript("OnReceiveDrag", function() Dock.dropCursor(key) end)
+		for _, b in ipairs(g.buttons) do b:SetScript("OnReceiveDrag", function() Dock.dropCursor(key) end) end
+	end
+
+	local NAMES = { heal = "Heal", mana = "Mana", bomb = "Bomb", food = "Food", water = "Water", petfood = "PetFood",
+		weapon = "Weapon", bandage = "Bandage", prof = "Prof" }
+	for _, key in ipairs({ "heal", "mana", "bomb", "food", "water", "petfood", "weapon", "bandage", "prof" }) do
+		local g = makeGroup(key, NAMES[key], "drawer", true, key == "bandage" and ns.MAX_BANDAGES or ns.MAX_DRAWER)
+		orderable(g.main, key)
+		for _, b in ipairs(g.buttons) do orderable(b, key) end
+	end
+	G.food.main.buffLeft = function() return wellFedLeft() end
+	G.weapon.main.buffLeft = function() return (weaponEnchants()) end
+	G.water.main.buffLeft = function() return drinkLeft() end
+	G.water.main.glows, G.water.main.liveGlow = manaLow, true
+	G.petfood.main.glows, G.petfood.main.liveGlow = petUnhappy, true
+	-- the food it was fed: the game's answer (eaten, or "Your pet doesn't like that food") is matched to it
+	local function noteFeed(self, button)
+		if button == "LeftButton" and not IsShiftKeyDown() then Core.noteFeed(self.itemID) end
+	end
+	G.petfood.main:HookScript("OnClick", noteFeed)
+	for _, b in ipairs(G.petfood.buttons) do b:HookScript("OnClick", noteFeed) end
+
+	-- mounts: the fixed one on the dock, the others in the drawer, which ends in a + slot to drop new ones on
+	local mg = makeGroup("mount", "Mount", "shelf", true, ns.MAX_DRAWER)
+	mg.main.noCount = true
+	mg.main.emptyIcon = MOUNT_ICON
+	for _, b in ipairs(mg.buttons) do b.noCount = true end
+	orderable(mg.main, "mount")
+	for _, b in ipairs(mg.buttons) do orderable(b, "mount") end
+	-- a mount or pet dropped on its shelf (on the one on the dock: it takes its place)
+	local function shelfDrop(g)
+		g.main:SetScript("OnReceiveDrag", function() Dock.dropCursor(g.key, true) end)
+		g.toggle:SetScript("OnReceiveDrag", function() Dock.dropCursor(g.key) end)
+		for _, b in ipairs(g.buttons) do b:SetScript("OnReceiveDrag", function() Dock.dropCursor(g.key) end) end
+	end
+	shelfDrop(mg)
+
+	-- companion pets: like the mounts
+	local cg = makeGroup("companion", "Companion", "shelf", true, ns.MAX_DRAWER)
+	cg.main.noCount = true
+	cg.main.emptyIcon = PET_ICON
+	for _, b in ipairs(cg.buttons) do b.noCount = true end
+	orderable(cg.main, "companion")
+	for _, b in ipairs(cg.buttons) do orderable(b, "companion") end
+	shelfDrop(cg)
+
+	-- scrolls: the most used one on the dock; the arrow opens all of them (it stays open until you close it)
+	local sg = makeGroup("scroll", "Scroll", "shelf", false, ns.MAX_SCROLLS)
+	sg.toggle.onToggle = function()
+		db.scrollsOpen = sg.pop:IsShown() and true or false
+		Dock.update()
+	end
+	-- a hover over the slot while it holds Comprehend Scroll (sg.hover, set by relayout) opens the scroll list, which
+	-- closes a second after the mouse leaves (the arrow keeps it open): the game's secure wrapper, in combat too
+	local secureHover = sg.toggle:GetAttribute("_onclick") and SecureHandlerWrapScript and true or false
+	if secureHover then
+		sg.toggle:SetFrameRef("main", sg.main)
+		SecureHandlerWrapScript(sg.main, "OnEnter", sg.toggle, ns.SNIPPETS.peek)
+	end
+	sg.main:HookScript("OnEnter", function()
+		if not secureHover and sg.hover then peek(sg) end
+	end)
+	-- ...and closes it ourselves out of combat: the game's hover driver measures the list when it opens and lets go of
+	-- it, never to hide it, when the list is not where it measured (a list not laid out since login measures nothing).
+	-- Another dock button closes it at once (Dock.leaveScrolls, SNIPPETS.unpeek); this watcher, a second after the
+	-- mouse leaves for anywhere else. Its own frame on UIParent (always shown: a child of the list would hide with it).
+	-- The arrow (db.scrollsOpen) keeps the list open.
+	local watch = CreateFrame("Frame", "DocksForeverScrollWatch", UIParent)
+	watch:SetSize(1, 1)
+	watch:SetPoint("TOPLEFT", UIParent, "TOPLEFT", -10, 10)
+	watch:Show()
+	Dock.scrollWatch = watch
+	watch:SetScript("OnUpdate", function(_, dt)
+		if not sg.pop:IsShown() or db.scrollsOpen or InCombatLockdown() then sg.away = nil return end
+		if sg.pop:IsMouseOver() or sg.main:IsMouseOver() or sg.toggle:IsMouseOver() then sg.away = 0 return end
+		sg.away = (sg.away or 0) + (dt or 0)
+		if sg.away >= DRAWER_PEEK then
+			sg.away = nil
+			sg.pop:Hide()
+		end
+	end)
+	local function scrollBuff(e) return e and e.item and buffLeft(e.item) end
+	sg.main.buffLeft = scrollBuff
+	for _, b in ipairs(sg.buttons) do
+		b.buffLeft = scrollBuff
+		orderable(b, "scroll")
+	end
+	nextButton = makeButton("DocksForeverNextScroll", sg.pop, true)
+	nextButton.kind = "next"
+	nextButton.represent = function()
+		local s = nextScroll() or currentScrolls[1]
+		return s and { item = s.id }
+	end
+	local arrow = text(nextButton.over, 12, 1, 0.82, 0, "OUTLINE", "LEFT", FONT)
+	arrow:SetPoint("TOPLEFT", nextButton, "TOPLEFT", 3, -2)
+	arrow:SetText(">>")
+
+	-- minimized without a spell: the addon icon restores the dock (with nothing on it, not minimized: its menu)
+	iconButton = makeButton("DocksForeverIcon", dock, nil)
+	iconButton.icon:SetTexture(ADDON_ICON)
+	draggable(iconButton)
+	iconButton:SetScript("OnClick", function(self, button)
+		if button == "RightButton" then
+			Dock.toggleMenu(self)
+		elseif db.collapsed then
+			Dock.setCollapsed(false)
+		else -- every shelf is on another dock
+			Dock.toggleMenu(self, Dock.dockCount() > 1 and "shelves" or nil)
+		end
+	end)
+
+	linkToggles()
+	Dock.wrapUnpeek()
+	Dock.place()
+	Dock.relayout()
+	C_Timer.NewTicker(0.25, function()
+		local ok, err = pcall(tick)
+		if not ok then Core.report("tick", err) end
+	end)
+
+end

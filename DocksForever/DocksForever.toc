@@ -1,0 +1,16 @@
+## Interface: 16001, 11509
+## Title: Docks Forever
+## Notes: Utility docks in WoW Forever's look: trinkets, frequent items, attacks and spells, potions, buff food, water, pet food, poisons, bandages, explosives, mounts, pets and scrolls, each one click away, the rest in drawers that open over the bar. Several docks, a quest item bar and a Well Fed warning.
+## Notes-trTR: WoW Forever görünümünde araç dock'ları: trinket, sık kullanılan eşyalar, atak ve büyüler, iksirler, buff yemeği, su, pet yemeği, zehirler, bandajlar, patlayıcılar, binekler, süs petleri ve scroll'lar tek tıkla, gerisi barın üstünde açılan çekmecelerde. Birden fazla dock, görev eşyası barı ve yemek buff'ı uyarısı.
+## Author: aktalaybilisim
+## Version: 0.2.3
+## SavedVariables: DocksForeverDB
+## IconTexture: Interface\AddOns\DocksForever\Media\Logo
+## AddonCompartmentFunc: DocksForever_OnAddonCompartmentClick
+## X-License: MIT
+
+Data.lua
+Parser.lua
+Core.lua
+Ranks.lua
+Dock.lua

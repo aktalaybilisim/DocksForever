@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Plus Forever — yerleşim seçenekleri</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<div style="width:1440px;height:560px;box-sizing:border-box;padding:28px;background:#0c0f14;font-family:'Barlow Semi Condensed',sans-serif;color:#e9e4d6;display:grid;grid-template-columns:repeat(3, minmax(0, 1fr));gap:24px">
+
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font-family:Cinzel,serif;font-size:14px;font-weight:700;color:#a8925c">A</span><h2 style="margin:0;font-family:Cinzel,serif;font-size:20px;font-weight:700;color:#ffd100">Kompakt bar</h2></div>
+<p style="margin:0;min-height:38px;font-size:14px;line-height:1.35;color:#c9c3b3">Etiketsiz tek sıra, 30 px yuvalar. Fare uzaklaşınca saydamlaşır, aksiyon barının hemen üstüne oturur.</p>
+<div style="position:relative;height:340px;border:1px solid #2a2114;border-radius:6px;overflow:hidden;background:radial-gradient(ellipse 90% 80% at 50% 30%, #222b37 0%, #10151c 60%, #07090c 100%)">
+<div style="position:absolute;left:50%;bottom:58px;transform:translateX(-50%);display:flex;align-items:center;gap:4px;padding:5px 6px;background:#15110b;border:2px solid #6e5427;border-radius:5px;box-shadow:0 0 0 1px #000,0 8px 20px rgba(0,0,0,.6)">
+<sc-for list="{{compact}}" as="g" hint-placeholder-count="4">
+<div style="display:flex;align-items:center;gap:4px">
+<sc-if value="{{g.div}}" hint-placeholder-val="{{ true }}"><div aria-hidden="true" style="width:1px;height:26px;margin:0 2px;background:#4a3a1c"></div></sc-if>
+<sc-for list="{{g.slots}}" as="c" hint-placeholder-count="2"><dc-import name="Slot" cell="{{c}}" hint-size="30px,30px"></dc-import></sc-for>
+</div>
+</sc-for>
+</div>
+<div aria-hidden="true" style="position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:3px;padding:4px;background:rgba(10,8,5,.8);border:1px solid #3a2e17;border-radius:4px">
+<sc-for list="{{bar}}" as="k" hint-placeholder-count="12"><div style="width:28px;height:28px;box-sizing:border-box;border:1px solid #2f2a22;border-radius:3px;background:#14120f"></div></sc-for>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font-family:Cinzel,serif;font-size:14px;font-weight:700;color:#a8925c">B</span><h2 style="margin:0;font-family:Cinzel,serif;font-size:20px;font-weight:700;color:#ffd100">Dikey kenar dock</h2></div>
+<p style="margin:0;min-height:38px;font-size:14px;line-height:1.35;color:#c9c3b3">Ekran kenarına yapışır. Gruplar katlanır; savaşta katlama değişmez, savaş bitince uygulanır.</p>
+<div style="position:relative;height:340px;border:1px solid #2a2114;border-radius:6px;overflow:hidden;background:radial-gradient(ellipse 90% 80% at 50% 30%, #222b37 0%, #10151c 60%, #07090c 100%)">
+<div style="position:absolute;right:12px;top:18px;width:96px;box-sizing:border-box;display:flex;flex-direction:column;gap:8px;padding:8px;background:#15110b;border:2px solid #6e5427;border-radius:6px;box-shadow:0 0 0 1px #000,0 8px 20px rgba(0,0,0,.6)">
+<sc-for list="{{vertical}}" as="g" hint-placeholder-count="4">
+<div style="display:flex;flex-direction:column;gap:5px">
+<div style="display:flex;align-items:center;justify-content:space-between;font-family:Cinzel,serif;font-size:9px;font-weight:700;letter-spacing:.12em;color:#ffd100"><span>{{g.label}}</span><span style="font-family:'Barlow Semi Condensed',sans-serif;font-size:11px;letter-spacing:0;color:#c9c3b3">{{g.meta}}</span></div>
+<sc-if value="{{g.open}}" hint-placeholder-val="{{ true }}"><div style="display:grid;grid-template-columns:repeat(2, minmax(0, 1fr));gap:6px"><sc-for list="{{g.slots}}" as="c" hint-placeholder-count="2"><dc-import name="Slot" cell="{{c}}" hint-size="34px,34px"></dc-import></sc-for></div></sc-if>
+</div>
+</sc-for>
+</div>
+</div>
+</div>
+
+<div style="display:flex;flex-direction:column;gap:6px;min-width:0">
+<div style="display:flex;align-items:baseline;gap:10px"><span style="font-family:Cinzel,serif;font-size:14px;font-weight:700;color:#a8925c">C</span><h2 style="margin:0;font-family:Cinzel,serif;font-size:20px;font-weight:700;color:#ffd100">Halka menü</h2></div>
+<p style="margin:0;min-height:38px;font-size:14px;line-height:1.35;color:#c9c3b3">Tuşa basılı tut, imleçle seç, bırak. Ekranda yer kaplamaz; savaşta açmak için secure state driver gerekir (ileri seviye).</p>
+<div style="position:relative;height:340px;border:1px solid #2a2114;border-radius:6px;overflow:hidden;background:radial-gradient(ellipse 90% 80% at 50% 50%, #222b37 0%, #10151c 60%, #07090c 100%)">
+<div aria-hidden="true" style="position:absolute;left:calc(50% - 115px);top:55px;width:230px;height:230px;box-sizing:border-box;border-radius:50%;border:1px dashed #4a3a1c"></div>
+<div style="position:absolute;left:calc(50% - 40px);top:130px;width:80px;height:80px;box-sizing:border-box;border-radius:50%;background:#15110b;border:2px solid #6e5427;box-shadow:0 0 0 1px #000;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;text-align:center">
+<span style="font-family:Cinzel,serif;font-size:16px;font-weight:700;color:#ffd100">Q</span>
+<span style="font-size:11px;line-height:1.15;color:#c9c3b3">basılı tut</span>
+</div>
+<sc-for list="{{ring}}" as="r" hint-placeholder-count="8">
+<div style="position:absolute;left:{{r.left}};top:{{r.top}}"><dc-import name="Slot" cell="{{r.cell}}" hint-size="38px,38px"></dc-import></div>
+</sc-for>
+<div style="position:absolute;left:0;right:0;bottom:12px;text-align:center;font-size:14px;font-weight:600;color:#c07bff">Kiss of the Spider <span style="font-weight:500;color:#c9c3b3">· bırakınca kullanılır</span></div>
+</div>
+</div>
+
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":560}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const D = {
+      earth: ["Earthstrike", "rune", "#ff8a4c", "#a335ee"],
+      flask: ["Diamond Flask", "diamond", "#9fe3ff", "#0070dd"],
+      kiss: ["Kiss of the Spider", "spider", "#c9a2ff", "#a335ee"],
+      hp: ["Major Healing Potion", "flask", "#ff4d4d", "#cfcfcf"],
+      mp: ["Major Mana Potion", "flask", "#4da3ff", "#cfcfcf"],
+      hs: ["Major Healthstone", "stone", "#4dff88", "#cfcfcf"],
+      band: ["Heavy Runecloth Bandage", "bandage", "#f2e2c2", "#cfcfcf"],
+      agi: ["Scroll of Agility IV", "scroll", "#8dff7a", "#1eff00"],
+      str: ["Scroll of Strength IV", "scroll", "#f0e6d0", "#cfcfcf"],
+      prot: ["Scroll of Protection IV", "scroll", "#8fc0ff", "#0070dd"],
+      spi: ["Scroll of Spirit IV", "scroll", "#ff8af0", "#ff4fd8"],
+      next: ["Sıradaki Scroll", "stack", "#ffd100", "#ffd100"],
+      hearth: ["Hearthstone", "hearth", "#8fd0ff", "#cfcfcf"],
+      mount: ["Horn of the Swift Brown Wolf", "horseshoe", "#e7c38a", "#a335ee"]
+    };
+    const X = { earth: { glow: true }, kiss: { glow: true }, flask: { cdFrac: 0.6, cdText: "3:36" }, hp: { count: "12" }, mp: { count: "8" }, hs: { count: "1" }, band: { count: "20" }, agi: { count: "4" }, str: { count: "4", buffText: "24m" }, prot: { count: "5" }, spi: { count: "5" }, next: { count: "3" }, hearth: { cdFrac: 0.63, cdText: "38m" } };
+    const c = (id, size, o) => Object.assign({ name: D[id][0], icon: D[id][1], tint: D[id][2], border: D[id][3], size: size }, X[id] || {}, o || {});
+    const compact = [["earth", "flask"], ["hp", "mp", "hs"], ["agi", "prot", "next"], ["hearth", "mount"]].map((ids, i) => ({ div: i > 0, slots: ids.map((id) => c(id, 30, { cdText: id === "flask" ? "4m" : (X[id] || {}).cdText })) }));
+    const vertical = [
+      { label: "TRINKET", meta: "", open: true, slots: ["earth", "flask"].map((id) => c(id, 34)) },
+      { label: "İKSİR", meta: "", open: true, slots: ["hp", "mp", "hs", "band"].map((id) => c(id, 34)) },
+      { label: "SCROLL", meta: "4 · kapalı", open: false, slots: [] },
+      { label: "YARDIMCI", meta: "", open: true, slots: ["hearth", "mount"].map((id) => c(id, 34)) }
+    ];
+    const ids = ["kiss", "hp", "mp", "hs", "next", "agi", "hearth", "mount"];
+    const ring = ids.map((id, i) => {
+      const a = (i * 45 - 90) * Math.PI / 180;
+      const x = Math.round(Math.cos(a) * 115) - 19;
+      const y = Math.round(170 + Math.sin(a) * 115) - 19;
+      return { left: "calc(50% + " + x + "px)", top: y + "px", cell: c(id, 38) };
+    });
+    return { compact: compact, vertical: vertical, ring: ring, bar: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].map((k) => ({ k: k })) };
+  }
+}
+</script>
+</body>
+</html>

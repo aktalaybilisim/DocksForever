@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Dock yuvası</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Semi+Condensed:wght@500;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+</style>
+</helmet>
+<button type="button" aria-label="{{label}}" onClick="{{use}}" onContextMenu="{{alt}}" onMouseEnter="{{hover}}" onFocus="{{hover}}" style="position:relative;display:block;box-sizing:border-box;width:{{px}};height:{{px}};padding:0;margin:0;border:2px {{bstyle}} {{border}};border-radius:4px;background:{{bg}};box-shadow:{{shadow}};opacity:{{opacity}};filter:{{filter}};color:{{tint}};cursor:pointer;overflow:hidden;font-family:'Barlow Semi Condensed',sans-serif">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="position:absolute;left:17%;top:17%;width:66%;height:66%"><path d="{{fd}}" fill="currentColor" fill-opacity=".3" stroke="none"></path><path d="{{d}}"></path></svg>
+<span aria-hidden="true" style="position:absolute;inset:0;background:{{sweep}}"></span>
+<sc-if value="{{hasCd}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:{{cdSize}};font-weight:700;color:#ffffff;text-shadow:0 0 3px #000,1px 1px 0 #000">{{cdText}}</span></sc-if>
+<sc-if value="{{hasKey}}" hint-placeholder-val="{{ true }}"><span style="position:absolute;top:1px;right:3px;font-size:10px;font-weight:500;line-height:1;color:#e6e6e6;text-shadow:1px 1px 0 #000">{{keyLabel}}</span></sc-if>
+<sc-if value="{{hasCount}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;right:3px;bottom:1px;font-size:13px;font-weight:700;line-height:1;color:#ffffff;text-shadow:1px 1px 0 #000,-1px -1px 0 #000,1px -1px 0 #000,-1px 1px 0 #000">{{count}}</span></sc-if>
+<sc-if value="{{hasBuff}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:3px;bottom:2px;font-size:10px;font-weight:700;line-height:1;color:#6dff6d;text-shadow:1px 1px 0 #000,-1px -1px 0 #000">{{buffText}}</span></sc-if>
+<sc-if value="{{pending}}" hint-placeholder-val="{{ false }}"><span style="position:absolute;left:2px;top:2px;width:11px;height:11px;border-radius:50%;background:#ff9a1f;box-shadow:0 0 0 1px #000"></span></sc-if>
+</button>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"cell":{"editor":null,"default":null},"$preview":{"width":44,"height":44}}'>
+class Component extends DCLogic {
+  renderVals() {
+    const c = this.props.cell || { name: "Earthstrike", icon: "rune", tint: "#ff8a4c", border: "#a335ee", keyLabel: "S-1", glow: true };
+    const size = c.size || 44;
+    const P = {
+      flask: ["M9 3h6 M10 3v5.5L5.6 16.2A3 3 0 0 0 8.2 21h7.6a3 3 0 0 0 2.6-4.8L14 8.5V3 M7.4 14h9.2", "M7.4 14h9.2l1.8 2.8a2.4 2.4 0 0 1-2 3.7H7.6a2.4 2.4 0 0 1-2-3.7z"],
+      rune: ["M12 2.5l7 5-2.6 13H7.6L5 7.5z M5 7.5l7 4 7-4 M12 11.5v9", "M12 11.5l7-4-2.6 13H12z"],
+      diamond: ["M7 3.5h10l3.5 5L12 20.5 3.5 8.5z M3.5 8.5h17 M9.5 3.5L8 8.5l4 12 4-12-1.5-5", "M3.5 8.5h17L12 20.5z"],
+      medal: ["M6.5 15a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0 M8 2.5l4 6.5 4-6.5 M12 12.5v5 M9.5 15h5", "M8 2.5h8l-4 6.5z"],
+      spider: ["M9 14a3 3 0 1 0 6 0a3 3 0 1 0-6 0 M10.2 8.5a1.8 1.8 0 1 0 3.6 0a1.8 1.8 0 1 0-3.6 0 M9.4 12.5L4.5 9 M9 14.5H3.5 M9.6 16.2l-4.1 4.3 M14.6 12.5l4.9-3.5 M15 14.5h5.5 M14.4 16.2l4.1 4.3", "M9 14a3 3 0 1 0 6 0a3 3 0 1 0-6 0"],
+      eye: ["M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z M12 8v8", "M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"],
+      orb: ["M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0 M9 9.2a4 4 0 0 1 4.6-1.4", "M5 12a7 7 0 1 0 14 0a7 7 0 1 0-14 0"],
+      stone: ["M7 5l7-1.5 5 5-1.5 9L10 20.5 4.5 15z M9.5 9.5l4.5 1-1.2 4.3", "M7 5l7-1.5 5 5-1.5 9L10 20.5 4.5 15z"],
+      bandage: ["M5.6 13.4l7.8-7.8a3.3 3.3 0 0 1 4.6 4.6l-7.8 7.8a3.3 3.3 0 0 1-4.6-4.6z M10.6 12.4l1 1 M12.4 10.6l1 1", "M5.6 13.4l7.8-7.8a3.3 3.3 0 0 1 4.6 4.6l-7.8 7.8a3.3 3.3 0 0 1-4.6-4.6z"],
+      water: ["M12 3.5s-6 6.6-6 10.5a6 6 0 0 0 12 0C18 10.1 12 3.5 12 3.5z", "M6.3 15.5a6 6 0 0 0 11.4 0z"],
+      scroll: ["M15 12h-5 M15 8h-5 M19 17V5a2 2 0 0 0-2-2H4 M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3", "M6 5h13v12H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0z"],
+      stack: ["M12 2.5 2.5 7.2 12 12l9.5-4.8z M2.5 12 12 16.8l9.5-4.8 M2.5 16.8 12 21.5l9.5-4.7", "M12 2.5 2.5 7.2 12 12l9.5-4.8z"],
+      hearth: ["M6 6.5l6-3.5 6 3.5v9.5L12 21l-6-5z M9 13.5l3-2.5 3 2.5v3H9z", "M6 6.5l6-3.5 6 3.5v9.5L12 21l-6-5z"],
+      horseshoe: ["M7 4v8a5 5 0 0 0 10 0V4 M5 4h4 M15 4h4 M5.8 8h2 M16.2 8h2 M6.6 12.5h1.6 M15.8 12.5h1.6", ""],
+      plus: ["M12 6v12 M6 12h12", ""]
+    };
+    const ic = P[c.icon] || P.plus;
+    const frac = c.cdFrac || 0;
+    const a = Math.round((1 - frac) * 360);
+    const ring = c.accent || "#ffd100";
+    return {
+      label: c.label || c.name,
+      use: c.use,
+      alt: c.alt,
+      hover: c.hover,
+      px: size + "px",
+      tint: c.tint,
+      border: c.border || "#5b5b5b",
+      bstyle: c.dashed ? "dashed" : "solid",
+      bg: c.dashed ? "rgba(20,16,10,.55)" : "radial-gradient(circle at 32% 28%, " + c.tint + "55, #0c0b0a 78%)",
+      shadow: c.glow ? "0 0 0 1px #000, 0 0 12px 2px " + ring + "bb" : "0 0 0 1px #000, inset 0 0 0 1px rgba(255,255,255,.07)",
+      opacity: c.empty ? ".45" : (c.buffText ? ".62" : "1"),
+      filter: c.empty ? "grayscale(1)" : "none",
+      d: ic[0],
+      fd: ic[1],
+      sweep: frac > 0 ? "conic-gradient(transparent 0deg " + a + "deg, rgba(0,0,0,.74) " + a + "deg 360deg)" : "transparent",
+      hasCd: frac > 0,
+      cdText: c.cdText || "",
+      cdSize: size < 40 ? "12px" : "15px",
+      hasKey: !!c.keyLabel,
+      keyLabel: c.keyLabel || "",
+      hasCount: !!c.count,
+      count: c.count || "",
+      hasBuff: !!c.buffText,
+      buffText: c.buffText || "",
+      pending: !!c.pending
+    };
+  }
+}
+</script>
+</body>
+</html>

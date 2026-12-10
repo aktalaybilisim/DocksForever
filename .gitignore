@@ -1,0 +1,6 @@
+node_modules/
+.release/
+*.zip
+.claude/
+graphify-out/
+tools/test/out.txt

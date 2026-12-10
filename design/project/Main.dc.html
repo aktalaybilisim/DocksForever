@@ -1,0 +1,306 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Plus Forever — oyun içi dock</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@600;700&family=Barlow+Semi+Condensed:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#ffd100}a:hover{color:#fff1a8}
+button:focus-visible{outline:2px solid #ffd100;outline-offset:2px}
+</style>
+</helmet>
+<div style="position:relative;width:1440px;height:900px;overflow:hidden;background:#0a0d12;font-family:'Barlow Semi Condensed',sans-serif;color:#e9e4d6">
+<div aria-hidden="true" style="position:absolute;inset:0;background:radial-gradient(ellipse 80% 70% at 50% 35%, #273240 0%, #121820 55%, #06080b 100%)"></div>
+<svg aria-hidden="true" viewBox="0 0 1440 420" preserveAspectRatio="none" style="position:absolute;left:0;bottom:0;width:1440px;height:420px"><path d="M0 250C180 196 330 228 490 188S830 146 1010 196S1300 168 1440 204V420H0Z" fill="#111820"></path><path d="M0 330C240 292 430 320 650 300S1110 270 1440 312V420H0Z" fill="#0b1015"></path></svg>
+
+<div style="position:absolute;left:24px;top:24px;display:flex;align-items:center">
+<div style="position:relative;z-index:1;width:72px;height:72px;box-sizing:border-box;border-radius:50%;background:#1d1a14;border:3px solid #b08a3e;box-shadow:0 0 0 1px #000;display:flex;align-items:center;justify-content:center;color:#d9c08a">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" style="width:38px;height:38px"><path d="M5 20c0-3.9 3.1-7 7-7s7 3.1 7 7 M8 8a4 4 0 1 0 8 0a4 4 0 1 0-8 0"></path></svg>
+<span style="position:absolute;left:-4px;bottom:-4px;width:24px;height:24px;box-sizing:border-box;border-radius:50%;background:#1a1610;border:2px solid #b08a3e;font-size:12px;font-weight:700;color:#ffd100;display:flex;align-items:center;justify-content:center">60</span>
+</div>
+<div style="margin-left:-12px;width:210px;padding:6px 10px 8px 22px;background:rgba(10,9,7,.88);border:2px solid #6e5427;border-left:none;border-radius:0 6px 6px 0;display:flex;flex-direction:column;gap:4px">
+<div style="font-size:15px;font-weight:600;color:#ffd100">Aelrin</div>
+<div style="position:relative;height:14px;background:#0b2a0b;border:1px solid #000"><div style="width:100%;height:100%;background:#1fa82a"></div><span style="position:absolute;inset:0;font-size:11px;line-height:14px;text-align:center;color:#ffffff;text-shadow:1px 1px 0 #000">4120 / 4120</span></div>
+<div style="position:relative;height:14px;background:#0b1630;border:1px solid #000"><div style="width:72%;height:100%;background:#2459c9"></div><span style="position:absolute;inset:0;font-size:11px;line-height:14px;text-align:center;color:#ffffff;text-shadow:1px 1px 0 #000">3240 / 4500</span></div>
+</div>
+</div>
+
+<div style="position:absolute;right:24px;top:24px;display:flex;flex-direction:row-reverse;gap:8px">
+<sc-for list="{{buffs}}" as="b" hint-placeholder-count="1">
+<div title="{{b.name}}" style="display:flex;flex-direction:column;align-items:center;gap:3px">
+<div style="position:relative;width:32px;height:32px;box-sizing:border-box;border:1px solid {{b.border}};border-radius:3px;background:#120f0a;color:{{b.tint}};box-shadow:0 0 0 1px #000">
+<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" style="position:absolute;left:5px;top:5px;width:20px;height:20px"><path d="M15 12h-5 M15 8h-5 M19 17V5a2 2 0 0 0-2-2H4 M8 21h12a2 2 0 0 0 2-2v-1a1 1 0 0 0-1-1H11a1 1 0 0 0-1 1v1a2 2 0 1 1-4 0V5a2 2 0 1 0-4 0v2a1 1 0 0 0 1 1h3"></path></svg>
+</div>
+<span style="font-size:11px;font-weight:600;color:#ffd100;text-shadow:1px 1px 0 #000">{{b.time}}</span>
+</div>
+</sc-for>
+</div>
+
+<sc-if value="{{combat}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position:absolute;left:50%;top:120px;transform:translateX(-50%);width:560px;display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center">
+<div style="font-family:Cinzel,serif;font-weight:700;font-size:26px;letter-spacing:.08em;color:#ff5a4d;text-shadow:0 0 12px rgba(255,60,40,.5),1px 1px 0 #000">SAVAŞTASIN</div>
+<div style="font-size:15px;line-height:1.4;color:#e9e4d6;text-shadow:1px 1px 0 #000">Butonlar ve tuşlar çalışmaya devam eder. Dock'u taşımak, içerik değiştirmek ve trinket takmak savaş bitince yapılır.</div>
+</div>
+</sc-if>
+
+<div role="status" style="position:absolute;right:28px;bottom:196px;width:320px;box-sizing:border-box;background:rgba(9,11,26,.95);border:1px solid #7d8196;border-radius:5px;box-shadow:0 0 0 1px #000,0 8px 24px rgba(0,0,0,.6);padding:10px 12px 11px;font-size:14px;line-height:1.35">
+<div style="font-size:16px;font-weight:600;color:{{tip.color}}">{{tip.name}}</div>
+<div style="display:flex;justify-content:space-between;gap:12px;color:#e8e8e8"><span>{{tip.kind}}</span><span>{{tip.where}}</span></div>
+<div style="margin-top:3px;color:#1eff00">{{tip.use}}</div>
+<div aria-hidden="true" style="height:1px;background:#2c3150;margin:9px 0 7px"></div>
+<div style="font-family:Cinzel,serif;font-size:11px;font-weight:700;letter-spacing:.14em;color:{{accent}};margin-bottom:3px">PLUS FOREVER</div>
+<sc-for list="{{tip.lines}}" as="l" hint-placeholder-count="4">
+<div style="display:flex;justify-content:space-between;gap:12px"><span style="color:#c9c3b3">{{l.k}}</span><span style="color:{{l.c}};text-align:right">{{l.v}}</span></div>
+</sc-for>
+</div>
+
+<div style="position:absolute;left:50%;bottom:84px;transform:translateX(-50%);display:flex;align-items:flex-end;gap:14px;padding:10px 16px 12px 12px;background:#15110b;border:2px solid {{dockBorder}};border-radius:6px;box-shadow:{{dockShadow}}">
+<sc-if value="{{hasPending}}" hint-placeholder-val="{{ false }}">
+<div role="status" style="position:absolute;right:0;bottom:calc(100% + 10px);padding:5px 10px;background:rgba(20,12,4,.92);border:1px solid #a8641a;border-radius:4px;font-size:13px;font-weight:600;color:#ffb347;white-space:nowrap">Savaş bitince takılacak: {{pendingText}}</div>
+</sc-if>
+
+<div style="display:flex;flex-direction:column;align-items:center;gap:6px;width:44px">
+<div aria-hidden="true" style="width:34px;height:34px;box-sizing:border-box;border-radius:50%;border:2px solid {{accent}};background:#1f1910;display:flex;align-items:center;justify-content:center;color:{{accent}}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" style="width:18px;height:18px"><path d="M12 5v14M5 12h14"></path></svg></div>
+<div style="display:flex;gap:2px">
+<button type="button" aria-label="Dock'u kilitle" style="width:21px;height:21px;padding:0;border:1px solid #4a3a1c;border-radius:3px;background:#1d170e;color:#c9b27a;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="width:13px;height:13px"><path d="M6 11h12v9H6z M8.5 11V8a3.5 3.5 0 0 1 7 0v3"></path></svg></button>
+<button type="button" aria-label="Plus Forever ayarları" style="width:21px;height:21px;padding:0;border:1px solid #4a3a1c;border-radius:3px;background:#1d170e;color:#c9b27a;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" style="width:13px;height:13px"><path d="M8.5 12a3.5 3.5 0 1 0 7 0a3.5 3.5 0 1 0-7 0 M12 2.5v3 M12 18.5v3 M2.5 12h3 M18.5 12h3 M5.3 5.3l2.1 2.1 M16.6 16.6l2.1 2.1 M5.3 18.7l2.1-2.1 M16.6 7.4l2.1-2.1"></path></svg></button>
+</div>
+</div>
+
+<div aria-hidden="true" style="width:1px;height:62px;background:#4a3a1c"></div>
+
+<div style="position:relative;display:flex;flex-direction:column;gap:5px">
+<sc-if value="{{showLabels}}" hint-placeholder-val="{{ true }}"><div style="height:14px;font-family:Cinzel,serif;font-size:10px;font-weight:700;letter-spacing:.14em;line-height:14px;color:{{accent}}">TRINKET</div></sc-if>
+<div style="display:flex;gap:6px">
+<sc-for list="{{trinkets}}" as="t" hint-placeholder-count="2"><dc-import name="Slot" cell="{{t}}" hint-size="44px,44px"></dc-import></sc-for>
+</div>
+<sc-if value="{{flyOpen}}" hint-placeholder-val="{{ true }}">
+<div style="position:absolute;left:{{flyLeft}};bottom:calc(100% + 18px);width:290px;box-sizing:border-box;background:#120f0a;border:2px solid #6e5427;border-radius:6px;box-shadow:0 0 0 1px #000,0 12px 28px rgba(0,0,0,.7);padding:8px 10px 9px">
+<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:4px">
+<span style="font-family:Cinzel,serif;font-size:12px;font-weight:700;letter-spacing:.06em;color:#ffd100">Yuva {{flySlot}} · çantadaki trinketler</span>
+<button type="button" aria-label="Menüyü kapat" onClick="{{closeFly}}" style="width:24px;height:24px;padding:0;border:1px solid #4a3a1c;border-radius:3px;background:#1d170e;color:#c9b27a;cursor:pointer;display:flex;align-items:center;justify-content:center"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" style="width:12px;height:12px"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+</div>
+<sc-for list="{{bagRows}}" as="r" hint-placeholder-count="4">
+<div style="display:flex;align-items:center;gap:10px;padding:5px 2px;border-top:1px solid #2a2114">
+<dc-import name="Slot" cell="{{r.cell}}" hint-size="38px,38px"></dc-import>
+<div style="flex:1;min-width:0">
+<div style="font-size:14px;font-weight:600;color:{{r.color}};white-space:nowrap;overflow:hidden;text-overflow:ellipsis">{{r.name}}</div>
+<div style="font-size:12px;color:{{r.subColor}}">{{r.sub}}</div>
+</div>
+<span title="Oto-sıra" style="min-width:20px;height:20px;box-sizing:border-box;border-radius:10px;border:1px solid #6e5427;font-size:11px;font-weight:700;color:#ffd100;display:flex;align-items:center;justify-content:center">{{r.order}}</span>
+</div>
+</sc-for>
+<div style="display:flex;align-items:flex-start;gap:8px;margin-top:4px;padding-top:7px;border-top:1px solid #2a2114;font-size:12px;line-height:1.35;color:#c9c3b3">
+<span aria-hidden="true" style="flex:none;width:14px;height:14px;box-sizing:border-box;border:1px solid #6e5427;border-radius:2px;background:#1d170e;color:#6dff6d;display:flex;align-items:center;justify-content:center"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round" style="width:10px;height:10px"><path d="M5 12.5l4.5 4.5L19 7.5"></path></svg></span>
+<span>Oto-sıra açık: kullanılan trinket, savaş dışında sıradaki hazır olanla değişir.</span>
+</div>
+<sc-if value="{{combat}}" hint-placeholder-val="{{ false }}"><div style="margin-top:6px;font-size:12px;font-weight:600;color:#ffb347">Savaştasın: seçtiğin trinket savaş bitince takılır.</div></sc-if>
+</div>
+</sc-if>
+</div>
+
+<sc-for list="{{groups}}" as="g" hint-placeholder-count="3">
+<div style="display:flex;align-items:flex-end;gap:14px">
+<div aria-hidden="true" style="width:1px;height:62px;background:#4a3a1c"></div>
+<div style="display:flex;flex-direction:column;gap:5px">
+<sc-if value="{{g.showLabels}}" hint-placeholder-val="{{ true }}"><div style="height:14px;display:flex;justify-content:space-between;gap:8px;font-family:Cinzel,serif;font-size:10px;font-weight:700;letter-spacing:.14em;line-height:14px;color:{{g.accent}}"><span>{{g.label}}</span><span style="font-family:'Barlow Semi Condensed',sans-serif;font-size:12px;font-weight:600;letter-spacing:0;color:{{g.noteColor}}">{{g.note}}</span></div></sc-if>
+<div style="display:flex;gap:6px"><sc-for list="{{g.slots}}" as="c" hint-placeholder-count="4"><dc-import name="Slot" cell="{{c}}" hint-size="44px,44px"></dc-import></sc-for></div>
+</div>
+</div>
+</sc-for>
+</div>
+
+<div aria-hidden="true" style="position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:4px;padding:5px;background:rgba(10,8,5,.8);border:1px solid #3a2e17;border-radius:4px">
+<sc-for list="{{bar}}" as="k" hint-placeholder-count="12"><div style="position:relative;width:38px;height:38px;box-sizing:border-box;border:1px solid #2f2a22;border-radius:3px;background:#14120f"><span style="position:absolute;top:2px;right:3px;font-size:10px;color:#77705f">{{k.k}}</span></div></sc-for>
+</div>
+
+<div style="position:absolute;left:24px;bottom:22px;width:380px;font-size:13px;line-height:1.4;color:#9a9483">Mockup — tıkla: kullan · trinket'e sağ tık: değiştirme menüsü · scroll'a sağ tık: hedefine · Tweaks: savaş modu</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"inCombat":{"editor":"boolean","default":false,"section":"Durum"},"showLabels":{"editor":"boolean","default":true,"section":"Görünüm"},"accent":{"editor":"color","default":"#ffd100","options":["#ffd100","#ff8000","#7fd4ff","#c07bff"],"section":"Görünüm"},"$preview":{"width":1440,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    const now = Date.now();
+    this.Q = {
+      common: ["#cfcfcf", "#ffffff"], uncommon: ["#1eff00", "#1eff00"], rare: ["#0070dd", "#4a9dff"],
+      epic: ["#a335ee", "#c07bff"], mythic: ["#ff4fd8", "#ff7ae3"], gold: ["#ffd100", "#ffd100"], none: ["#7a6a45", "#c9c3b3"]
+    };
+    this.I = {
+      earth: { name: "Earthstrike", q: "epic", icon: "rune", tint: "#ff8a4c", cd: 120, kind: "Trinket", use: "Kullan: 20 sn boyunca saldırı gücünü 280 artırır. (2 dk)" },
+      flask: { name: "Diamond Flask", q: "rare", icon: "diamond", tint: "#9fe3ff", cd: 360, kind: "Trinket", use: "Kullan: 60 sn boyunca Gücü 75 artırır, 5 sn'de 9 can yeniler. (6 dk)" },
+      kiss: { name: "Kiss of the Spider", q: "epic", icon: "spider", tint: "#c9a2ff", cd: 120, kind: "Trinket", use: "Kullan: 15 sn boyunca saldırı hızını %20 artırır. (2 dk)" },
+      eye: { name: "Devilsaur Eye", q: "rare", icon: "eye", tint: "#ffd24a", cd: 120, kind: "Trinket", use: "Kullan: 20 sn boyunca saldırı gücü +150, isabet +%2. (2 dk)" },
+      insignia: { name: "Insignia of the Horde", q: "rare", icon: "medal", tint: "#ff6a5a", cd: 300, kind: "Trinket", use: "Kullan: Hareket ve kontrol kaybı etkilerini kaldırır. (5 dk)" },
+      hand: { name: "Blackhand's Breadth", q: "rare", icon: "orb", tint: "#ff6b3d", passive: true, kind: "Trinket · pasif", use: "Kuşanınca: Kritik vuruş şansını %2 artırır." },
+      hp: { name: "Major Healing Potion", q: "common", icon: "flask", tint: "#ff4d4d", cd: 120, cdg: "potion", count: true, key: "S-3", use: "Kullan: 1050–1750 can yeniler." },
+      mp: { name: "Major Mana Potion", q: "common", icon: "flask", tint: "#4da3ff", cd: 120, cdg: "potion", count: true, key: "S-4", use: "Kullan: 1350–2250 mana yeniler." },
+      hs: { name: "Major Healthstone", q: "common", icon: "stone", tint: "#4dff88", cd: 120, count: true, key: "S-5", use: "Kullan: Anında 1200 can yeniler." },
+      band: { name: "Heavy Runecloth Bandage", q: "common", icon: "bandage", tint: "#f2e2c2", cd: 60, count: true, key: "S-6", kind: "Tüketilebilir · İlk Yardım", use: "Kullan: 8 sn boyunca 2000 can yeniler." },
+      water: { name: "Conjured Crystal Water", q: "common", icon: "water", tint: "#7fe0ff", count: true, key: "S-7", use: "Kullan: Otururken 30 sn boyunca 4200 mana yeniler." },
+      agi: { name: "Scroll of Agility IV", q: "uncommon", icon: "scroll", tint: "#8dff7a", count: true, scroll: true, key: "C-1", kind: "Scroll", use: "Kullan: Hedefin Çevikliğini 30 dk boyunca 17 artırır." },
+      str: { name: "Scroll of Strength IV", q: "common", icon: "scroll", tint: "#f0e6d0", count: true, scroll: true, key: "C-2", kind: "Scroll", use: "Kullan: Hedefin Gücünü 30 dk boyunca 17 artırır." },
+      prot: { name: "Scroll of Protection IV", q: "rare", icon: "scroll", tint: "#8fc0ff", count: true, scroll: true, key: "C-3", kind: "Scroll", use: "Kullan: Hedefin zırhını 30 dk boyunca 240 artırır." },
+      spi: { name: "Scroll of Spirit IV", q: "mythic", icon: "scroll", tint: "#ff8af0", count: true, scroll: true, key: "C-4", kind: "Scroll", use: "Kullan: Hedefin Ruhunu 30 dk boyunca 15 artırır." },
+      next: { name: "Sıradaki Scroll", q: "gold", icon: "stack", tint: "#ffd76a", key: "C-5", kind: "Plus Forever akıllı buton", use: "Her basışta eksik olan bir sonraki scroll buff'ını kullanır." },
+      hearth: { name: "Hearthstone", q: "common", icon: "hearth", tint: "#8fd0ff", cd: 3600, key: "A-H", kind: "Eşya", use: "Kullan: 10 sn sonra bağlandığın hana döner. (60 dk)" },
+      mount: { name: "Horn of the Swift Brown Wolf", q: "epic", icon: "horseshoe", tint: "#e7c38a", key: "A-M", kind: "Binek", use: "Kullan: Binek çağırır, hızını %100 artırır." },
+      add: { name: "Boş yuva", q: "none", icon: "plus", tint: "#9c8a5c", kind: "Sürükle bırak", use: "Çantadan bir eşyayı buraya sürükle." }
+    };
+    this.state = {
+      now: now,
+      hover: "agi",
+      fly: 13,
+      eq: { 13: "earth", 14: "flask" },
+      bag: ["kiss", "eye", "insignia", "hand"],
+      cds: { flask: { s: now - 108000, d: 360000 }, hearth: { s: now - 1330000, d: 3600000 }, band: { s: now - 22000, d: 60000 } },
+      counts: { hp: 12, mp: 8, hs: 1, band: 20, water: 20, agi: 4, str: 4, prot: 5, spi: 5 },
+      buffs: { str: now + 1450000 },
+      uses: { earth: 88, flask: 41, kiss: 30, eye: 22, insignia: 12, hand: 0, hp: 142, mp: 97, hs: 36, band: 64, water: 210, agi: 23, str: 19, prot: 15, spi: 9, hearth: 51, mount: 300 },
+      pending: null
+    };
+  }
+  componentDidMount() { this.timer = setInterval(() => this.setState({ now: Date.now() }), 250); }
+  componentWillUnmount() { clearInterval(this.timer); }
+  componentDidUpdate(prev) {
+    if (prev.inCombat && !this.props.inCombat && this.state.pending) {
+      const p = this.state.pending;
+      this.setState({ pending: null }, () => this.equip(p.slot, p.id));
+    }
+  }
+  cdOf(id) {
+    const it = this.I[id];
+    if (!it || !it.cd) return null;
+    const e = this.state.cds[it.cdg || id];
+    if (!e) return null;
+    const rem = e.s + e.d - this.state.now;
+    return rem > 0 ? { rem: rem, frac: rem / e.d } : null;
+  }
+  fmt(ms) {
+    const t = Math.ceil(ms / 1000);
+    if (t >= 3600) return Math.ceil(t / 3600) + "h";
+    if (t >= 600) return Math.ceil(t / 60) + "m";
+    if (t >= 60) { const m = Math.floor(t / 60), x = t % 60; return m + ":" + (x < 10 ? "0" : "") + x; }
+    return String(t);
+  }
+  missing() {
+    const s = this.state;
+    return ["agi", "str", "prot", "spi"].filter((k) => !(s.buffs[k] > s.now) && s.counts[k] > 0);
+  }
+  use(id, onTarget, hoverId) {
+    const it = this.I[id], s = this.state, now = Date.now();
+    if (id === "next") { const n = this.missing()[0]; if (n) this.use(n, false, "next"); return; }
+    if (id === "add" || it.passive || this.cdOf(id)) return;
+    if (it.count && !(s.counts[id] > 0)) return;
+    if (it.scroll && !onTarget && s.buffs[id] > now) return;
+    const cds = Object.assign({}, s.cds), counts = Object.assign({}, s.counts), buffs = Object.assign({}, s.buffs), uses = Object.assign({}, s.uses);
+    if (it.cd) cds[it.cdg || id] = { s: now, d: it.cd * 1000 };
+    if (it.count) counts[id] = counts[id] - 1;
+    if (it.scroll && !onTarget) buffs[id] = now + 1800000;
+    uses[id] = (uses[id] || 0) + 1;
+    this.setState({ now: now, cds: cds, counts: counts, buffs: buffs, uses: uses, hover: hoverId || id });
+  }
+  equip(slot, id) {
+    if (this.props.inCombat) { this.setState({ pending: { slot: slot, id: id } }); return; }
+    const s = this.state, now = Date.now();
+    const eq = Object.assign({}, s.eq), old = eq[slot];
+    eq[slot] = id;
+    const bag = s.bag.map((b) => (b === id ? old : b));
+    const cds = Object.assign({}, s.cds);
+    if (!this.I[id].passive) {
+      const e = cds[id], rem = e ? e.s + e.d - now : 0;
+      if (rem < 30000) cds[id] = { s: now, d: 30000 };
+    }
+    this.setState({ eq: eq, bag: bag, cds: cds, now: now, hover: id });
+  }
+  renderVals() {
+    const s = this.state, I = this.I, Q = this.Q, now = s.now;
+    const accent = this.props.accent ?? "#ffd100";
+    const combat = this.props.inCombat ?? false;
+    const showLabels = this.props.showLabels ?? true;
+    const stop = (e) => { if (e && e.preventDefault) e.preventDefault(); };
+    const cell = (id, o) => {
+      const it = I[id], cd = this.cdOf(id);
+      const cnt = it.count ? s.counts[id] : null;
+      const bt = it.scroll && s.buffs[id] > now ? s.buffs[id] - now : 0;
+      return Object.assign({
+        name: it.name, icon: it.icon, tint: it.tint, border: Q[it.q || "common"][0], accent: accent,
+        keyLabel: it.key || "", count: cnt == null ? "" : String(cnt), empty: cnt === 0,
+        cdFrac: cd ? cd.frac : 0, cdText: cd ? this.fmt(cd.rem) : "", buffText: bt ? this.fmt(bt) : "",
+        use: () => this.use(id), hover: () => this.setState({ hover: id }),
+        alt: it.scroll ? (e) => { stop(e); this.use(id, true); } : undefined
+      }, o || {});
+    };
+    const pend = s.pending;
+    const trinkets = [13, 14].map((slot, i) => {
+      const id = s.eq[slot], cd = this.cdOf(id);
+      return cell(id, {
+        keyLabel: i === 0 ? "S-1" : "S-2", glow: !cd && !I[id].passive,
+        label: I[id].name + " (yuva " + slot + ")", pending: !!(pend && pend.slot === slot),
+        alt: (e) => { stop(e); this.setState({ fly: s.fly === slot ? null : slot }); }
+      });
+    });
+    const scrollIds = ["agi", "str", "prot", "spi"];
+    const miss = this.missing();
+    const groups = [
+      { label: "İKSİR & ERZAK", note: "", noteColor: "#c9c3b3", slots: ["hp", "mp", "hs", "band", "water"].map((id) => cell(id)) },
+      { label: "SCROLL", note: miss.length ? miss.length + " eksik buff" : "hepsi aktif", noteColor: miss.length ? "#ffb347" : "#6dff6d",
+        slots: scrollIds.map((id) => cell(id)).concat([cell("next", { count: miss.length ? String(miss.length) : "", empty: miss.length === 0, border: accent, tint: accent })]) },
+      { label: "YARDIMCI", note: "", noteColor: "#c9c3b3", slots: [cell("hearth"), cell("mount"), cell("add", { dashed: true })] }
+    ].map((g) => Object.assign(g, { showLabels: showLabels, accent: accent }));
+    const fly = s.fly;
+    const bagRows = fly ? s.bag.map((id, i) => {
+      const it = I[id], cd = this.cdOf(id);
+      return {
+        name: it.name, color: Q[it.q][1], order: String(i + 1),
+        sub: it.passive ? "Pasif · sırada bekletilir" : (cd ? "Bekliyor · " + this.fmt(cd.rem) : "Hazır · " + (it.cd / 60) + " dk bekleme"),
+        subColor: it.passive || cd ? "#b7ad97" : "#6dff6d",
+        cell: cell(id, { size: 38, keyLabel: "", label: "Tak: " + it.name + " (yuva " + fly + ")", use: () => this.equip(fly, id), alt: undefined })
+      };
+    }) : [];
+    const buffs = scrollIds.filter((k) => s.buffs[k] > now).map((k) => ({ name: I[k].name, time: this.fmt(s.buffs[k] - now), border: Q[I[k].q][0], tint: I[k].tint }));
+    const h = I[s.hover] ? s.hover : "agi";
+    const it = I[h], cd = this.cdOf(h);
+    const eqSlot = s.eq[13] === h ? 13 : (s.eq[14] === h ? 14 : null);
+    const rank = Object.keys(s.uses).sort((a, b) => s.uses[b] - s.uses[a]).indexOf(h) + 1;
+    const lines = [];
+    if (h === "next") {
+      lines.push({ k: "Sıradaki", v: miss.length ? I[miss[0]].name : "Eksik buff yok", c: miss.length ? "#ffffff" : "#6dff6d" });
+      lines.push({ k: "Eksik buff", v: String(miss.length), c: "#ffffff" });
+      lines.push({ k: "Kural", v: "Her basış = 1 kullanım", c: "#c9c3b3" });
+    } else if (h === "add") {
+      lines.push({ k: "Öneri", v: "Elixir of the Mongoose", c: "#1eff00" });
+      lines.push({ k: "Neden", v: "Son 7 günde 18 kez kullandın", c: "#ffffff" });
+      lines.push({ k: "Ekle", v: "Sürükle bırak / Shift+tık", c: "#c9c3b3" });
+    } else {
+      lines.push({ k: "Sol tık", v: it.scroll ? "Kendine kullan" : (it.passive ? "Pasif, kullanılmaz" : "Kullan"), c: "#ffffff" });
+      if (it.scroll) lines.push({ k: "Sağ tık", v: "Hedefine kullan", c: "#ffffff" });
+      if (eqSlot) lines.push({ k: "Sağ tık", v: "Değiştirme menüsü", c: "#ffffff" });
+      if (it.count) lines.push({ k: "Çantada", v: String(s.counts[h]), c: s.counts[h] > 0 ? "#ffffff" : "#ff6b6b" });
+      if (it.scroll && s.buffs[h] > now) lines.push({ k: "Buff aktif", v: this.fmt(s.buffs[h] - now) + " kaldı", c: "#6dff6d" });
+      if (it.cd) lines.push({ k: "Bekleme", v: cd ? this.fmt(cd.rem) : "Hazır", c: cd ? "#ffb347" : "#6dff6d" });
+      lines.push({ k: "Kullanım", v: (s.uses[h] || 0) + " kez" + (rank > 0 && rank <= 5 ? " · en çok #" + rank : ""), c: "#ffffff" });
+    }
+    return {
+      accent: accent, combat: combat, showLabels: showLabels,
+      dockBorder: combat ? "#b3261e" : "#6e5427",
+      dockShadow: combat ? "0 0 0 1px #000, 0 0 18px rgba(220,40,30,.45), 0 10px 30px rgba(0,0,0,.6)" : "0 0 0 1px #000, 0 10px 30px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,214,120,.12)",
+      trinkets: trinkets, groups: groups,
+      flyOpen: !!fly, flySlot: fly || "", flyLeft: fly === 14 ? "40px" : "-10px", bagRows: bagRows,
+      closeFly: () => this.setState({ fly: null }),
+      hasPending: !!pend, pendingText: pend ? I[pend.id].name + " → yuva " + pend.slot : "",
+      buffs: buffs,
+      tip: { name: it.name, color: Q[it.q || "common"][1], kind: it.kind || "Tüketilebilir", where: eqSlot ? "Takılı · yuva " + eqSlot : (h === "next" || h === "add" ? "" : "Çanta"), use: it.use, lines: lines },
+      bar: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "-", "="].map((k) => ({ k: k }))
+    };
+  }
+}
+</script>
+</body>
+</html>

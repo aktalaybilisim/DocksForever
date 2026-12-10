@@ -1,0 +1,160 @@
+# Docks Forever
+
+Summary (CurseForge, one line):
+Your potions, food, trinkets, spells, mounts and scrolls on docks in WoW Forever's own look, each one click away.
+
+---
+
+**Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
+
+*Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında. WoW Forever (1.60) ve WoW Classic Era (1.15) için.*
+
+Docks Forever reads your bags, your spellbook and your mounts and lays out what you use on shelves. One item of each kind sits on the dock; the rest wait in a drawer that opens over the bar from the small arrow on that slot's corner. Every button is one of the game's secure action buttons, so the docks work in combat too.
+
+*Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıklarını raflara dizer. Her türün bir eşyası dock'ta durur; gerisi o yuvanın köşesindeki küçük oktan barın üstünde açılan çekmecede bekler. Her buton oyunun güvenli aksiyon butonudur, yani dock'lar savaşta da çalışır.*
+
+## What it does
+## Neler yapar
+
+### Shelves and drawers
+### Raflar ve çekmeceler
+
+- **Trinkets**: the trinket you use on the dock, both trinkets in its drawer, with their cooldowns.
+
+  *Trinket: kullandığın trinket dock'ta, ikisi de çekmecesinde, bekleme süreleriyle.*
+- **Frequent items**: the items you pin, and if you like, the ones you use most.
+
+  *Sık kullanılanlar: sabitlediğin eşyalar, istersen en çok kullandıkların da.*
+- **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers.
+
+  *Atak, saldırı ve koruma: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde.*
+- **Potions and food**: healing potions, mana potions, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
+
+  *İksir ve yemek: heal pot, mana pot, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.*
+- **Pet food** (hunters): a click feeds your pet; food it refuses leaves the drawer.
+
+  *Pet yemeği (hunter): bir tık petini besler; petin yemediği yemek çekmeceden çıkar.*
+- **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone.
+
+  *Zehir ve silah buff'ları: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar.*
+- **Bandages and explosives.**
+
+  *Bandajlar ve patlayıcılar.*
+- **Mounts and companion pets**: your chosen mount on the dock, the others in its drawer. Drag mounts in from the spellbook or your bags. Only the mounts your riding skill lets you ride show; with no riding skill the mount slot stays off (class mounts need none).
+
+  *Binekler ve süs petleri: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).*
+- **Spell ranks on your action bars**: hold Alt over a spell on an action bar and turn the mouse wheel: down puts a lower rank of it there (a cheaper Frostbolt when mana runs low, rank 1 to stack a slow), up a higher one. Every class, out of combat; Alt + wheel stays yours everywhere else. A lower rank you drag onto a dock casts that rank; the dock's spell tooltips show the rank at the top right, like the action bars.
+
+  *Action bar'da büyü rütbesi: action bar'daki bir büyünün üzerinde Alt'a basılı tutup fare tekerleğini çevir: aşağı alt rütbesini koyar (mana azalınca daha ucuz Frostbolt, yavaşlatmayı yığmak için rank 1), yukarı üst rütbesini. Bütün sınıflar, savaş dışında; başka her yerde Alt + tekerlek senin. Dock'a sürüklediğin alt rütbe o rütbeyi yapar; dock'taki büyülerin ipucunda rütbe, action bar'daki gibi sağ üstte yazar.*
+- **Scrolls**: your most used scroll on the dock, all of them in its list, and a key for the next scroll whose buff you are missing. The list puts attack and crowd control scrolls (Cryoblast, Polymorph...) first, then weapon buffs (Imbue...), the rest, and teleports last, your most used first in each. A weapon buff goes straight onto your weapon: left click the main hand, right click the off hand. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls.
+
+  *Scroll'lar: en çok kullandığın scroll dock'ta, hepsi listesinde, ayrıca buff'ı üstünde olmayan sıradaki scroll için bir tuş. Liste önce atak ve kontrol scroll'larını (Cryoblast, Polymorph...), sonra silah buff'larını (Imbue...), diğerlerini, en sonda teleport'ları gösterir; her grupta en çok kullandığın başta. Silah buff'ı doğrudan silahına sürülür: sol tık sağ el, sağ tık sol el. WoW Forever'da büyücüler: Comprehend Scroll scroll yuvasında sabit durur, üzerine gelince scroll'ların açılır.*
+- **Professions**: the professions you know (and Smelting, Disenchant, Find Herbs, Find Minerals, Poisons) one click away: one on the dock, the others in its drawer.
+
+  *Meslekler: bildiğin meslekler (Smelting, Disenchant, Find Herbs, Find Minerals ve Poisons da) tek tık uzağında: biri dock'ta, diğerleri çekmecesinde.*
+- **Quest item bar**: usable quest items on a small bar of their own.
+
+  *Görev eşyası barı: kullanılabilen görev eşyaları kendi küçük barında.*
+
+### Several docks
+### Birden fazla dock
+
+- Up to four docks. Each keeps its own shelves, rows (1 to 4), vertical or horizontal layout, minimized toolbox and position lock.
+
+  *Dört dock'a kadar. Her biri kendi raflarını, satır sayısını (1-4), dikey ya da yatay dizilişini, simge halini ve konum kilidini tutar.*
+- A shelf sits on one dock only. Pick each dock's shelves from its menu (Shelves: which dock...), or hold Shift + Alt and right click a shelf to send it to the next dock.
+
+  *Bir raf yalnızca bir dock'ta durur. Her dock'un raflarını menüsünden seç (Raflar: hangisi hangi dock'ta...) ya da Shift + Alt basılıyken bir rafa sağ tıklayıp sonraki dock'a gönder.*
+- Minimized, a dock becomes a toolbox of the shelves you choose for it.
+
+  *Küçültülen dock, onun için seçtiğin raflardan oluşan bir araç kutusuna döner.*
+
+### Warnings
+### Uyarılar
+
+- **Well Fed**: a warning in the middle of the screen before Well Fed ends (you choose 0, 1, 2 or 5 minutes), when it ends, and every few minutes while it is missing and buff food is in your bags. It names the food to eat.
+
+  *Yemek buff'ı: yemek buff'ı bitmeden önce (0, 1, 2 ya da 5 dakika, sen seçersin), bittiğinde ve buff yokken çantanda buff yemeği varsa birkaç dakikada bir ekranın ortasında uyarı. Yenecek yemeğin adını da yazar.*
+- **Sleeping bag**: a warning 3 minutes before the Cozy Sleeping Bag's Well-Rested buff ends, one when it ends, and a reminder every few minutes while it is missing and the bag is ready in your bags (not at the top level).
+
+  *Uyku tulumu: Cozy Sleeping Bag'in Well-Rested buff'ı bitmeden 3 dakika önce ve bittiğinde uyarı, buff yokken tulum çantanda hazırsa birkaç dakikada bir hatırlatma (en üst seviyede değil).*
+
+### Arranging
+### Düzenleme
+
+- **Add**: drag an item, a spell or a mount onto a dock, or use Add an item... in its menu.
+
+  *Ekle: bir eşyayı, büyüyü ya da bineği dock'a sürükle ya da menüdeki Eşya ekle... satırını kullan.*
+- **Remove**: Shift + right click. `/docks unhide` brings back what you took off.
+
+  *Çıkar: Shift + sağ tık. `/docks unhide` çıkardıklarını geri getirir.*
+- **Order**: Shift + drag a button onto another of its kind; they swap places.
+
+  *Sırala: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler.*
+- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode. Alt + right click opens the dock's menu.
+
+  *Taşı: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Alt + sağ tık dock'un menüsünü açar.*
+- **Lock**: each dock has its own position lock in its menu.
+
+  *Kilitle: her dock'un kendi konum kilidi menüsünde.*
+
+### Look and keys
+### Görünüm ve tuşlar
+
+- Three looks: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), Bronze and Navy. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons.
+
+  *Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları.*
+- Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
+
+  *Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.*
+- Key bindings in Esc > Key Bindings > Docks Forever: each trinket, drawer, potion, food, water, mount, quest item, scroll, profession and frequent item.
+
+  *Tuş atamaları Esc > Tuş Atamaları > Docks Forever altında: her trinket, çekmece, iksir, yemek, su, binek, görev eşyası, scroll, meslek ve sık kullanılan eşya.*
+- English and Turkish. It follows the game's language; `/docks lang en` or `/docks lang tr` picks one.
+
+  *İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.*
+
+## What it does not do
+## Neleri yapmaz
+
+The game lets an addon change what is on a button, and move a frame, only out of combat. In combat the docks keep their buttons; a change waits until combat ends. Drawers still open and close in combat. Docks Forever never uses an item or casts a spell by itself: every use is your click or key press.
+
+*Oyun, bir eklentinin butondaki eşyayı değiştirmesine ve çerçeve taşımasına yalnızca savaş dışında izin verir. Savaşta dock'lar butonlarını korur; değişiklik savaş bitince yapılır. Çekmeceler savaşta da açılıp kapanır. Docks Forever hiçbir eşyayı kendiliğinden kullanmaz, hiçbir büyüyü kendiliğinden yapmaz: her kullanım senin tıklaman ya da tuşundur.*
+
+## Getting started
+## Başlarken
+
+1. Install and log in. The main dock appears near the bottom of the screen with what it finds in your bags.
+
+   *Kur ve oyuna gir. Ana dock, çantanda bulduklarıyla ekranın altına yakın bir yerde çıkar.*
+2. Alt + right click the dock for its menu; `/docks` opens the settings (also in the game's addon menu).
+
+   *Menü için dock'a Alt + sağ tıkla; `/docks` ayarları açar (oyunun eklenti menüsünde de var).*
+3. Hold Alt, drag the dock where you want it, and lock it from the menu.
+
+   *Alt'a basılı tutup dock'u istediğin yere sürükle ve menüden kilitle.*
+
+## Commands
+## Komutlar
+
+- `/docks`: settings window / ayarlar penceresi
+- `/docks lock`: lock or unlock the position / konumu kilitle ya da aç
+- `/docks show` | `hide`: show or hide the docks / dock'ları göster ya da gizle
+- `/docks mini`: minimize or restore / küçült ya da büyüt
+- `/docks dikey` | `yatay`: vertical or horizontal / dikey ya da yatay
+- `/docks satir 1-4`: rows (columns when vertical) / satır (dikeyde sütun)
+- `/docks tema forever` | `bronz` | `lacivert`: look / görünüm
+- `/docks scale 1.2`: size, 0.5 to 2 / boyut, 0.5 - 2
+- `/docks reset`: every dock back to its first place / her dock ilk yerine
+- `/docks top`: your most used items / en çok kullandıkların
+- `/docks unhide`: bring back what you took off / çıkardıklarını geri getir
+- `/docks lang tr` | `en`: language / dil
+- `/docks log`: last actions / son işlemler
+- `/docks buff`: the buffs the addon reads / eklentinin okuduğu buff'lar
+
+## Feedback
+## Geri bildirim
+
+Bugs and ideas: the comments on this page. A screenshot of `/docks log` or `/docks buff` helps when something does not show.
+
+*Hata ve öneriler: bu sayfanın yorumları. Bir şey görünmüyorsa `/docks log` ya da `/docks buff` ekran görüntüsü işe yarar.*

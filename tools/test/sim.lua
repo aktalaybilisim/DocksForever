@@ -1,0 +1,1860 @@
+-- A fake game: loads the addon's files in TOC order, fires PLAYER_LOGIN and walks scenarios. Grow the stubs as the
+-- addon uses more API; add one scenario per feature, ending in expect(...) so a regression fails `npm test`.
+-- sim.js fills %DIR%, %FILES% and %ADDON%.
+local dir, files, ADDON = "%DIR%", %FILES%, "%ADDON%"
+local clock = 1000
+local frames, sent, timers, delays = {}, {}, {}, {}
+
+local function expect(ok, what)
+	if not ok then error("FAILED: " .. what, 2) end
+	print("  ok  " .. what)
+end
+
+-- Every frame, texture and font string: methods are no-ops unless listed. Capitalized fields that templates provide
+-- as child objects (button.Text, frame.TabSystem) must be nil, or code that does `if f.Text then f.Text:SetText()`
+-- calls a function as a table.
+local FIELDS = { Text = true, TabSystem = true, NineSlice = true, Bg = true, TitleText = true, CloseButton = true }
+local function frameStub(name)
+	local f = { _name = name }
+	frames[#frames + 1] = f
+	return setmetatable(f, { __index = function(_, k)
+		if k == "SetScript" then return function(self, ev, fn) self["_" .. ev] = fn end end
+		if k == "GetScript" then return function(self, ev) return self["_" .. ev] end end
+		if k == "HookScript" then return function(self, ev, fn)
+			local old = self["_" .. ev]
+			self["_" .. ev] = function(...) if old then old(...) end fn(...) end
+		end end
+		if k == "RegisterEvent" then return function(self, ev) self._events = self._events or {}; self._events[ev] = true end end
+		if k == "UnregisterEvent" then return function(self, ev) if self._events then self._events[ev] = nil end end end
+		if k == "CreateTexture" or k == "CreateFontString" or k == "CreateAnimationGroup" then return function() return frameStub() end end
+		if k == "SetText" then return function(self, s) self._text = s end end
+		if k == "GetText" then return function(self) return self._text end end
+		if k == "GetStringWidth" then return function(self) return #(self._text or "") * 5 end end -- 5 px a byte
+		if k == "SetTexture" then return function(self, t) self._tex = t end end
+		if k == "SetAttribute" then return function(self, a, v) self["@" .. a] = v end end
+		if k == "GetAttribute" then return function(self, a) return self["@" .. a] end end
+		if k == "SetPoint" then return function(self, p, rel, rp, x, y) self._pt = { p, rel, rp, x, y } end end
+		if k == "GetPoint" then return function() return "CENTER", nil, "CENTER", 0, 0 end end
+		if k == "GetCenter" then return function(self) if self._center then return self._center[1], self._center[2] end end end
+		if k == "GetFrameLevel" then return function() return 1 end end
+		if k == "GetWidth" or k == "GetHeight" then return function() return 100 end end
+		if k == "GetLeft" or k == "GetTop" then return function() return 100 end end
+		if k == "IsShown" or k == "IsVisible" then return function(self) return self._shown end end
+		if k == "IsMouseOver" then return function(self) return self._over end end
+		if k == "SetAlpha" then return function(self, a) self._alpha = a end end
+		if k == "SetCooldown" then return function(self, st, d)
+			-- the game: hidden (secret) numbers are refused from an addon
+			if issecretvalue and (issecretvalue(st) or issecretvalue(d)) then error("SetCooldown: secret values are not allowed when tainted") end
+			self._cdStart, self._cdDur = st, d
+		end end
+		if k == "SetCooldownFromDurationObject" then return function(self, d) self._durObj = d end end
+		if k == "Clear" then return function(self) self._cdStart, self._cdDur = nil, nil end end
+		if k == "SetHideCountdownNumbers" then return function(self, v) self._hideNums = v end end
+		if k == "SetFrameStrata" then return function(self, v) self._strata = v end end
+		if k == "SetFrameLevel" then return function(self, v) self._level = v end end
+		if k == "Enable" then return function(self) self._disabled = nil end end
+		if k == "Disable" then return function(self) self._disabled = true end end
+		if k == "SetSize" then return function(self, w, h) self._w, self._h = w, h end end
+		if k == "StartMoving" then return function(self) self._moving = true end end
+		if k == "StopMovingOrSizing" then return function(self) self._moving = nil end end
+		if k == "Show" then return function(self)
+			if self._shown then return end
+			self._shown = true
+			if self._OnShow then self._OnShow(self) end
+		end end
+		if k == "Hide" then return function(self)
+			if not self._shown then return end
+			self._shown = false
+			if self._OnHide then self._OnHide(self) end
+		end end
+		if k == "SetShown" then return function(self, v) if v then self:Show() else self:Hide() end end end
+		if k == "GetName" then return function(self) return self._name end end
+		if k == "SetParent" then return function(self, p) self._parent = p end end
+		if k == "GetParent" then return function(self) return self._parent end end
+		if k == "GetChildren" or k == "GetRegions" then return function() end end
+		if FIELDS[k] or not k:match("^%u") then return nil end
+		return function() end
+	end })
+end
+
+-- Fires an event at every frame that registered it, like the game.
+local function fire(event, ...)
+	for _, f in ipairs(frames) do
+		if f._events and f._events[event] and f._OnEvent then f._OnEvent(f, event, ...) end
+	end
+end
+
+-- Runs the C_Timer callbacks queued so far (and the ones they queue), at most `rounds` times.
+local function runTimers(rounds)
+	for _ = 1, rounds or 5 do
+		local now = timers
+		timers = {}
+		if #now == 0 then return end
+		for _, fn in ipairs(now) do
+			local ok, err = pcall(fn)
+			if not ok then print("  timer error: " .. tostring(err)) end
+		end
+	end
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- The game API the addon uses (grow this list)
+
+local ITEMS = {
+	[13446] = { name = "Major Healing Potion", q = 1, loc = "", spell = 17534, spellName = "Healing Potion", lvl = 45, tip = "Use: Restores 1050 to 1750 health." },
+	[19013] = { name = "Major Healthstone", q = 1, loc = "", spell = 23476, spellName = "Healthstone", tip = "Use: Instantly restores 1200 life." },
+	[5634] = { name = "Free Action Potion", q = 1, loc = "", spell = 6615, spellName = "Free Action",
+		tip = "Use: Makes you immune to Stun and Movement Impairing effects for the next 30 sec." },
+	[9206] = { name = "Elixir of Giants", q = 1, loc = "", spell = 11405, spellName = "Elixir of the Giants", tip = "Use: Increases your Strength by 25 for 1 hour." },
+	[15993] = { name = "Thorium Grenade", q = 1, loc = "", spell = 19769, spellName = "Thorium Grenade",
+		tip = "Use: Inflicts 300 to 500 Fire damage and stuns targets in a 3 yard radius for 3 sec. Any damage will break the effect." },
+	[10646] = { name = "Goblin Sapper Charge", q = 1, loc = "", spell = 13241, spellName = "Goblin Sapper Charge",
+		tip = "Use: Explodes when triggered dealing 450 to 750 Fire damage to all enemies nearby and 375 to 625 damage to you." },
+	[8490] = { name = "Cat Carrier (Siamese)", q = 1, loc = "", spell = 10677, spellName = "Siamese Cat", tip = "Use: Right Click to summon and dismiss your cat." },
+	[8491] = { name = "Cat Carrier (Black Tabby)", q = 1, loc = "", spell = 10675, spellName = "Black Tabby", tip = "Use: Right Click to summon and dismiss your cat." },
+	[2947] = { name = "Small Throwing Knife", q = 1, loc = "INVTYPE_THROWN", class = 2, sub = 16 },
+	[13444] = { name = "Major Mana Potion", q = 1, loc = "", spell = 17531, spellName = "Restore Mana", tip = "Use: Restores 1350 to 2250 mana." },
+	[10309] = { name = "Scroll of Agility IV", q = 1, loc = "", spell = 12174, spellName = "Agility", tip = "Use: Increases Agility by 17 for 30 min." },
+	[4425] = { name = "Scroll of Agility III", q = 1, loc = "", spell = 8117, spellName = "Agility", tip = "Use: Increases Agility by 13 for 30 min." },
+	[10310] = { name = "Scroll of Strength IV", q = 1, loc = "", spell = 12179, spellName = "Strength", tip = "Use: Increases Strength by 17 for 30 min." },
+	[22954] = { name = "Kiss of the Spider", q = 4, loc = "INVTYPE_TRINKET", spell = 28866, spellName = "Kiss of the Spider",
+		tip = "Use: Increases your attack speed by 20% for 15 sec." },
+	[21180] = { name = "Earthstrike", q = 4, loc = "INVTYPE_TRINKET", spell = 25891, spellName = "Earthstrike",
+		tip = "Use: Increases your melee and ranged attack power by 280 for 20 sec." },
+	[11815] = { name = "Hand of Justice", q = 3, loc = "INVTYPE_TRINKET" },
+	[6948] = { name = "Hearthstone", q = 1, loc = "", spell = 8690, spellName = "Hearthstone", tip = "Use: Returns you to your home." },
+	[13931] = { name = "Nightfin Soup", q = 1, loc = "", spell = 18233, spellName = "Food",
+		tip = "Use: Restores 874 health over 27 sec. If you spend at least 10 seconds eating you will become well fed and gain 8 Mana every 5 seconds for 10 min." },
+	[12218] = { name = "Monster Omelet", q = 1, loc = "", spell = 18234, spellName = "Food",
+		tip = "Use: Restores 1392 health over 27 sec. If you spend at least 10 seconds eating you will become well fed and gain 12 Stamina and Spirit for 15 min." },
+	[8932] = { name = "Alterac Swiss", q = 1, loc = "", spell = 1131, spellName = "Food", tip = "Use: Restores 2148 health over 30 sec. Must remain seated while eating." },
+	[8928] = { name = "Instant Poison VI", q = 1, loc = "", spell = 11340, spellName = "Instant Poison VI", tip = "Use: Coats a weapon with poison that lasts for 30 minutes." },
+	[8927] = { name = "Instant Poison V", q = 1, loc = "", spell = 11339, spellName = "Instant Poison V", tip = "Use: Coats a weapon with poison that lasts for 30 minutes." },
+	[14530] = { name = "Heavy Runecloth Bandage", q = 1, loc = "", spell = 18610, spellName = "First Aid", tip = "Use: Heals 2000 damage over 8 sec." },
+	[18796] = { name = "Horn of the Swift Brown Wolf", q = 4, loc = "", spell = 23250, spellName = "Swift Brown Wolf", class = 15, sub = 5,
+		tip = "Use: Summons and dismisses a rideable Swift Brown Wolf." },
+	[1132] = { name = "Horn of the Timber Wolf", q = 3, loc = "", spell = 580, spellName = "Timber Wolf", tip = "Use: Summons and dismisses a rideable Timber Wolf." },
+	[8766] = { name = "Morning Glory Dew", q = 1, loc = "", spell = 1137, spellName = "Drink", lvl = 45,
+		tip = "Use: Restores 2934 mana over 30 sec. Must remain seated while drinking." },
+	[8079] = { name = "Conjured Crystal Water", q = 1, loc = "", spell = 22734, spellName = "Drink", lvl = 55,
+		tip = "Use: Restores 4200 mana over 30 sec. Must remain seated while drinking." },
+	[8952] = { name = "Roasted Quail", q = 1, loc = "", spell = 1131, spellName = "Food", tip = "Use: Restores 2148 health over 30 sec." },
+	-- its text comes late (lateUntil): first only "Requires Level 45", then the whole of it
+	[13935] = { name = "Baked Salmon", q = 1, loc = "", spell = 18234, spellName = "Food", lateUntil = 0,
+		tip = "Use: Restores 1392 health over 27 sec. If you spend at least 10 seconds eating you will become well fed and gain 12 Stamina and Spirit for 15 min." },
+	-- a buff by another name: "Also increases"
+	[13810] = { name = "Blessed Sunfruit", q = 1, loc = "", spell = 18124, spellName = "Food",
+		tip = "Use: Restores 1933 health over 27 sec. Also increases your Strength by 10 for 10 min." },
+}
+local SPELLS = { [19705] = "Well Fed", [746] = "First Aid", [6603] = "Attack", [75] = "Auto Shot", [5019] = "Shoot", [1752] = "Sinister Strike",
+	[430] = "Drink", [433] = "Food", [6991] = "Feed Pet", [458] = "Brown Horse", [459] = "Gray Wolf", [2764] = "Throw",
+	[5277] = "Evasion", [10901] = "Power Word: Shield" }
+local SPELL_TIPS = { [458] = "Summons and dismisses a rideable brown horse.", [459] = "Summons a gray wolf you can ride. This is a fast mount.",
+	[1752] = "An instant strike that causes 68 damage in addition to your normal weapon damage. Awards 1 combo point.",
+	[5277] = "Increases the rogue's dodge chance by 50% for 15 sec.",
+	[10901] = "Draws on the soul of the party member to shield them, absorbing 942 damage. Lasts 30 sec." }
+local known = { [6603] = true, [1752] = true, [2764] = true, [5277] = true, [33388] = true } -- (33388: Apprentice Riding)
+local bags = { [0] = {
+	{ id = 13446, n = 5 }, { id = 13446, n = 4 }, { id = 10309, n = 4 }, { id = 4425, n = 3 },
+	{ id = 10310, n = 4 }, { id = 22954, n = 1 }, { id = 6948, n = 1 }, { id = 13444, n = 8 },
+	{ id = 13931, n = 6 }, { id = 12218, n = 3 }, { id = 8932, n = 10 }, { id = 8928, n = 10 }, { id = 8927, n = 5 },
+	{ id = 14530, n = 20 }, { id = 18796, n = 1 }, { id = 1132, n = 1 },
+	{ id = 8766, n = 10 }, { id = 8079, n = 20 }, { id = 8952, n = 12 },
+	{ id = 19013, n = 1 }, { id = 5634, n = 5 }, { id = 9206, n = 3 }, { id = 15993, n = 10 }, { id = 10646, n = 5 },
+	{ id = 8490, n = 1 }, { id = 8491, n = 1 },
+} }
+local equipped = { [13] = 21180, [14] = 11815, [18] = 2947 }
+local combat, shift, cursor, cursorSpell = false, false, nil, nil
+local alt = false
+local auras, equips, errors = {}, {}, {}
+local secretAuras, secretsApi, secretCd = false, false, false
+local mainHandEnchant -- ms left on the main hand's poison
+local playerClass, mana, petHappy = "ROGUE", 100, 3
+local SECRET = setmetatable({}, { __tostring = function() return "<secret>" end })
+
+GetTime = function() return clock end
+cvars = {}
+GetCVar = function(k) return cvars[k] end
+time, date = os.time, os.date
+CreateFrame = function(_, name, parent) local f = frameStub(name); f._parent = parent; if name then _G[name] = f end; return f end
+CreateFont = function() return frameStub() end
+UIParent, GameTooltip = frameStub("UIParent"), frameStub("GameTooltip")
+GameTooltipTextRight1 = frameStub("GameTooltipTextRight1")
+UISpecialFrames, StaticPopupDialogs = {}, {}
+tinsert, unpack = table.insert, unpack or table.unpack
+InCombatLockdown = function() return combat end
+GetLocale = function() return "trTR" end -- a Turkish client: the texts the checks look for
+BackdropTemplateMixin = {}
+C_Timer = {
+	After = function(d, fn) timers[#timers + 1] = fn; delays[#delays + 1] = d end,
+	NewTicker = function(_, fn) timers[#timers + 1] = fn end,
+}
+DEFAULT_CHAT_FRAME = { AddMessage = function(_, m)
+	print("  [chat] " .. m)
+	if m:find("Error %(") or m:find("Hata %(") then errors[#errors + 1] = m end
+end }
+UnitName = function(u) if u == "player" then return "Rogue" end end
+UnitClass = function() return playerClass, playerClass end
+UnitPower = function() return mana end
+UnitPowerMax = function() return 100 end
+UnitExists = function(u) return u == "pet" and playerClass == "HUNTER" end
+UnitCreatureFamily = function(u) if u == "pet" then return "Wolf" end end
+GetPetHappiness = function() return petHappy, 0, 0 end
+SPELL_FAILED_WRONG_PET_FOOD = "Your pet doesn't like that food."
+NUM_BAG_SLOTS = 4
+SlashCmdList = {}
+WEAPON = "Weapon"
+issecretvalue = function(v) return v == SECRET end
+
+GetItemInfo = function(id)
+	local it = ITEMS[tonumber(id)]
+	if not it then return nil end
+	return it.name, "|Hitem:" .. id .. "|h", it.q, 60, it.lvl or 1, "Consumable", "Consumable", 20, it.loc, "Interface\\Icons\\Item" .. id
+end
+GetItemInfoInstant = function(id)
+	local it = ITEMS[id]
+	if it then return id, "Consumable", "Consumable", it.loc, "Interface\\Icons\\Item" .. id, it.class or 0, it.sub or 0 end
+end
+GetItemSpell = function(id) local it = ITEMS[id]; if it and it.spell then return it.spellName, it.spell end end
+SPELL_SUBTEXT = {}
+GetSpellInfo = function(id)
+	if type(id) == "string" then -- by name, like the game: the highest rank you know of it (7th return: its ID)
+		local best
+		for sid, n in pairs(SPELLS) do
+			if n == id and known[sid] and (not best or (SPELL_SUBTEXT[sid] or "") > (SPELL_SUBTEXT[best] or "")) then best = sid end
+		end
+		if best then return id, nil, "Interface/Icons/Spell" .. best, 0, 0, 0, best end
+	end
+	local name = SPELLS[id]
+	if not name then
+		for _, it in pairs(ITEMS) do if it.spell == id then name = it.spellName end end
+	end
+	return name or ("Spell" .. tostring(id)), nil, "Interface\\Icons\\Spell" .. tostring(id)
+end
+IsSpellKnown = function(id) return known[id] == true end
+GetSpellCooldown = function()
+	if secretCd then return SECRET, SECRET, SECRET end
+	return 0, 0, 1
+end
+C_TooltipInfo = {
+	GetItemByID = function(id)
+		local it = ITEMS[id]
+		if it and it.lateUntil and clock < it.lateUntil then
+			return { lines = { { leftText = it.name }, { leftText = "Requires Level 45" } } }
+		end
+		if it then
+			local lines = { { leftText = it.name }, { leftText = it.tip or "" } }
+			-- a requirement you do not meet: red, like the game
+			if it.redLine then lines[#lines + 1] = { leftText = it.redLine, leftColor = { r = 1, g = 0.125, b = 0.125 } } end
+			return { lines = lines }
+		end
+	end,
+	GetSpellByID = function(id)
+		if SPELL_TIPS[id] then return { lines = { { leftText = SPELLS[id] }, { leftText = SPELL_TIPS[id] } } } end
+	end,
+}
+C_Container = {
+	GetContainerNumSlots = function(b) return bags[b] and #bags[b] or 0 end,
+	GetContainerItemID = function(b, s) local e = bags[b] and bags[b][s]; return e and e.id end,
+	GetContainerItemInfo = function(b, s) local e = bags[b] and bags[b][s]; return e and { stackCount = e.n, itemID = e.id } end,
+	GetItemCooldown = function() return 0, 0, 1 end,
+}
+GetItemCount = function(id)
+	local n = 0
+	for _, bag in pairs(bags) do for _, e in ipairs(bag) do if e.id == id then n = n + e.n end end end
+	return n
+end
+GetInventoryItemID = function(_, slot) return equipped[slot] end
+GetInventoryItemTexture = function(_, slot) return equipped[slot] and ("Interface\\Icons\\Item" .. equipped[slot]) end
+GetInventoryItemQuality = function(_, slot) return equipped[slot] and ITEMS[equipped[slot]].q end
+GetInventoryItemCooldown = function()
+	if secretCd then return SECRET, SECRET, SECRET end
+	return 0, 0, 1
+end
+GetWeaponEnchantInfo = function() return mainHandEnchant ~= nil, mainHandEnchant, 0, 0, false, nil, 0, 0 end
+EquipItemByName = function(id, slot)
+	equips[#equips + 1] = id .. ">" .. slot
+	for _, bag in pairs(bags) do
+		for _, e in ipairs(bag) do if e.id == id then e.id = equipped[slot]; break end end
+	end
+	equipped[slot] = id
+end
+UnitIsDeadOrGhost = function() return false end
+IsShiftKeyDown = function() return shift end
+IsAltKeyDown = function() return alt end
+-- Edit Mode's enter / exit callbacks (EventRegistry:TriggerEvent calls them like the game: owner first)
+EventRegistry = { _cb = {} }
+function EventRegistry:RegisterCallback(event, fn, owner)
+	self._cb[event] = self._cb[event] or {}
+	table.insert(self._cb[event], function(...) fn(owner, ...) end)
+end
+function EventRegistry:TriggerEvent(event, ...)
+	for _, fn in ipairs(self._cb[event] or {}) do fn(...) end
+end
+GetCursorInfo = function()
+	if cursor then return "item", cursor end
+	if cursorSpell then return "spell", 1, "spell", cursorSpell end
+end
+ClearCursor = function() cursor, cursorSpell = nil, nil end
+-- the game's action bars: slot -> spell ID; the frame under the mouse; override bindings (key -> button name)
+local actionSlots, mouseFocus, overrides = {}, nil, {}
+GetActionInfo = function(slot) local id = actionSlots[slot]; if id then return "spell", id, "spell" end end
+GetMouseFoci = function() return { mouseFocus } end
+PickupSpell = function(id) if known[id] then cursorSpell = id end end
+PlaceAction = function(slot)
+	if cursorSpell then actionSlots[slot], cursorSpell = cursorSpell, actionSlots[slot] end
+end
+SetOverrideBindingClick = function(_, _, key, button) overrides[key] = button end
+ClearOverrideBindings = function() for k in pairs(overrides) do overrides[k] = nil end end
+GetSpellSubtext = function(id) return SPELL_SUBTEXT[id] end
+GetBindingKey = function(cmd) if cmd == "CLICK DocksForeverTrinket13:LeftButton" then return "SHIFT-1" end end
+-- auras: refused like WoW Forever does in combat ("Auras cannot be accessed when secret while tainted")
+C_UnitAuras = { GetAuraDataByIndex = function(_, i)
+	if secretAuras then error("GetAuraDataByIndex(): Auras cannot be accessed when secret while tainted by 'DocksForever'") end
+	local a = auras[i]
+	if a then return { name = a.name, expirationTime = a.exp, spellId = a.id, icon = a.icon } end
+end }
+-- the icon of Well Fed (Spell_Misc_Food) as the game gives it: a file ID
+GetSpellTexture = function(id) if id == 19705 then return 136000 end end
+C_Secrets = { ShouldAurasBeSecret = function() return secretAuras and secretsApi end }
+-- WoW Forever's frame art (its character select list): the heavy bronze atlases
+C_Texture = { GetAtlasInfo = function(name)
+	if type(name) == "string" and name:find("^heavybronze") then return { width = 64, height = 64 } end
+end }
+
+-- ---------------------------------------------------------------------------------------------
+-- Load the addon like the game: every file gets (addon name, shared namespace table)
+
+local ns = {}
+for _, f in ipairs(files) do
+	local chunk, err = loadfile(dir .. "/" .. f)
+	if not chunk then error("load " .. f .. ": " .. tostring(err)) end
+	chunk(ADDON, ns)
+end
+fire("ADDON_LOADED", ADDON)
+fire("PLAYER_LOGIN")
+fire("PLAYER_ENTERING_WORLD", true, false)
+runTimers()
+
+-- ---------------------------------------------------------------------------------------------
+-- Scenarios (one block per feature)
+
+local db = DocksForeverDB
+local function attr(b, a) return b:GetAttribute(a) end
+local function click(b, button) b._OnClick(b, button or "LeftButton", false) end
+
+print("-- login")
+expect(DocksForeverDock ~= nil, "the dock frame is built at login")
+expect(attr(DocksForeverTrinket13, "type1") == "item" and attr(DocksForeverTrinket13, "item1") == "13", "trinket button uses inventory slot 13")
+expect(attr(DocksForeverTrinket14, "item1") == "14", "trinket button uses inventory slot 14")
+expect(DocksForeverTrinket13.key._text == "S-1", "the key label shows S-1")
+for k, s in pairs(ns.SNIPPETS) do expect(load(s) ~= nil, "the secure snippet compiles: " .. k) end
+expect(db.theme == "forever" and db.skin == 1, "the look is WoW Forever's own (dark brown, bronze-gold bevel)")
+expect(DocksForeverDock.heavy and DocksForeverDock.heavy.border._shown and DocksForeverDock.bevel == nil,
+	"the dock wears WoW Forever's heavy bronze frame (the character select list's), not a drawn bevel")
+expect(#DocksForeverDock.heavy.brackets == 2 and DocksForeverDock.heavy.brackets[1]._shown, "with the list's bronze corner brackets")
+
+print("-- trinket drawer")
+expect(DocksForeverTrinketMain:IsShown() and attr(DocksForeverTrinketMain, "item1") == "13" and not DocksForeverTrinketPop:IsShown(),
+	"trinkets: the one with a Use: on the dock, usable without opening the drawer")
+expect(DocksForeverTrinketDrawer:IsShown() and DocksForeverTrinketDrawer._pt[2] == DocksForeverTrinketMain,
+	"the drawer's arrow sits on its corner")
+click(DocksForeverTrinketDrawer)
+expect(DocksForeverTrinketPop:IsShown() and DocksForeverTrinket14:IsShown() and not DocksForeverTrinket13:IsShown(),
+	"the arrow opens the drawer: the other trinket")
+expect(delays[#delays] == 15, "unused, it closes in 15 seconds")
+runTimers()
+expect(not DocksForeverTrinketPop:IsShown(), "and it closed")
+click(DocksForeverTrinketDrawer)
+click(DocksForeverTrinket14)
+expect(delays[#delays] == 1, "using a trinket closes the drawer a moment later")
+runTimers()
+expect(not DocksForeverTrinketPop:IsShown(), "closed after the use")
+local compareCleared
+TooltipComparisonManager = { Clear = function(_, tt) compareCleared = tt end }
+GameTooltip.suppressAutomaticCompareItem = nil
+local tipAt
+GameTooltip_SetDefaultAnchor = function(tt, owner)
+	tipAt = { tt, owner }
+	tt:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", -13, 64) -- the game's spot
+end
+GameTooltip.GetPoint = function(self) return table.unpack(self._pt) end
+DocksForeverTrinketMain._OnEnter(DocksForeverTrinketMain)
+expect(GameTooltip.suppressAutomaticCompareItem == true and compareCleared == GameTooltip,
+	"the dock's trinket tooltip: no comparison with the equipped trinkets (it is one of them)")
+expect(tipAt and tipAt[1] == GameTooltip and tipAt[2] == DocksForeverTrinketMain and GameTooltip._pt[4] == -213
+	and GameTooltip._pt[5] == 64, "the tooltip: at the game's own spot (bottom right), 200 px left of it, not over the screen")
+db.tipPos = "game"
+DocksForeverTrinketMain._OnEnter(DocksForeverTrinketMain)
+expect(GameTooltip._pt[4] == -13, "Settings: at the game's spot itself")
+db.tipPos = "button"
+GameTooltip.SetOwner = function(self, owner, anchor) self._owner = { owner, anchor } end
+DocksForeverTrinketMain._OnEnter(DocksForeverTrinketMain)
+expect(GameTooltip._owner and GameTooltip._owner[2] == "ANCHOR_TOPRIGHT", "or next to the button")
+db.tipPos = "left"
+GameTooltip_SetDefaultAnchor, GameTooltip.GetPoint, GameTooltip.SetOwner = nil, nil, nil
+DocksForeverTrinketMain._OnLeave(DocksForeverTrinketMain)
+TooltipComparisonManager = nil
+
+print("-- scroll shelf")
+expect(attr(DocksForeverScroll1, "item1") == "item:10309", "Agility: rank IV on the shelf, not III")
+expect(attr(DocksForeverScroll1, "unit1") == "player" and attr(DocksForeverScroll1, "unit2") == "target"
+	and attr(DocksForeverScroll1, "type2") == "item", "scroll: left click on you, right click on your target")
+expect(attr(DocksForeverScroll2, "item1") == "item:10310", "Strength IV second on the shelf")
+expect(attr(DocksForeverScroll3, "item1") == nil, "no third scroll")
+expect(attr(DocksForeverNextScroll, "item1") == "item:10309" and DocksForeverNextScroll:IsShown(), "next scroll: Agility first")
+expect(attr(DocksForeverScrollMain, "item1") == "item:10309" and DocksForeverScrollMain:IsShown(), "closed shelf: the dock keeps one scroll (the first, before any use)")
+expect(not DocksForeverScrollPop:IsShown() and DocksForeverScrollToggle:IsShown(), "the scroll list starts closed, with its arrow on the dock")
+expect(DocksForeverScrollToggle._pt[2] == DocksForeverScrollMain and DocksForeverScrollToggle._pt[3] == "TOPLEFT",
+	"its drawer button sits on the scroll's corner, like a drawer slot's mark")
+click(DocksForeverScrollToggle)
+expect(DocksForeverScrollPop:IsShown() and db.scrollsOpen == true, "the arrow opens the scroll list and remembers it")
+click(DocksForeverScrollToggle)
+expect(not DocksForeverScrollPop:IsShown() and db.scrollsOpen == false, "and closes it again")
+auras[1] = { name = "Agility", id = 12174, exp = clock + 1700 }
+fire("UNIT_AURA", "player")
+expect(attr(DocksForeverNextScroll, "item1") == "item:10310", "with the Agility buff on, next scroll is Strength")
+expect(DocksForeverScroll1.buffEnd ~= nil, "the Agility button shows the buff's time")
+
+print("-- food drawer")
+expect(DocksForeverFoodMain:IsShown() and attr(DocksForeverFoodMain, "item1") == "item:12218",
+	"buff food: the best one for your class on the dock (a rogue: Stamina before Mana every 5 seconds), a click eats it")
+expect(DocksForeverFoodDrawer:IsShown() and attr(DocksForeverFood1, "item1") == "item:13931", "the other one in the drawer")
+expect(attr(DocksForeverFood2, "item1") == nil, "plain food (no Well Fed) is not")
+auras[2] = { name = "Well Fed", id = 19709, exp = clock + 900 }
+fire("UNIT_AURA", "player")
+expect(DocksForeverFoodMain.buffEnd ~= nil, "the slot shows Well Fed's time")
+fire("SPELL_UPDATE_COOLDOWN")
+expect(DocksForeverFoodMain.buffCd._cdStart == clock and DocksForeverFoodMain.buffCd._cdDur == 900,
+	"Well Fed's time: the game's countdown, set at once on a refresh (no blink until the next tick)")
+expect(DocksForeverFoodMain.buff:GetText() == "" and DocksForeverFoodMain.cdText == nil,
+	"no time of ours on the button (no text, no colour of our own)")
+cvars.countdownForCooldowns = "1"
+do
+	local was = ns.Core.itemCooldown
+	ns.Core.itemCooldown = function() return clock - 10, 120, 1 end
+	fire("SPELL_UPDATE_COOLDOWN")
+	expect(DocksForeverFoodMain.cd._cdDur == 120 and DocksForeverFoodMain.cd._hideNums == false
+		and DocksForeverFoodMain.buffCd._cdStart == nil,
+		"a cooldown: the game's sweep and numbers, the buff's time waits (one time on a button)")
+	cvars.countdownForCooldowns = nil
+	fire("SPELL_UPDATE_COOLDOWN")
+	expect(DocksForeverFoodMain.cd._hideNums == true, "the game's numbers off: none on the dock either, as on the action bars")
+	ns.Core.itemCooldown = was
+	fire("SPELL_UPDATE_COOLDOWN")
+	expect(DocksForeverFoodMain.buffCd._cdDur == 900, "the cooldown over: Well Fed's time again")
+end
+auras[2] = { name = "Gut gesättigt", id = 24799, exp = clock + 900 }
+fire("UNIT_AURA", "player")
+expect(DocksForeverFoodMain.buffEnd ~= nil, "another food's Well Fed (its own spell, its own name): its time too")
+auras[2] = { name = "Sated", id = 777001, icon = 136000, exp = clock + 900 }
+fire("UNIT_AURA", "player")
+expect(DocksForeverFoodMain.buffEnd ~= nil, "a Well Fed the addon does not know: found by the game's Well Fed icon")
+expect(ns.Core.wellFedName() == "Sated", "and the name seen on you is the one the tooltips use")
+local report = table.concat(ns.Dock.buffReport(), " | ")
+expect(report:find("Sated", 1, true) and report:find("<<", 1, true), "/plus buff lists your buffs and marks Well Fed")
+auras[2] = { name = "Well Fed", id = 19709, exp = clock + 900 }
+fire("UNIT_AURA", "player")
+click(DocksForeverScrollToggle)
+click(DocksForeverFoodDrawer)
+expect(DocksForeverFoodPop:IsShown() and not DocksForeverScrollPop:IsShown() and db.scrollsOpen == false,
+	"one drawer at a time: the food drawer closes the scroll list")
+local before = #delays
+shift = true
+click(DocksForeverFood1)
+shift = false
+expect(#delays == before, "Shift + click in a drawer (moving it) does not close the drawer")
+click(DocksForeverTrinketDrawer)
+expect(DocksForeverTrinketPop:IsShown() and not DocksForeverFoodPop:IsShown(), "and the trinkets close the food")
+click(DocksForeverTrinketDrawer)
+do -- the secure snippet (in combat): opening one hides the others
+	local function fake(shown)
+		return { s = shown, IsShown = function(self) return self.s end, Show = function(self) self.s = true end,
+			Hide = function(self) self.s = false end, RegisterAutoHide = function() end }
+	end
+	local pop, other1, other2 = fake(false), fake(true), fake(false)
+	local refs = { pop = pop, other1 = other1, other2 = other2 }
+	local me = { GetFrameRef = function(_, k) return refs[k] end, GetAttribute = function(_, k) if k == "others" then return 2 end end,
+		SetAttribute = function(self, k, v) self[k] = v end }
+	load(ns.SNIPPETS.drawer, "drawer", "t", { self = me })()
+	expect(pop.s and not other1.s, "the secure snippet opens its popup and hides the open one")
+	expect(me.pinned == true, "opened by its arrow: pinned (another button does not close it)")
+	load(ns.SNIPPETS.drawer, "drawer", "t", { self = me })()
+	expect(not pop.s and me.pinned == false, "a second click closes it")
+	-- another dock button under the mouse (SNIPPETS.unpeek around its OnEnter, owner: the scroll arrow)
+	local owner = { GetFrameRef = function(_, k) return refs[k] end, GetAttribute = function(self, k) return self[k] end }
+	pop.s, owner.pinned = true, false
+	load(ns.SNIPPETS.unpeek, "unpeek", "t", { self = {}, owner = owner })()
+	expect(not pop.s, "the mouse onto another button: a list a hover opened closes (in combat too)")
+	pop.s, owner.pinned = true, true
+	load(ns.SNIPPETS.unpeek, "unpeek", "t", { self = {}, owner = owner })()
+	expect(pop.s, "one its arrow opened stays")
+end
+do -- the secure Shift + hover snippet (wrapped around the slot's OnEnter: in combat too)
+	local function fake(shown)
+		return { s = shown, IsShown = function(self) return self.s end, Show = function(self) self.s = true end,
+			Hide = function(self) self.s = false end, RegisterAutoHide = function(self, d) self.after = d end,
+			AddToAutoHide = function(self, f) self.with = f end }
+	end
+	local pop, other, slot = fake(false), fake(true), {}
+	local refs = { pop = pop, other1 = other, main = slot }
+	local peekOn, hoverOn = true, false
+	local owner = { GetFrameRef = function(_, k) return refs[k] end,
+		GetAttribute = function(_, k)
+			if k == "others" then return 1 elseif k == "peek" then return peekOn elseif k == "hover" then return hoverOn end
+		end,
+		SetAttribute = function(self, k, v) self[k] = v end }
+	local env = { self = slot, owner = owner, IsShiftKeyDown = function() return true end }
+	load(ns.SNIPPETS.peek, "peek", "t", env)()
+	expect(pop.s and not other.s and pop.after == 1 and pop.with == slot and owner.pinned == false,
+		"Shift + hover: the drawer opens, the open one closes; it closes a second after the mouse leaves it and the slot")
+	pop.s = false
+	env.IsShiftKeyDown = function() return false end
+	load(ns.SNIPPETS.peek, "peek", "t", env)()
+	expect(not pop.s, "without Shift: nothing opens")
+	hoverOn = true
+	load(ns.SNIPPETS.peek, "peek", "t", env)()
+	expect(pop.s and pop.after == 1, "a slot that opens on hover (Comprehend Scroll): a plain hover opens it")
+	pop.s, hoverOn = false, false
+	env.IsShiftKeyDown, peekOn = function() return true end, false
+	load(ns.SNIPPETS.peek, "peek", "t", env)()
+	expect(not pop.s, "a slot with nothing in its drawer: nothing opens")
+end
+expect(DocksForeverDock._strata == "MEDIUM" and DocksForeverDock._level == 520 and DocksForeverFoodPop._strata == "MEDIUM",
+	"the dock and its drawers: over the action bars (MEDIUM, above their level-500 texts), under the windows the game raises")
+
+print("-- poison drawer")
+expect(DocksForeverWeaponMain:IsShown() and attr(DocksForeverWeaponMain, "item1") == "item:8928"
+	and attr(DocksForeverWeapon1, "item1") == nil, "poisons: Instant Poison VI on the dock, not V")
+expect(not DocksForeverWeaponDrawer:IsShown(), "nothing else: no drawer arrow")
+shift = true
+DocksForeverWeaponMain._OnEnter(DocksForeverWeaponMain)
+shift = false
+expect(not DocksForeverWeaponPop:IsShown(), "and Shift + hover opens no empty drawer")
+expect(attr(DocksForeverWeaponMain, "target-slot1") == 16 and attr(DocksForeverWeaponMain, "target-slot2") == 17
+	and attr(DocksForeverWeaponMain, "type2") == "item", "left click: main hand, right click: off hand")
+mainHandEnchant = 1200000
+fire("UNIT_INVENTORY_CHANGED", "player")
+expect(DocksForeverWeaponMain.buffEnd ~= nil, "the slot shows the main hand poison's time")
+
+print("-- bandage drawer")
+expect(attr(DocksForeverBandageMain, "item1") == "item:14530" and attr(DocksForeverBandageMain, "unit2") == "target", "bandage: on you, or on your target")
+
+print("-- potions and explosives")
+expect(DocksForeverHealMain:IsShown() and attr(DocksForeverHealMain, "item1") == "item:13446",
+	"healing potions: a drawer, the best one on the dock")
+expect(attr(DocksForeverHeal1, "item1") == "item:19013", "the healthstone in it too")
+expect(not DocksForeverManaMain:IsShown(), "a rogue (no mana): no mana potion drawer")
+local bombs = {}
+for i = 0, 12 do
+	local v = attr(i == 0 and DocksForeverBombMain or _G["DocksForeverBomb" .. i], "item1")
+	if v then bombs[v] = true end
+end
+expect(DocksForeverBombMain:IsShown() and bombs["item:15993"] and bombs["item:10646"], "explosives: grenades and sapper charges in their drawer")
+
+print("-- attack shelf and spell drawers")
+expect(attr(DocksForeverSpellMain, "spell1") == "Attack" and attr(DocksForeverSpell2, "spell1") == "Throw"
+	and DocksForeverSpell2.drawerPop == DocksForeverSpellPop and DocksForeverSpell2:IsShown(),
+	"the attack drawer: melee Attack on the dock, the ranged attack of the weapon you wear (Throw) in its drawer")
+expect(DocksForeverSpellDrawer:IsShown() and not DocksForeverSpellPop:IsShown(), "not side by side: a drawer arrow, closed")
+shift = true
+DocksForeverSpellMain._OnEnter(DocksForeverSpellMain)
+shift = false
+expect(DocksForeverSpellPop:IsShown(), "Shift + hover over the slot opens its drawer (the other attack)")
+DocksForeverSpellPop:Hide()
+DocksForeverSpellMain._OnEnter(DocksForeverSpellMain)
+expect(not DocksForeverSpellPop:IsShown(), "without Shift: just its tooltip")
+DocksForeverSpellMain._over = true
+fire("MODIFIER_STATE_CHANGED", "LSHIFT", 1)
+DocksForeverSpellMain._over = nil
+expect(DocksForeverSpellPop:IsShown(), "Shift pressed with the mouse already on it: the drawer opens too")
+DocksForeverSpellPop:Hide()
+expect(attr(DocksForeverSpellMain, "shift-type1") == "", "Shift + click does not use it (Shift is for moving it)")
+expect(not DocksForeverStrikeMain:IsShown() and not DocksForeverGuardMain:IsShown(), "no spell drawers before you drag a spell in")
+cursorSpell = 1752
+ns.Dock.dropCursor()
+expect(DocksForeverStrikeMain:IsShown() and attr(DocksForeverStrikeMain, "spell1") == "Sinister Strike",
+	"a damage spell dragged onto the dock goes to the offense drawer")
+cursorSpell = 5277
+ns.Dock.dropCursor()
+expect(attr(DocksForeverGuardMain, "spell1") == "Evasion", "a spell without damage goes to the protection drawer")
+cursorSpell = 10901
+ns.Dock.dropCursor()
+expect(attr(DocksForeverGuard1, "spell1") == "Power Word: Shield" and DocksForeverGuardDrawer:IsShown(),
+	"a shield goes to protection, though its text speaks of damage")
+click(DocksForeverGuard1, "RightButton")
+expect(attr(DocksForeverGuardMain, "spell1") == "Power Word: Shield" and attr(DocksForeverGuard1, "spell1") == "Evasion",
+	"right click in the drawer puts it on the dock")
+shift = true
+click(DocksForeverGuard1, "RightButton")
+shift = false
+expect(attr(DocksForeverGuard1, "spell1") == nil and not DocksForeverGuardDrawer:IsShown(), "Shift + right click takes it out")
+cursorSpell = 6603
+ns.Dock.dropCursor()
+expect(attr(DocksForeverStrike1, "spell1") == nil, "Attack dragged in: it is on the attack shelf already")
+cursorSpell = 10901
+DocksForeverStrikeMain._OnReceiveDrag(DocksForeverStrikeMain)
+expect(attr(DocksForeverStrike1, "spell1") == "Power Word: Shield" and not DocksForeverGuardMain:IsShown(),
+	"dropped on a drawer, a spell goes in that one (and leaves the other)")
+
+print("-- mount shelf")
+expect(attr(DocksForeverMountMain, "item1") == "item:18796" and attr(DocksForeverMount1, "item1") == "item:1132", "one fixed mount, the other in the drawer")
+click(DocksForeverMount1, "RightButton")
+expect(attr(DocksForeverMountMain, "item1") == "item:1132" and db.mainMount == "i1132", "right click makes it the fixed mount")
+shift = true
+click(DocksForeverMount1, "RightButton")
+shift = false
+expect(db.hiddenMounts.i18796 and not DocksForeverMountToggle:IsShown(), "Shift + right click takes a mount out (nothing else: no arrow)")
+expect(DocksForeverMountAdd == nil, "no + slot in the drawer")
+cursor = 18796
+DocksForeverMountMain._OnReceiveDrag(DocksForeverMountMain)
+expect(not db.hiddenMounts.i18796 and attr(DocksForeverMountMain, "item1") == "item:18796", "dragged onto the shelf again, it is back")
+cursorSpell = 458
+DocksForeverMountMain._OnReceiveDrag(DocksForeverMountMain)
+expect(cursorSpell == nil and ns.Core.myMountSpells()[1] == 458 and attr(DocksForeverMountMain, "spell1") == "Brown Horse",
+	"a mount from the spellbook dropped on the fixed mount becomes the fixed mount")
+cursorSpell = 459
+ns.Dock.dropCursor()
+local onShelf = false
+for i = 1, 12 do if attr(_G["DocksForeverMount" .. i], "spell1") == "Gray Wolf" then onShelf = true end end
+local onSpells = false
+for _, k in ipairs({ "guard", "strike" }) do
+	for _, id in ipairs(ns.Core.spellDrawer(k)) do if id == 459 then onSpells = true end end
+end
+expect(onShelf and not onSpells, "a mount spell dropped anywhere on the dock goes on the mount shelf, not a spell drawer")
+SlashCmdList.DOCKSFOREVER("unhide")
+expect(attr(DocksForeverMountMain, "spell1") == "Brown Horse", "/plus unhide keeps the shelf")
+
+print("-- companion pets")
+expect(DocksForeverCompanionMain:IsShown() and attr(DocksForeverCompanionMain, "item1") == "item:8490", "pets in the bags: a pet shelf, one on the dock")
+expect(attr(DocksForeverCompanion1, "item1") == "item:8491" and DocksForeverCompanionToggle:IsShown(), "the other in its drawer")
+local petAsMount = false
+for i = 0, 12 do
+	local v = attr(i == 0 and DocksForeverMountMain or _G["DocksForeverMount" .. i], "item1")
+	if v == "item:8490" or v == "item:8491" then petAsMount = true end
+end
+expect(not petAsMount, "a pet is not a mount")
+click(DocksForeverCompanion1, "RightButton")
+expect(attr(DocksForeverCompanionMain, "item1") == "item:8491" and db.mainCompanion == "i8491", "right click makes it the fixed pet")
+shift = true
+click(DocksForeverCompanion1, "RightButton")
+shift = false
+expect(db.hiddenCompanions.i8490 and not DocksForeverCompanionToggle:IsShown(), "Shift + right click takes one out")
+cursor = 8490
+ns.Dock.dropCursor()
+expect(not db.hiddenCompanions.i8490 and attr(DocksForeverCompanion1, "item1") == "item:8490", "dragged onto the dock again, it is back on the pet shelf")
+
+print("-- learning")
+expect(attr(DocksForeverFav1, "item1") == nil, "no frequent items before any use")
+for i = 1, 3 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-" .. i, 6615) end
+expect(db.uses[5634] == 3, "three Free Action Potion casts counted")
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(attr(DocksForeverFav1, "item1") == "item:5634", "it comes onto the dock after 3 uses")
+for i = 1, 3 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-h" .. i, 17534) end
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(attr(DocksForeverFav2, "item1") == nil and attr(DocksForeverHealMain, "item1") == "item:13446",
+	"a healing potion stays in its drawer, not in frequent items")
+for _ = 1, 5 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast", 12174) end
+expect(db.uses[10309] == 5 and db.scrollUses["Scroll of Agility"] == 5, "scroll uses counted, per item and per kind")
+for _ = 1, 6 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast", 12179) end
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(attr(DocksForeverScrollMain, "item1") == "item:10310", "the dock's scroll becomes the most used kind (Strength)")
+expect(attr(DocksForeverFav2, "item1") == nil, "a scroll stays on the shelf, not in frequent items")
+for _ = 1, 4 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast", 25891) end
+expect(db.uses[21180] == 4 and attr(DocksForeverFav2, "item1") == nil, "an equipped trinket is counted but is not a frequent item")
+fire("UNIT_SPELLCAST_SUCCEEDED", "party1", "Cast", 6615)
+expect(db.uses[5634] == 3, "someone else's cast is not counted")
+for _ = 1, 3 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast", 18233) end
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(attr(DocksForeverFoodMain, "item1") == "item:12218" and attr(DocksForeverFood1, "item1") == "item:13931",
+	"the food on the dock stays put, however much another one is used (only Shift + drag changes it)")
+expect(attr(DocksForeverFav2, "item1") == nil, "a buff food stays in its drawer, not in frequent items")
+
+print("-- take off / add menu")
+shift = true
+click(DocksForeverFav1, "RightButton")
+shift = false
+expect(db.hidden[5634] == true and attr(DocksForeverFav1, "item1") == nil, "Shift + right click takes it off the dock")
+DocksForeverDock._OnMouseUp(DocksForeverDock, "RightButton")
+expect(DocksForeverAddMenu ~= nil and DocksForeverAddMenu:IsShown(), "right click on the dock opens the add menu")
+expect(DocksForeverAddItem1.itemID == 5634, "the most used item not on the dock comes first")
+local offered = {}
+for i = 1, 24 do
+	local b = _G["DocksForeverAddItem" .. i]
+	if b and b:IsShown() then offered[b.itemID] = true end
+end
+expect(offered[8932] and not offered[10309] and not offered[13931] and not offered[8928] and not offered[14530] and not offered[18796]
+	and not offered[13446] and not offered[15993] and not offered[8490],
+	"it offers plain items, not scrolls, buff food, poisons, bandages, mounts, potions, explosives or pets")
+click(DocksForeverAddItem1)
+expect(db.pinned[1] == 5634 and not db.hidden[5634] and attr(DocksForeverFav1, "item1") == "item:5634"
+	and not DocksForeverAddMenu:IsShown(), "a click pins it")
+cursor = 6948
+ns.Dock.dropCursor()
+expect(cursor == nil and db.pinned[2] == 6948 and attr(DocksForeverFav2, "item1") == "item:6948", "dragging an item onto the dock still pins it")
+click(DocksForeverFav1, "RightButton")
+expect(DocksForeverAddMenu:IsShown(), "right click on a frequent item opens the add menu too")
+ns.Dock.toggleAddMenu()
+
+print("-- minimize, vertical, directions")
+SlashCmdList.DOCKSFOREVER("mini")
+expect(db.collapsed and not DocksForeverTrinketMain:IsShown() and not DocksForeverFav1:IsShown() and not DocksForeverStrikeMain:IsShown(),
+	"minimized: only the toolbox stays")
+expect(attr(DocksForeverFav1, "item1") == "item:5634", "the hidden buttons keep their items (key bindings)")
+expect(DocksForeverSpellMain:IsShown() and DocksForeverSpellDrawer:IsShown() and DocksForeverHealMain:IsShown()
+	and DocksForeverMountMain:IsShown(), "the default toolbox: the attack drawer (with its arrow), a healing potion, the mount")
+expect(DocksForeverSpellMain._pt[4] < DocksForeverHealMain._pt[4] and DocksForeverHealMain._pt[4] < DocksForeverMountMain._pt[4]
+	and DocksForeverHealMain._pt[4] == DocksForeverSpellMain._pt[4] + 40, "in that order, side by side")
+expect(#DocksForeverHealMain.group.current > 0 and DocksForeverHealDrawer:IsShown(), "a toolbox slot keeps its drawer arrow")
+ns.Dock.setMini("trinket", true)
+expect(not ns.Dock.inMini("trinket") and #ns.Dock.miniKeys() == 3, "a 4th is refused")
+ns.Dock.setMini("heal", false)
+ns.Dock.setMini("trinket", true)
+expect(DocksForeverTrinketMain:IsShown() and not DocksForeverHealMain:IsShown()
+	and DocksForeverTrinketMain._pt[4] > DocksForeverMountMain._pt[4], "heal off, trinket on: it comes last (the order you tick)")
+ns.Dock.setMini("spell", false)
+ns.Dock.setMini("mount", false)
+ns.Dock.setMini("trinket", false)
+expect(DocksForeverIcon:IsShown(), "nothing ticked: the addon icon (it restores the dock)")
+db.miniKeys = { "shot", "melee", "heal" }
+local mk = ns.Dock.miniKeys()
+expect(#mk == 2 and mk[1] == "spell" and mk[2] == "heal", "a saved toolbox with the old shot / melee: the attack drawer once")
+db.miniKeys = nil
+ns.Dock.relayout()
+expect(DocksForeverSpellMain:IsShown() and DocksForeverHealMain:IsShown(), "the default again")
+local lines = 0
+for _, d in pairs(ns.Dock.dividers) do if d:IsShown() then lines = lines + 1 end end
+expect(lines == 0, "minimized: no group lines left behind")
+expect(not DocksForeverDock.heavy.brackets[1]._shown and DocksForeverDock.heavy.border._shown,
+	"minimized: the frame without the corner brackets (they crowd one button)")
+SlashCmdList.DOCKSFOREVER("mini")
+expect(not db.collapsed and DocksForeverTrinketMain:IsShown() and DocksForeverDock.heavy.brackets[1]._shown, "/plus mini again restores the dock")
+DocksForeverDock._center = { 90, 10 } -- bottom right of the screen
+ns.Dock.relayout()
+expect(DocksForeverScrollPop._pt[1] == "BOTTOMRIGHT", "at the bottom: the scroll list (right end of the dock) opens up and to the left")
+expect(DocksForeverTrinketPop._pt[1] == "BOTTOMLEFT", "the trinket drawer (left end) opens up and to the right: both over the dock")
+DocksForeverDock._center = { 10, 90 } -- top left
+ns.Dock.relayout()
+expect(DocksForeverScrollPop._pt[1] == "TOPRIGHT" and DocksForeverTrinketPop._pt[1] == "TOPLEFT",
+	"at the top: they open down, still over the dock")
+SlashCmdList.DOCKSFOREVER("dikey")
+expect(db.vertical and DocksForeverScrollPop._pt[1] == "BOTTOMLEFT" and DocksForeverScrollPop._pt[3] == "BOTTOMRIGHT",
+	"vertical on the left: popups open to the right; the last group's grows up along the dock")
+expect(DocksForeverTrinketPop._pt[1] == "TOPLEFT" and DocksForeverTrinketPop._pt[3] == "TOPRIGHT", "the first group's grows down")
+DocksForeverDock._center = { 90, 90 }
+ns.Dock.relayout()
+expect(DocksForeverScrollPop._pt[1] == "BOTTOMRIGHT" and DocksForeverScrollPop._pt[3] == "BOTTOMLEFT", "vertical on the right: to the left")
+SlashCmdList.DOCKSFOREVER("yatay")
+DocksForeverDock._center = nil
+ns.Dock.relayout()
+expect(not db.vertical, "/plus yatay: horizontal again")
+
+print("-- group names")
+local names = {}
+for _, lab in ipairs(DocksForeverDock.labels) do if lab._shown and lab._text then names[lab._text] = lab end end
+expect(names["Trinket"] and names["Trinket"]._pt[1] == "TOP", "group names in title case, centred over their group")
+local fs = DocksForeverDock:CreateFontString()
+expect(ns.Dock.fitText(fs, "Heal Pot", 42) == "Heal Pot" and fs._text == "Heal Pot", "a name that fits stays whole")
+expect(ns.Dock.fitText(fs, "Pet Yemeği", 42) == "Pet Ye.." and fs._text == "Pet Ye..", "a wider one is cut with ..")
+expect(ns.Dock.fitText(fs, "Water/Food", 36) == "Water..", "the cut never ends on a slash or a space")
+expect(ns.Dock.fitText(fs, "Süs Peti", 24) == "S..", "nor in the middle of a letter (UTF-8)")
+
+print("-- hidden auras and cooldowns (combat)")
+local function scrollButton(id)
+	for i = 1, 8 do
+		local b = _G["DocksForeverScroll" .. i]
+		if b and attr(b, "item1") == "item:" .. id then return b end
+	end
+end
+secretAuras, secretsApi = true, true
+fire("UNIT_AURA", "player")
+expect(scrollButton(10309).buffEnd ~= nil, "auras hidden (C_Secrets): the buffs seen last stay")
+secretsApi = false
+fire("UNIT_AURA", "player")
+expect(scrollButton(10309).buffEnd ~= nil and #errors == 0, "the game refuses the read: no error, the buffs stay")
+secretCd = true
+do
+	local durObj, was = {}, ns.Core.spellCooldownDuration
+	ns.Core.spellCooldownDuration = function() return durObj end
+	fire("SPELL_UPDATE_COOLDOWN")
+	fire("BAG_UPDATE_COOLDOWN")
+	expect(#errors == 0, "hidden cooldowns: no error")
+	local sb
+	for _, f in ipairs(frames) do
+		if f.shownEntry and f.shownEntry.spell and f.cd and f:IsShown() then sb = f break end
+	end
+	expect(sb and sb.cd._durObj == durObj,
+		"a spell's cooldown hidden in combat: the game's duration object on its cooldown frame (it refuses hidden numbers)")
+	ns.Core.spellCooldownDuration = was
+end
+secretAuras, secretCd = false, false
+auras[1], auras[2] = nil, nil
+fire("UNIT_AURA", "player")
+expect(scrollButton(10309).buffEnd == nil, "readable again: the buff list is fresh")
+
+print("-- combat")
+click(DocksForeverTrinketDrawer)
+combat = true
+fire("PLAYER_REGEN_DISABLED")
+runTimers()
+expect(DocksForeverTrinketPop:IsShown(), "a drawer cannot close itself in combat (old client): it waits")
+cursor = 9206
+ns.Dock.dropCursor()
+expect(db.pinned[3] == 9206, "a drop in combat is saved")
+expect(attr(DocksForeverFav3, "item1") ~= "item:9206" and ns.Dock.isDirty(), "but the buttons wait for the end of combat")
+click(DocksForeverTrinketMain, "RightButton")
+expect(DocksForeverFlyout ~= nil and DocksForeverFlyout:IsShown() and DocksForeverFlyout._pt[2] == DocksForeverTrinketPop,
+	"right click on the trinket on the dock opens the swap menu (next to the open drawer)")
+ns.Core.equip(22954, 13)
+expect(#equips == 0 and ns.Core.pending(13) == 22954, "no swap in combat: it waits")
+combat = false
+fire("PLAYER_REGEN_ENABLED")
+expect(not DocksForeverTrinketPop:IsShown(), "after combat the drawer closes")
+expect(equips[1] == "22954>13", "after combat Kiss of the Spider goes in slot 13")
+expect(attr(DocksForeverFav3, "item1") == "item:9206" and not ns.Dock.isDirty(), "the waiting layout is applied after combat")
+expect(ns.Core.pending(13) == nil, "nothing left waiting")
+combat = true
+click(DocksForeverFoodDrawer)
+expect(not DocksForeverFoodPop:IsShown(), "without secure handlers (old client) a drawer does not open in combat")
+combat = false
+
+print("-- one menu at a time; no empty swap menu")
+local onScreen
+UIErrorsFrame = { AddMessage = function(_, m) onScreen = m end }
+ns.Dock.toggleMenu()
+expect(DocksForeverMenu:IsShown(), "the dock's menu opens")
+ns.Dock.toggleFlyout(13)
+expect(DocksForeverFlyout:IsShown() and not DocksForeverMenu:IsShown(), "the trinket swap menu closes the dock's menu: they open in the same place")
+ns.Dock.toggleMenu()
+expect(DocksForeverMenu:IsShown() and not DocksForeverFlyout:IsShown(), "and the other way round")
+ns.Dock.toggleAddMenu()
+expect(DocksForeverAddMenu:IsShown() and not DocksForeverMenu:IsShown(), "the add menu too")
+ns.Dock.toggleAddMenu()
+local realBagTrinkets = ns.Core.bagTrinkets
+ns.Core.bagTrinkets = function() return {} end
+ns.Dock.toggleFlyout(13)
+expect(not DocksForeverFlyout:IsShown() and onScreen and onScreen:find("trinket"),
+	"no other trinket in the bags: no empty menu, the game's message line says so")
+ns.Core.bagTrinkets = realBagTrinkets
+UIErrorsFrame = nil
+
+print("-- water and pet food (hunter)")
+expect(not DocksForeverWaterMain:IsShown() and not DocksForeverPetFoodMain:IsShown(), "a rogue has no water or pet food drawer")
+playerClass = "HUNTER"
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(DocksForeverWaterMain:IsShown() and attr(DocksForeverWaterMain, "item1") == "item:8079"
+	and attr(DocksForeverWater1, "item1") == "item:8766", "a hunter gets the water drawer, the best water on the dock")
+expect(attr(DocksForeverWater2, "item1") == nil, "a mana potion is not water")
+expect(DocksForeverManaMain:IsShown() and attr(DocksForeverManaMain, "item1") == "item:13444", "a hunter (mana): the mana potion drawer")
+expect(DocksForeverPetFoodMain:IsShown() and attr(DocksForeverPetFoodMain, "type1") == "macro"
+	and attr(DocksForeverPetFoodMain, "macrotext1") == "/cast Feed Pet\n/use item:8932", "pet food: a click casts Feed Pet on it")
+local fed = {}
+for i = 0, 12 do
+	local t = attr(_G[i == 0 and "DocksForeverPetFoodMain" or ("DocksForeverPetFood" .. i)], "macrotext1")
+	if t then fed[tonumber(t:match("item:(%d+)"))] = true end
+end
+expect(fed[8952] and not fed[13931] and not fed[8766], "plain food only: buff food stays in its drawer, water is not food")
+petHappy = 2
+ns.Dock.update()
+expect(DocksForeverPetFoodMain.glowOn == true, "a pet that is not happy: the pet food glows")
+click(DocksForeverPetFoodMain)
+fire("UI_ERROR_MESSAGE", 51, "Your pet doesn't like that food.")
+expect(db.petRefused.Wolf and db.petRefused.Wolf[8932] and attr(DocksForeverPetFoodMain, "macrotext1"):find("8952") ~= nil,
+	"food the pet refuses leaves the drawer")
+click(DocksForeverPetFoodMain)
+fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-feed", 6991)
+expect(db.lastPetFood == 8952, "the food it ate is remembered (first next time)")
+mana = 30
+ns.Dock.update()
+expect(DocksForeverWaterMain.glowOn == true, "mana below half out of combat: the water glows")
+mana = 100
+playerClass = "ROGUE"
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(not DocksForeverWaterMain:IsShown(), "a rogue again: no water drawer")
+SlashCmdList.DOCKSFOREVER("unhide")
+expect(next(db.petRefused) == nil, "/plus unhide brings back the food a pet refused")
+
+print("-- mage: conjured food with the water, Ctrl + click conjures")
+ITEMS[8076] = { name = "Conjured Sweet Roll", q = 1, loc = "", spell = 1131, spellName = "Food", lvl = 45,
+	tip = "Conjured Item Use: Restores 2148 health over 30 sec. Must remain seated while eating." }
+SPELLS[10140], SPELLS[28612], SPELLS[10054], SPELLS[3552] = "Conjure Water", "Conjure Food", "Conjure Mana Ruby", "Conjure Mana Jade"
+table.insert(bags[0], { id = 8076, n = 20 })
+playerClass = "MAGE"
+known[10138], known[10140], known[28612], known[3552], known[10054] = true, true, true, true, true
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(attr(DocksForeverWaterMain, "item1") == "item:8079" and attr(DocksForeverWater2, "item1") == "item:8076",
+	"conjured food sits in the water drawer, after the water")
+expect(attr(DocksForeverWaterMain, "ctrl-type1") == "spell" and attr(DocksForeverWaterMain, "ctrl-spell1") == "Conjure Water"
+	and attr(DocksForeverWater2, "ctrl-spell2") == "Conjure Food", "Ctrl + left click conjures water, Ctrl + right click food")
+expect(attr(DocksForeverManaMain, "ctrl-spell1") == "Conjure Mana Ruby", "mana drawer: Ctrl + left click conjures the best gem")
+expect(attr(DocksForeverFoodMain, "ctrl-type1") == nil, "other drawers: Ctrl + click is a plain click")
+local roll
+for _, e in ipairs(bags[0]) do if e.id == 8076 then roll = e; e.id = 0 end end
+fire("BAG_UPDATE", 0)
+runTimers()
+local function waterSpell(name)
+	for i = 1, 13 do
+		local b = _G["DocksForeverWater" .. i]
+		if b and attr(b, "type1") == "spell" and attr(b, "spell1") == name then return b end
+	end
+end
+expect(attr(DocksForeverWaterMain, "item1") == "item:8079" and waterSpell("Conjure Food") and not waterSpell("Conjure Water"),
+	"water but no conjured food in the bags: Conjure Food in the water drawer (a click makes it)")
+roll.id = 8076
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(not waterSpell("Conjure Food"), "conjured food in the bags again: no Conjure Food in the drawer")
+local kept = {}
+for _, e in ipairs(bags[0]) do
+	if e.id == 8766 or e.id == 8079 or e.id == 8076 then kept[#kept + 1] = { e = e, id = e.id }; e.id = 0 end
+end
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(DocksForeverWaterMain:IsShown() and attr(DocksForeverWaterMain, "spell1") == "Conjure Water",
+	"nothing to drink or eat: the slot is Conjure Water itself")
+expect(waterSpell("Conjure Food") ~= nil, "and Conjure Food in its drawer")
+expect(DocksForeverWaterMain.icon._alpha == 0.45, "a conjure spell for what is missing is faded")
+for _, k in ipairs(kept) do k.e.id = k.id end
+-- the mana drawer: the gem of the best Conjure Mana (Ruby) faded while missing, potions first; a gem goes on top
+do
+	local function manaSpell(name)
+		if attr(DocksForeverManaMain, "spell1") == name then return DocksForeverManaMain end
+		for i = 1, 13 do
+			local b = _G["DocksForeverMana" .. i]
+			if b and b:IsShown() and attr(b, "spell1") == name then return b end
+		end
+	end
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(attr(DocksForeverManaMain, "item1") == "item:13444" and manaSpell("Conjure Mana Ruby") ~= nil
+		and manaSpell("Conjure Mana Ruby") ~= DocksForeverManaMain,
+		"no gem: the mana potion on the dock, Conjure Mana Ruby in the drawer (a click makes it)")
+	expect(manaSpell("Conjure Mana Ruby").icon._alpha == 0.45, "and faded")
+	expect(DocksForeverManaMain.icon._alpha == 1, "the potion is not faded")
+	ITEMS[8008] = { name = "Mana Ruby", q = 1, loc = "", spell = 10058, spellName = "Restore Mana", lvl = 58,
+		tip = "Conjured Item\nUse: Restores 1000 to 1200 mana." }
+	table.insert(bags[0], { id = 8008, n = 1 })
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(attr(DocksForeverManaMain, "item1") == "item:8008" and attr(DocksForeverMana1, "item1") == "item:13444",
+		"the gem comes: on top, the potion after it")
+	expect(manaSpell("Conjure Mana Ruby") == nil, "and no Conjure Mana Ruby any more")
+	local potion
+	for _, e in ipairs(bags[0]) do if e.id == 13444 then potion = e; e.id = 0 end end
+	table.remove(bags[0]) -- the ruby is used
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(attr(DocksForeverManaMain, "spell1") == "Conjure Mana Ruby" and DocksForeverManaMain.icon._alpha == 0.45,
+		"no potion and no gem: the slot is Conjure Mana Ruby, faded")
+	potion.id = 13444
+end
+table.remove(bags[0])
+playerClass = "ROGUE"
+known[10138], known[10140], known[28612], known[3552], known[10054] = nil, nil, nil, nil, nil
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(attr(DocksForeverFav1, "item1") ~= nil and not DocksForeverWaterMain:IsShown(), "a rogue again")
+
+print("-- moving: Alt + drag, Edit Mode")
+local cover = DocksForeverMover
+expect(DocksForeverHandle == nil and cover ~= nil, "no handle (no - + or gear buttons)")
+expect(not cover:IsShown(), "Alt up: nothing on the dock for moving")
+local function setAlt(down)
+	alt = down
+	fire("MODIFIER_STATE_CHANGED", "LALT", down and 1 or 0)
+end
+setAlt(true)
+expect(cover:IsShown() and not cover.tint._shown, "Alt down: an unseen cover over the dock takes the mouse")
+cover._OnDragStart(cover)
+expect(DocksForeverDock._moving, "Alt + drag moves the dock")
+setAlt(false)
+expect(cover:IsShown(), "letting go of Alt mid-drag keeps the drag")
+cover._OnDragStop(cover)
+expect(not DocksForeverDock._moving and db.pos ~= nil, "dropped: the place is saved")
+expect(not cover:IsShown(), "after the drag, Alt up: the cover goes")
+setAlt(true)
+click(cover, "RightButton")
+expect(DocksForeverMenu ~= nil and DocksForeverMenu:IsShown(), "Alt + right click opens the menu")
+click(cover, "RightButton")
+expect(not DocksForeverMenu:IsShown(), "and closes it")
+cover._OnUpdate(cover)
+expect(cover:IsShown(), "Alt still down: the cover stays")
+alt = false -- the key-up never came (Alt + Tab)
+cover._OnUpdate(cover)
+expect(not cover:IsShown(), "Alt up without an event: the cover goes on its own")
+setAlt(true)
+SlashCmdList.DOCKSFOREVER("lock")
+cover._OnDragStart(cover)
+expect(db.locked and not DocksForeverDock._moving, "locked: Alt + drag does not move it")
+expect(cover:IsShown(), "locked: the cover still opens the menu")
+SlashCmdList.DOCKSFOREVER("lock")
+expect(not db.locked, "/plus lock again unlocks it")
+cover._OnDragStart(cover)
+combat = true
+fire("PLAYER_REGEN_DISABLED")
+expect(not DocksForeverDock._moving and not cover:IsShown(), "combat starts: the drag stops, the cover goes")
+setAlt(true)
+expect(not cover:IsShown(), "in combat Alt does nothing")
+setAlt(false)
+combat = false
+fire("PLAYER_REGEN_ENABLED")
+EventRegistry:TriggerEvent("EditMode.Enter")
+expect(cover:IsShown() and cover.tint._shown and cover.name._shown, "Edit Mode: the cover shows, tinted, with the name")
+cover._OnDragStart(cover)
+expect(DocksForeverDock._moving, "Edit Mode: drag without Alt")
+EventRegistry:TriggerEvent("EditMode.Exit")
+expect(not DocksForeverDock._moving and not cover:IsShown(), "Edit Mode closed: the drag ends, the cover goes")
+db.pos = nil
+ns.Dock.place()
+
+print("-- rows: 1 to 4 lines of buttons")
+local oneW, oneH = DocksForeverDock._w, DocksForeverDock._h
+expect(db.rows == 1 and DocksForeverTrinketMain.line == 0 and DocksForeverScrollMain.line == 0, "one row by default")
+SlashCmdList.DOCKSFOREVER("satir 2")
+expect(db.rows == 2 and DocksForeverTrinketMain.line == 0, "/plus satir 2: two rows")
+expect(DocksForeverDock._w < oneW * 0.7 and DocksForeverDock._h > oneH, "two rows: a much shorter, taller dock")
+-- the buttons on the dock, in reading order (top row left to right, then the next row)
+local function onDock()
+	local out = {}
+	for _, f in ipairs(frames) do
+		if f._shown and f.line and f._pt and f._pt[2] == DocksForeverDock then out[#out + 1] = f end
+	end
+	table.sort(out, function(a, b)
+		if a._pt[5] ~= b._pt[5] then return a._pt[5] > b._pt[5] end -- y offsets go down (negative)
+		return a._pt[4] < b._pt[4]
+	end)
+	return out
+end
+local function inGrid()
+	local list = onDock()
+	for _, f in ipairs(list) do
+		if (f._pt[4] - 8) % 40 ~= 0 or (-f._pt[5] - 8) % 40 ~= 0 then return false end
+	end
+	return #list > 8
+end
+local function fullFirst()
+	local seenOther, full, other = false, 0, 0
+	for _, f in ipairs(onDock()) do
+		local g = f.group
+		if f.kind == "main" and g and g.cornerOn and (g.count or 0) > 0 then
+			if seenOther then return false end
+			full = full + 1
+		else
+			seenOther, other = true, other + 1
+		end
+	end
+	return full > 2 and other > 2
+end
+expect(inGrid(), "two rows: every button on an even grid, in line with the other row's")
+expect(fullFirst(), "the slots whose drawer holds something come first: the top row")
+ns.Dock.setRows(4)
+local upper, lower
+for _, f in ipairs(onDock()) do
+	if f.kind == "main" and f.group and f.group.cornerOn and (f.group.count or 0) > 0 then
+		if f.line == 0 and not upper then upper = f end
+		if f.line == 1 and not lower then lower = f end
+	end
+end
+expect(upper and lower and lower.group.pop._pt[5] - upper.group.pop._pt[5] == 40,
+	"four rows: a drawer from the second row opens past the top row too")
+ns.Dock.setRows(2)
+ns.Dock.setRows()
+expect(db.rows == 3, "the menu's button steps to 3 rows")
+ns.Dock.setRows(9)
+expect(db.rows == 4, "at most 4 rows")
+local fourW = DocksForeverDock._w
+expect(fourW < oneW / 2.5, "four rows: a quarter-ish of the length")
+ns.Dock.setCollapsed(true)
+expect(DocksForeverDock._h <= oneH and DocksForeverDock._w < 140 and DocksForeverSpellMain.line == 0 and DocksForeverMountMain.line == 0,
+	"minimized with 4 rows: still its toolbox in one row")
+ns.Dock.setCollapsed(false)
+ns.Dock.setVertical(true)
+expect(DocksForeverDock._w > 150 and DocksForeverDock._w < 200, "vertical, 4: four columns side by side")
+expect(inGrid() and fullFirst(), "vertical, 4: an even grid, the full drawers in the top rows")
+ns.Dock.setVertical(false)
+ns.Dock.setRows(1)
+expect(DocksForeverDock._w == oneW and DocksForeverScrollMain.line == 0, "back to one row: as before")
+
+print("-- Shift + drag: order")
+local function dragOnto(from, to, withShift)
+	shift = withShift ~= false
+	from._OnDragStart(from)
+	to._over = true
+	from._OnDragStop(from)
+	to._over = nil
+	shift = false
+end
+local first, third = attr(DocksForeverFav1, "item1"), attr(DocksForeverFav3, "item1")
+dragOnto(DocksForeverFav1, DocksForeverFav3, false)
+expect(attr(DocksForeverFav1, "item1") == first, "a drag without Shift does not move it")
+dragOnto(DocksForeverFav1, DocksForeverFav3)
+expect(attr(DocksForeverFav1, "item1") == third and attr(DocksForeverFav3, "item1") == first,
+	"Shift + drag a frequent item onto another: they swap")
+expect(db.pinned[1] == 9206 and db.pinned[3] == 5634, "and the order is saved")
+local wasMain, wasFirst = attr(DocksForeverMountMain, "spell1"), attr(DocksForeverMount1, "spell1") or attr(DocksForeverMount1, "item1")
+dragOnto(DocksForeverMount1, DocksForeverMountMain)
+expect((attr(DocksForeverMountMain, "spell1") or attr(DocksForeverMountMain, "item1")) == wasFirst
+	and attr(DocksForeverMount1, "spell1") == wasMain, "Shift + drag a mount onto the fixed one: it becomes the fixed mount")
+expect(db.mountOrder[1] == db.mainMount, "the mount order is saved")
+local mount2 = attr(DocksForeverMount2, "spell1") or attr(DocksForeverMount2, "item1")
+dragOnto(DocksForeverMount2, DocksForeverMount1)
+expect((attr(DocksForeverMount1, "spell1") or attr(DocksForeverMount1, "item1")) == mount2, "mounts in the drawer swap too")
+fire("BAG_UPDATE", 0)
+runTimers()
+expect((attr(DocksForeverMount1, "spell1") or attr(DocksForeverMount1, "item1")) == mount2, "and stay in that order")
+dragOnto(DocksForeverSpell2, DocksForeverSpellMain)
+expect(attr(DocksForeverSpellMain, "spell1") == "Throw" and attr(DocksForeverSpell2, "spell1") == "Attack" and db.rangedFirst == true,
+	"Shift + drag the ranged attack onto the melee one: it comes first")
+combat = true
+dragOnto(DocksForeverSpell2, DocksForeverSpellMain)
+combat = false
+expect(attr(DocksForeverSpellMain, "spell1") == "Throw", "not in combat")
+click(DocksForeverSpell2, "RightButton")
+expect(attr(DocksForeverSpellMain, "spell1") == "Attack" and db.rangedFirst == false, "right click in the attack drawer: it goes on the dock")
+click(DocksForeverSpell2, "RightButton")
+expect(attr(DocksForeverSpellMain, "spell1") == "Throw" and db.rangedFirst == true, "and back")
+dragOnto(DocksForeverStrike1, DocksForeverStrikeMain)
+expect(attr(DocksForeverStrikeMain, "spell1") == "Power Word: Shield" and attr(DocksForeverStrike1, "spell1") == "Sinister Strike",
+	"spells in a drawer swap too")
+local foodMain, food1 = attr(DocksForeverFoodMain, "item1"), attr(DocksForeverFood1, "item1")
+dragOnto(DocksForeverFood1, DocksForeverFoodMain)
+expect(attr(DocksForeverFoodMain, "item1") == food1 and attr(DocksForeverFood1, "item1") == foodMain,
+	"Shift + drag a food from the drawer onto the one on the dock: it goes on the dock")
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(attr(DocksForeverFoodMain, "item1") == food1, "and stays there (the order is saved)")
+dragOnto(DocksForeverTrinket14, DocksForeverTrinketMain)
+expect(attr(DocksForeverTrinketMain, "item1") == "14" and db.mainTrinket == 14, "trinkets too: the other one goes on the dock")
+dragOnto(DocksForeverTrinket13, DocksForeverTrinketMain)
+expect(attr(DocksForeverTrinketMain, "item1") == "13", "and back")
+local scroll1, scroll2 = attr(DocksForeverScroll1, "item1"), attr(DocksForeverScroll2, "item1")
+dragOnto(DocksForeverScroll2, DocksForeverScroll1)
+expect(attr(DocksForeverScroll1, "item1") == scroll2 and attr(DocksForeverScroll2, "item1") == scroll1, "scrolls in the list swap")
+dragOnto(DocksForeverScroll2, DocksForeverScrollMain)
+expect(attr(DocksForeverScrollMain, "item1") == scroll1 and db.mainScroll ~= nil, "a scroll dropped on the dock's scroll stays on the dock")
+
+print("-- Esc")
+click(DocksForeverFoodDrawer)
+local inList = false
+for _, n in ipairs(UISpecialFrames) do if n == "DocksForeverEsc" then inList = true end end
+expect(DocksForeverFoodPop:IsShown() and DocksForeverEsc:IsShown() and inList, "an open drawer is in the game's Esc list")
+DocksForeverEsc:Hide() -- what the game does on Esc
+expect(not DocksForeverFoodPop:IsShown(), "Esc closes it")
+click(DocksForeverScrollToggle)
+DocksForeverEsc:Hide()
+expect(not DocksForeverScrollPop:IsShown() and db.scrollsOpen == false, "the scroll list too")
+
+print("-- item text that comes late")
+ITEMS[13935].lateUntil = clock + 1
+table.insert(bags[0], { id = 13935, n = 5 })
+table.insert(bags[0], { id = 13810, n = 5 })
+local function inFood(id)
+	if attr(DocksForeverFoodMain, "item1") == "item:" .. id then return true end
+	for i = 1, 12 do if attr(_G["DocksForeverFood" .. i], "item1") == "item:" .. id then return true end end
+	return false
+end
+fire("BAG_UPDATE", 0)
+runTimers(1)
+expect(not inFood(13935), "its text not there yet: not in the food drawer")
+expect(inFood(13810), "food that also increases a stat is buff food")
+clock = clock + 3
+runTimers()
+expect(inFood(13935), "the bags are read again: the buff food comes when its text does")
+
+print("-- food drawer: no recipes, the best buff food for your class first")
+do
+	local function takeOut(id)
+		for i = #bags[0], 1, -1 do if bags[0][i].id == id then table.remove(bags[0], i) end end
+	end
+	takeOut(13935); takeOut(13810)
+	local WELL = "Use: Restores 1933 health over 27 sec. If you spend at least 10 seconds eating you will become well fed and "
+	ITEMS[13928] = { name = "Grilled Squid", q = 1, loc = "", spell = 18230, spellName = "Food", tip = WELL .. "gain 10 Agility for 10 min." }
+	ITEMS[20452] = { name = "Smoked Desert Dumplings", q = 1, loc = "", spell = 24800, spellName = "Food", tip = WELL .. "gain 20 Strength for 15 min." }
+	ITEMS[18254] = { name = "Runn Tum Tuber Surprise", q = 1, loc = "", spell = 22731, spellName = "Food",
+		tip = "Use: Restores 1933 health over 27 sec. Also increases your Intellect by 10 for 10 min." }
+	ITEMS[90010] = { name = "Spiced Arcane Stew", q = 1, loc = "", spell = 90011, spellName = "Food",
+		tip = WELL .. "increase damage done by magical spells and effects by up to 12 for 15 min." }
+	-- recipes: their text holds the food's, "well fed" too
+	ITEMS[90001] = { name = "Recipe: Smoked Desert Dumplings", q = 1, loc = "", spell = 24801, spellName = "Smoked Desert Dumplings", class = 9,
+		tip = "Requires Cooking (285)\nUse: Teaches you how to cook Smoked Desert Dumplings.\n\nSmoked Desert Dumplings\n" .. WELL .. "gain 20 Strength for 15 min." }
+	ITEMS[90002] = { name = "Recipe: Grilled Squid", q = 1, loc = "", spell = 18231, spellName = "Grilled Squid",
+		tip = "Use: Teaches you how to cook Grilled Squid.\n\nGrilled Squid\n" .. WELL .. "gain 10 Agility for 10 min." }
+	ITEMS[90003] = { name = "Recipe: Nightfin Soup", q = 1, loc = "", spell = 18232, spellName = "Nightfin Soup", class = 9,
+		tip = WELL .. "gain 8 Mana every 5 seconds for 10 min." }
+	for _, id in ipairs({ 13928, 20452, 18254, 90010, 90001, 90002, 90003 }) do table.insert(bags[0], { id = id, n = 2 }) end
+	-- WoW Forever: only C_Item.GetItemInfoInstant, no global
+	local instant = GetItemInfoInstant
+	C_Item, GetItemInfoInstant = { GetItemInfoInstant = instant }, nil
+	local function relayout(class)
+		playerClass = class
+		fire("BAG_UPDATE", 0)
+		runTimers()
+		return attr(DocksForeverFoodMain, "item1"), attr(DocksForeverFood1, "item1")
+	end
+	relayout("ROGUE")
+	expect(not inFood(90001) and not inFood(90003), "a recipe (its class, read with C_Item.GetItemInfoInstant) is not buff food")
+	expect(not inFood(90002), "nor one whose class is not known (Use: Teaches you)")
+	expect(not inFood(8932) and not inFood(8952), "plain food is not in the food drawer")
+	local main, second = relayout("ROGUE")
+	expect(main == "item:13928" and second == "item:20452", "a rogue: Agility first, then Strength")
+	main, second = relayout("HUNTER")
+	expect(main == "item:13928" and second == "item:18254", "a hunter: Agility first, then Intellect")
+	main, second = relayout("WARRIOR")
+	expect(main == "item:20452" and second == "item:13928", "a warrior: Strength first, then Agility")
+	main, second = relayout("MAGE")
+	expect(main == "item:90010" and second == "item:18254", "a mage: spell damage first, then Intellect")
+	main = relayout("ROGUE")
+	expect(main == "item:13928", "each class keeps its own order (the settings are shared by every character)")
+	C_Item, GetItemInfoInstant = nil, instant
+	for _, id in ipairs({ 13928, 20452, 18254, 90010, 90001, 90002, 90003 }) do takeOut(id) end
+	fire("BAG_UPDATE", 0)
+	runTimers()
+end
+
+print("-- quest item bar")
+ITEMS[5862] = { name = "Seaforium Booster", q = 1, loc = "", spell = 6476, spellName = "Seaforium Booster", class = 12,
+	tip = "Quest Item Use: Place the booster on the cannon." }
+ITEMS[1307] = { name = "Gold Pickup Schedule", q = 1, loc = "", class = 12, tip = "This Item Begins a Quest" }
+ITEMS[1931] = { name = "Huge Gnoll Claw", q = 1, loc = "", class = 12, tip = "Quest Item" }
+ITEMS[3912] = { name = "Soul Gem", q = 1, loc = "", spell = 3651, spellName = "Capture Soul", class = 12,
+	tip = "Quest Item Use: Captures the soul of a slain creature." }
+ITEMS[226000] = { name = "Craftsman's Writ: Dusky Bracers", q = 1, loc = "", class = 12,
+	tip = "This Item Begins a Quest \"A pending crafting order. Acquire the requested items and deliver them to the customer for a reward.\"" }
+table.insert(bags[0], { id = 1307, n = 1 })
+table.insert(bags[0], { id = 1931, n = 8 })
+table.insert(bags[0], { id = 226000, n = 1 })
+fire("BAG_UPDATE", 0)
+runTimers()
+local bar = DocksForeverQuestBar
+expect(bar and not bar:IsShown(), "only quest items to hand in or that begin a quest: no quest bar at all")
+table.insert(bags[0], { id = 5862, n = 2 })
+table.insert(bags[0], { id = 3912, n = 1 })
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(bar and bar:IsShown() and bar._strata == "MEDIUM" and bar._level == 520 and DocksForeverQuestMain == nil,
+	"quest items: a bar of their own, away from the dock (not a drawer on it)")
+local questOn = {}
+for i = 1, 12 do
+	local b = _G["DocksForeverQuest" .. i]
+	local v = attr(b, "item1")
+	if v and b:IsShown() then questOn[v] = b end
+end
+expect(questOn["item:5862"] and questOn["item:3912"], "the quest items you click to use, side by side, one click each")
+expect(not questOn["item:1307"], "not an item that begins a quest")
+expect(not questOn["item:1931"], "a quest item with nothing to use (a gnoll claw to hand in) is not")
+expect(not questOn["item:226000"], "nor a Craftsman's Writ (a crafting order: it begins a quest, but there is nothing to use it on)")
+expect(ns.Core.inDrawer(5862) and not ns.Core.inDrawer(1931), "not offered as a frequent item")
+expect(bar._w == 8 * 2 + 2 * 40 - 4, "as wide as its two buttons")
+local wasLocked = db.locked
+db.locked = false
+alt = true
+fire("MODIFIER_STATE_CHANGED", "LALT", 1)
+expect(DocksForeverQuestMover:IsShown() and DocksForeverMover:IsShown(), "Alt down: a cover over the quest bar too")
+DocksForeverQuestMover._OnDragStart(DocksForeverQuestMover)
+expect(bar._moving and not DocksForeverDock._moving, "Alt + drag moves the quest bar, not the dock")
+DocksForeverQuestMover._OnDragStop(DocksForeverQuestMover)
+alt = false
+fire("MODIFIER_STATE_CHANGED", "LALT", 0)
+expect(not bar._moving and db.questPos ~= nil and not DocksForeverQuestMover:IsShown(), "dropped: its own place is saved")
+EventRegistry:TriggerEvent("EditMode.Enter")
+expect(DocksForeverQuestMover:IsShown() and DocksForeverQuestMover.tint._shown, "in Edit Mode it shows to be moved, like the dock")
+EventRegistry:TriggerEvent("EditMode.Exit")
+db.locked = wasLocked
+local q1, q2 = attr(DocksForeverQuest1, "item1"), attr(DocksForeverQuest2, "item1")
+dragOnto(DocksForeverQuest2, DocksForeverQuest1)
+expect(attr(DocksForeverQuest1, "item1") == q2 and attr(DocksForeverQuest2, "item1") == q1, "Shift + drag: they swap places")
+db.showQuest = false
+ns.Dock.relayout()
+expect(not bar:IsShown(), "Settings: the quest bar off")
+db.showQuest = true
+SlashCmdList.DOCKSFOREVER("reset")
+expect(db.questPos == nil, "/plus reset puts it back too")
+for i = #bags[0], 1, -1 do
+	local id = bags[0][i].id
+	if id == 5862 or id == 3912 or id == 1307 or id == 1931 or id == 226000 then table.remove(bags[0], i) end
+end
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(not bar:IsShown(), "the quest took them: the bar goes")
+
+print("-- Well Fed warning")
+do
+	local warned = {}
+	RaidWarningFrame = {}
+	RaidNotice_AddMessage = function(_, m) warned[#warned + 1] = m end
+	db.fedWarn, db.fedWarnBefore, db.fedRepeat = true, 1, 5
+	ns.Core.pin(13931)
+	ns.Dock.relayout()
+	local favSoup
+	for i = 1, 12 do
+		local b = _G["DocksForeverFav" .. i]
+		if b and b:IsShown() and attr(b, "item1") == "item:13931" then favSoup = b end
+	end
+	auras[1] = { name = "Well Fed", id = 19709, exp = clock + 300 }
+	fire("UNIT_AURA", "player")
+	expect(favSoup and favSoup.buffEnd ~= nil, "buff food on the frequent items shelf: Well Fed's time on it too")
+	ns.Core.unpin(13931)
+	ns.Dock.relayout()
+	auras[1] = { name = "Well Fed", id = 19709, exp = clock + 300 }
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkFed()
+	expect(#warned == 0 and ns.Dock.buffReport()[#ns.Dock.buffReport() - 1]:find("5:00", 1, true),
+		"Well Fed for 5 more minutes: no warning")
+	clock = clock + 250
+	ns.Dock.checkFed()
+	ns.Dock.checkFed()
+	expect(#warned == 1 and warned[1]:find("1 dk", 1, true), "a minute before it ends: a warning in the middle of the screen, once")
+	clock = clock + 60
+	auras[1] = nil
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkFed()
+	expect(#warned == 2 and warned[2]:find("bitti", 1, true) and warned[2]:find("Ye: ", 1, true),
+		"it ends: a warning, naming the buff food to eat")
+	local first, second = warned[2]:match("^([^\n]+)\n([^\n]+)$")
+	expect(first == "Yemek buff'in bitti!" and second and second:find("^Ye: "), "in two short lines: what happened, then what to eat")
+	clock = clock + 200
+	ns.Dock.checkFed()
+	expect(#warned == 2, "missing: no reminder before 5 minutes")
+	clock = clock + 120
+	ns.Dock.checkFed()
+	expect(#warned == 3 and warned[3]:find("yok", 1, true), "5 minutes without it, buff food in the bags: a reminder")
+	combat = true
+	clock = clock + 600
+	ns.Dock.checkFed()
+	combat = false
+	expect(#warned == 3, "no reminder in combat (you cannot eat then)")
+	db.fedRepeat = 0
+	clock = clock + 600
+	ns.Dock.checkFed()
+	expect(#warned == 3, "reminders off (0): none")
+	db.fedWarn = false
+	auras[1] = { name = "Well Fed", id = 19709, exp = clock + 30 }
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkFed()
+	auras[1] = nil
+	fire("UNIT_AURA", "player")
+	clock = clock + 60
+	ns.Dock.checkFed()
+	expect(#warned == 3, "the warning off: nothing")
+	db.fedWarn, db.fedRepeat = true, 5
+
+	print("-- sleeping bag warning")
+	local w0 = #warned
+	db.restWarn, db.restRepeat = true, 5
+	auras[1] = { name = "Well-Rested", id = 429959, exp = clock + 600 }
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkRested()
+	expect(#warned == w0 and ns.Dock.buffReport()[#ns.Dock.buffReport()]:find("10m", 1, true),
+		"Well-Rested for 10 more minutes: no warning (/docks buff shows its time)")
+	clock = clock + 420
+	ns.Dock.checkRested()
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 1 and warned[#warned]:find("^Uyku tulumu buff'in 3 dk"),
+		"3 minutes before the sleeping bag's buff ends: a warning in the middle of the screen, once")
+	clock = clock + 200
+	auras[1] = nil
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 2 and warned[#warned] == "Uyku tulumu buff'in bitti!",
+		"it ends: a warning (no sleeping bag in the bags: one line)")
+	clock = clock + 600
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 2, "missing, but no sleeping bag in the bags: no reminder")
+	table.insert(bags[0], { id = 211527, n = 1 })
+	clock = clock + 600
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 3 and warned[#warned]:find("^Uyku tulumu buff'in yok!\nKullan: "),
+		"missing, the bag in the bags and ready: a reminder naming it on a second line")
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 3, "not again before 5 minutes")
+	local itemCooldown = ns.Core.itemCooldown
+	ns.Core.itemCooldown = function() return clock - 10, 3600, 1 end
+	clock = clock + 300
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 3, "the bag on its cooldown: no reminder (it cannot be used yet)")
+	ns.Core.itemCooldown = itemCooldown
+	UnitLevel, GetMaxPlayerLevel = function() return 60 end, function() return 60 end
+	clock = clock + 300
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 3, "at the top level: no reminder (the buff only gives experience)")
+	UnitLevel, GetMaxPlayerLevel = nil, nil
+	combat = true
+	clock = clock + 300
+	ns.Dock.checkRested()
+	combat = false
+	expect(#warned == w0 + 3, "no reminder in combat")
+	db.restWarn = false
+	auras[1] = { name = "Well-Rested", id = 429959, exp = clock + 100 }
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkRested()
+	auras[1] = nil
+	fire("UNIT_AURA", "player")
+	clock = clock + 600
+	ns.Dock.checkRested()
+	expect(#warned == w0 + 3, "the setting off: nothing")
+	db.restWarn = true
+	for i = #bags[0], 1, -1 do if bags[0][i].id == 211527 then table.remove(bags[0], i) end end
+	RaidNotice_AddMessage, RaidWarningFrame = nil, nil
+end
+
+print("-- settings and commands")
+SlashCmdList.DOCKSFOREVER("lock")
+expect(db.locked == true, "/plus lock locks the dock")
+SlashCmdList.DOCKSFOREVER("scale 1.3")
+expect(db.scale == 1.3, "/plus scale sets the size")
+SlashCmdList.DOCKSFOREVER("top")
+SlashCmdList.DOCKSFOREVER("")
+expect(DocksForeverOptions ~= nil and DocksForeverOptions:IsShown(), "/plus opens the settings window")
+ns.Dock.toggleAddMenu()
+expect(DocksForeverAddMenu:IsShown() and not DocksForeverOptions:IsShown(), "the add menu closes the settings window: not one over the other")
+ns.Dock.toggleOptions()
+expect(DocksForeverOptions:IsShown() and not DocksForeverAddMenu:IsShown(), "and the settings window closes the dock's menus")
+local autoCb
+for _, cb in ipairs(DocksForeverOptions.checks) do if cb.key == "autoLearn" then autoCb = cb end end
+db.showFavs = false
+DocksForeverOptions.refreshChecks()
+expect(autoCb and autoCb.sub == "showFavs" and autoCb._disabled, "\"add my most used\" sits under the frequent items shelf: greyed out while it is off")
+db.showFavs = true
+DocksForeverOptions.refreshChecks()
+expect(not autoCb._disabled, "and on again with it")
+expect(DocksForeverOptions.fedBefore._text:find("1 dk", 1, true) and DocksForeverOptions.fedRepeat._text:find("5 dk", 1, true),
+	"the Well Fed warning's two settings: 1 min before, a reminder every 5 min")
+DocksForeverOptions.fedBefore._OnClick(DocksForeverOptions.fedBefore)
+expect(db.fedWarnBefore == 2 and DocksForeverOptions.fedBefore._text:find("2 dk", 1, true), "a click: the next value (2 min)")
+DocksForeverOptions.fedBefore._OnClick(DocksForeverOptions.fedBefore)
+DocksForeverOptions.fedBefore._OnClick(DocksForeverOptions.fedBefore)
+expect(db.fedWarnBefore == 0, "5, then none (only when it ends)")
+DocksForeverOptions.fedBefore._OnClick(DocksForeverOptions.fedBefore)
+expect(DocksForeverOptions.tipButton._text:find("biraz solda", 1, true), "the tooltip button: a bit left (default)")
+DocksForeverOptions.tipButton._OnClick(DocksForeverOptions.tipButton)
+expect(db.tipPos == "left2" and DocksForeverOptions.tipButton._text:find("daha solda", 1, true), "a click: more left")
+db.tipPos = "left"
+db.fedWarn = false
+DocksForeverOptions.refreshChecks()
+expect(DocksForeverOptions.fedBefore._disabled and DocksForeverOptions.fedRepeat._disabled, "the warning off: its settings greyed out")
+db.fedWarn = true
+DocksForeverOptions.refreshChecks()
+SlashCmdList.DOCKSFOREVER("tema lacivert")
+expect(db.theme == "navy", "/plus tema lacivert: the navy theme")
+SlashCmdList.DOCKSFOREVER("tema")
+expect(db.theme == "forever", "/plus tema goes on to the next look (forever)")
+SlashCmdList.DOCKSFOREVER("tema bronz")
+expect(db.theme == "bronze", "/plus tema bronz")
+expect(not DocksForeverDock.heavy.border._shown, "bronze: its own border, not the game's frame")
+SlashCmdList.DOCKSFOREVER("doku")
+expect(db.caps == nil, "the gryphon setting is gone")
+runTimers()
+
+print("-- more docks: one minimized, another like an action bar")
+local function menuRow(s)
+	for _, r in ipairs(DocksForeverMenu.rows) do
+		if r._shown and r.text._text and r.text._text:find(s, 1, true) then return r end
+	end
+end
+if DocksForeverMenu:IsShown() then DocksForeverMenu:Hide() end
+expect(ns.Dock.dockCount() == 1 and DocksForeverDock2 == nil, "one dock to start with")
+ns.Dock.toggleMenu()
+local addRow = menuRow("Yeni dock ekle")
+expect(addRow ~= nil and not menuRow("Raflar"), "the dock's menu: add a dock (no shelves page with one dock)")
+local mainW, mainPos = DocksForeverDock._w, db.pos
+click(addRow)
+expect(ns.Dock.dockCount() == 2 and DocksForeverDock2 ~= nil and DocksForeverDock2:IsShown(), "Dock 2 is added and shows")
+expect(DocksForeverDock2._pt[1] == "CENTER" and DocksForeverDock2._strata == "MEDIUM" and DocksForeverDock2._level == 520, "in the middle of the screen, over the action bars too")
+expect(DocksForeverDock2.empty:IsShown() and DocksForeverDock2.empty._parent == DocksForeverDock2, "empty: the addon icon on it")
+expect(DocksForeverMenu:IsShown() and DocksForeverMenu.page == "shelves" and DocksForeverMenu.dockAt == DocksForeverDock2,
+	"and its menu opens on the shelves")
+local mountRow = menuRow("Binek:")
+expect(mountRow ~= nil and mountRow.text._text:find("Ana dock", 1, true) ~= nil, "the mount shelf: on the main dock")
+click(mountRow)
+expect(db.home.mount == 2 and DocksForeverMountMain._parent == DocksForeverDock2 and DocksForeverMountMain:IsShown()
+	and DocksForeverMountMain._pt[2] == DocksForeverDock2, "a click moves the mount shelf to Dock 2")
+expect(DocksForeverMountPop._parent == DocksForeverDock2 and DocksForeverMountToggle._parent == DocksForeverDock2,
+	"its drawer and drawer arrow go with it")
+expect(not DocksForeverDock2.empty:IsShown() and DocksForeverDock._w < mainW, "Dock 2 holds it now: no icon; the main dock is shorter")
+expect(menuRow("Binek: Dock 2") ~= nil and DocksForeverMenu:IsShown(), "the menu stays open and shows where it is")
+ns.Dock.setHome("scroll", 2)
+expect(DocksForeverScrollMain._parent == DocksForeverDock2 and DocksForeverScrollPop._parent == DocksForeverDock2, "the scrolls too")
+
+-- Dock 2 as an action bar: the trinkets and the frequent items too
+ns.Dock.setHome("trinket", 2)
+ns.Dock.setHome("favs", 2)
+expect(DocksForeverTrinketMain._parent == DocksForeverDock2 and DocksForeverFav1._parent == DocksForeverDock2 and DocksForeverFav1:IsShown(),
+	"the trinkets and the frequent items go on Dock 2")
+local dock2W, rows2 = DocksForeverDock2._w, db.rows
+ns.Dock.setCollapsed(true)
+expect(db.collapsed and DocksForeverSpellMain._parent == DocksForeverDock and DocksForeverSpellMain:IsShown() and not DocksForeverStrikeMain:IsShown(),
+	"main dock minimized: its toolbox only")
+expect(DocksForeverMountMain._parent == DocksForeverDock2 and DocksForeverMountMain:IsShown(),
+	"the mount (in the main toolbox) is Dock 2's: it stays there, never on both")
+expect(DocksForeverDock2._w == dock2W and DocksForeverTrinketMain:IsShown() and DocksForeverFav1:IsShown() and not db.extra[1].collapsed,
+	"Dock 2 does not change: the docks are apart")
+if DocksForeverOptions:IsShown() then DocksForeverOptions:Hide() end
+ns.Dock.toggleOptions()
+local miniBox = {}
+for _, c in ipairs(DocksForeverOptions.minis) do miniBox[c.key] = c end
+expect(miniBox.mount._disabled and not miniBox.spell._disabled and ns.Dock.inMini("spell") and not ns.Dock.inMini("mount"),
+	"Settings' toolbox: the main dock's; a shelf on Dock 2 greyed out")
+DocksForeverOptions:Hide()
+ns.Dock.setCollapsed(false)
+
+ns.Dock.setRows(2)
+expect(DocksForeverDock2:IsShown() and DocksForeverDock2._w == dock2W and DocksForeverFav1:IsShown(), "the main dock's rows: Dock 2 stays as it is")
+ns.Dock.setRows(1)
+expect(DocksForeverDock2:IsShown() and DocksForeverDock2._w == dock2W, "one row again: Dock 2 still there")
+local mainW2 = DocksForeverDock._w
+if DocksForeverMenu:IsShown() then DocksForeverMenu:Hide() end
+ns.Dock.toggleMenu(DocksForeverDock2)
+click(menuRow("Simge haline"))
+expect(db.extra[1].collapsed and not db.collapsed, "Dock 2's menu minimizes Dock 2 only")
+expect(DocksForeverTrinketMain:IsShown() and DocksForeverMountMain:IsShown() and DocksForeverScrollMain:IsShown()
+	and not DocksForeverFav1:IsShown() and DocksForeverDock2._w < dock2W, "minimized Dock 2: its own first three shelves")
+expect(DocksForeverDock._w == mainW2 and not db.collapsed, "the main dock stays as it is")
+ns.Dock.toggleMenu(DocksForeverDock2, "mini")
+expect(DocksForeverMenu.page == "mini" and menuRow("Binek") and not menuRow("Atak"), "its toolbox page: only its own shelves")
+click(menuRow("Binek"))
+expect(not ns.Dock.inMini("mount", DocksForeverDock2) and not DocksForeverMountMain:IsShown() and DocksForeverMenu:IsShown(),
+	"a click takes the mount out of its toolbox")
+ns.Dock.setCollapsed(false, DocksForeverDock2)
+expect(DocksForeverMountMain:IsShown() and DocksForeverFav1:IsShown() and DocksForeverDock2._w == dock2W and db.rows == rows2,
+	"restored: all its shelves again")
+
+if DocksForeverMenu:IsShown() then DocksForeverMenu:Hide() end
+click(DocksForeverDock2.empty, "RightButton") -- (hidden, but its click still opens Dock 2's menu)
+expect(DocksForeverMenu:IsShown() and DocksForeverMenu.dockAt == DocksForeverDock2 and DocksForeverMenu.page == nil
+	and DocksForeverMenu.title._text == "Docks Forever · Dock 2", "Dock 2's own menu")
+expect(menuRow("Bu dock'u kald") and menuRow("Simge haline") and not menuRow("Yeni dock"), "remove it there, minimize it on its own; no new dock")
+local vRow = menuRow("Dikey yap")
+click(vRow)
+expect(db.extra[1].vertical == true and not db.vertical and DocksForeverDock2._h > DocksForeverDock2._w,
+	"its menu turns Dock 2 vertical, not the main dock")
+ns.Dock.toggleMenu(DocksForeverDock2)
+click(menuRow("Sütun"))
+expect(db.extra[1].rows == 2 and ns.Dock.rows() == 1, "and its rows (columns) are its own")
+
+db.locked = false
+alt = true
+fire("MODIFIER_STATE_CHANGED", "LALT", 1)
+local cover2 = DocksForeverMover2
+expect(cover2 ~= nil and cover2:IsShown(), "Alt down: Dock 2 has its cover too")
+cover2._OnDragStart(cover2)
+expect(DocksForeverDock2._moving, "Alt + drag moves Dock 2")
+cover2._OnDragStop(cover2)
+expect(type(db.extra[1].pos) == "table" and db.pos == mainPos, "dropped: Dock 2's own place is saved, the main dock's stays")
+click(cover2, "RightButton")
+expect(DocksForeverMenu.dockAt == DocksForeverDock2, "Alt + right click on Dock 2: its menu")
+if not DocksForeverMenu:IsShown() then ns.Dock.toggleMenu(DocksForeverDock2) end
+click(menuRow("Konumu kilitle"))
+expect(db.extra[1].locked and not db.locked and menuRow("Konum kilidini"), "Dock 2's menu locks Dock 2 only")
+cover2._OnDragStart(cover2)
+expect(not DocksForeverDock2._moving, "locked: Dock 2 does not move")
+cover._OnDragStart(cover)
+expect(DocksForeverDock._moving, "the main dock still moves: each dock has its own lock")
+cover._OnDragStop(cover)
+db.locked = true
+db.extra[1].locked = nil
+cover2._OnDragStart(cover2)
+expect(DocksForeverDock2._moving, "and the main dock's lock does not hold Dock 2")
+cover2._OnDragStop(cover2)
+db.locked = false
+local menuWas = DocksForeverMenu:IsShown()
+DocksForeverMountMain._over, shift = true, true
+click(cover2, "RightButton")
+DocksForeverMountMain._over, shift = nil, false
+expect(ns.Dock.homeOf("mount") == 1 and DocksForeverMountMain._parent == DocksForeverDock and DocksForeverMountMain:IsShown()
+	and DocksForeverMenu:IsShown() == menuWas, "Shift + Alt + right click over the mount on Dock 2: it moves to the main dock (no menu)")
+DocksForeverMountMain._over, shift = true, true
+click(cover, "RightButton")
+DocksForeverMountMain._over, shift = nil, false
+expect(ns.Dock.homeOf("mount") == 2 and DocksForeverMountMain._parent == DocksForeverDock2, "and from the main dock back to Dock 2")
+shift = true
+click(cover2, "RightButton") -- not over a shelf: the menu, as without Shift
+shift = false
+expect(DocksForeverMenu:IsShown() ~= menuWas and ns.Dock.homeOf("mount") == 2, "Shift + Alt + right click beside the shelves: the menu")
+alt = false
+fire("MODIFIER_STATE_CHANGED", "LALT", 0)
+SlashCmdList.DOCKSFOREVER("gizle")
+expect(not DocksForeverDock:IsShown() and not DocksForeverDock2:IsShown(), "/plus gizle hides every dock")
+SlashCmdList.DOCKSFOREVER("goster")
+expect(DocksForeverDock:IsShown() and DocksForeverDock2:IsShown(), "/plus goster shows them again")
+SlashCmdList.DOCKSFOREVER("reset")
+expect(db.extra[1].pos == nil and db.pos == nil, "/plus reset: every dock back in its first place")
+
+ns.Dock.toggleMenu(DocksForeverDock2)
+if not DocksForeverMenu:IsShown() then ns.Dock.toggleMenu(DocksForeverDock2) end
+click(menuRow("Bu dock'u kald"))
+expect(ns.Dock.dockCount() == 1 and db.extra == nil and db.home.mount == nil and not DocksForeverDock2:IsShown(),
+	"removed: Dock 2 goes")
+expect(DocksForeverMountMain._parent == DocksForeverDock and DocksForeverMountMain:IsShown()
+	and DocksForeverScrollMain._parent == DocksForeverDock, "and its shelves come back to the main dock")
+
+print("-- scroll slot: Comprehend Scroll, the scrolls grouped")
+do
+	local new = {
+		{ 277497, "Scroll of Imbue Flame", "Use: Imbues your staff with flame for 1 hour, increasing Fire spell damage by up to 12." },
+		{ 90020, "Scroll of Polymorph: Odd Melon", "Use: Polymorphs the target into an Odd Melon." },
+		{ 217495, "Scroll of Cryoblast", "Use: Deals 115 to 129 Frost damage to enemies within 5 yards." },
+		{ 213548, "Scroll of Liminal Passage", "Use: Teleports you to a party member while you both rest." },
+		{ 277492, "Scroll of Khadgar's Unlocking", "Use: Magically open a lock of difficulty 125 or lower." },
+		{ 4904, "Scroll of Myzrael", "Quest Item. Unique. Use: Summon Myzrael from the Shards of Myzrael.", 12 },
+	}
+	for i, n in ipairs(new) do
+		ITEMS[n[1]] = { name = n[2], q = 1, loc = "", spell = 990000 + i, spellName = n[2]:sub(11), lvl = 20, tip = n[3],
+			class = n[4] }
+		table.insert(bags[0], { id = n[1], n = 3 })
+	end
+	db.scrollUses["Scroll of Polymorph: Odd Melon"] = 14
+	SPELLS[1296017], known[1296017] = "Comprehend Scroll", true
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(attr(DocksForeverScrollMain, "type1") == "spell" and attr(DocksForeverScrollMain, "spell1") == "Comprehend Scroll",
+		"a mage who knows Comprehend Scroll: it stays on the scroll slot")
+	local row = {}
+	for i = 1, 8 do
+		local b = _G["DocksForeverScroll" .. i]
+		if b:IsShown() and attr(b, "item1") then row[#row + 1] = tonumber(attr(b, "item1"):match("%d+")) end
+	end
+	expect(row[1] == 90020 and row[2] == 217495, "attack and crowd control first, the most used of them first")
+	expect(row[3] == 277497, "then the weapon buffs")
+	local imbue, agility = scrollButton(277497), scrollButton(10309)
+	expect(imbue and attr(imbue, "target-slot1") == 16 and attr(imbue, "target-slot2") == 17 and attr(imbue, "unit1") == nil,
+		"a weapon buff scroll goes straight onto the weapon: left click the main hand, right click the off hand")
+	expect(agility and attr(agility, "unit1") == "player" and attr(agility, "target-slot1") == nil,
+		"a buff scroll: on you (left click), your target (right click)")
+	expect(row[#row] == 213548 and #row >= 6, "the rest after them, teleports last")
+	local quest = false
+	for _, id in ipairs(row) do if id == 4904 then quest = true end end
+	expect(not quest, "a quest item is not on the scroll shelf, scroll or not (Scroll of Myzrael)")
+	DocksForeverScrollPop:Hide()
+	db.scrollsOpen = false
+	DocksForeverScrollMain._OnEnter(DocksForeverScrollMain)
+	expect(DocksForeverScrollToggle.peek == true and DocksForeverScrollPop:IsShown(), "a hover over the slot opens the scrolls")
+	local watch = ns.Dock.scrollWatch
+	expect(watch._parent == UIParent and watch:IsShown(), "the watcher is its own frame (it does not hide with the list)")
+	DocksForeverScrollMain._over = true
+	watch._OnUpdate(watch, 2)
+	expect(DocksForeverScrollPop:IsShown(), "it stays while the mouse is on the slot")
+	DocksForeverScrollMain._over = nil
+	DocksForeverScroll1._OnEnter(DocksForeverScroll1)
+	DocksForeverScrollToggle._OnEnter(DocksForeverScrollToggle)
+	expect(DocksForeverScrollPop:IsShown(), "the mouse onto the list's own buttons or its arrow: it stays")
+	DocksForeverFoodMain._OnEnter(DocksForeverFoodMain)
+	expect(not DocksForeverScrollPop:IsShown() and db.scrollsOpen == false,
+		"the mouse onto another dock button: the list a hover opened closes at once")
+	DocksForeverScrollMain._OnEnter(DocksForeverScrollMain)
+	DocksForeverScrollPop._over = true
+	watch._OnUpdate(watch, 2)
+	ns.Dock.relayout()
+	expect(DocksForeverScrollPop:IsShown(), "and on the list (a relayout does not close it under the mouse)")
+	DocksForeverScrollPop._over = nil
+	watch._OnUpdate(watch, 0.5)
+	expect(DocksForeverScrollPop:IsShown(), "the mouse gone: half a second, still open")
+	watch._OnUpdate(watch, 0.6)
+	expect(not DocksForeverScrollPop:IsShown(), "a second after the mouse leaves it and its slot: it closes")
+	DocksForeverScrollPop:Show()
+	db.scrollsOpen = true
+	watch._OnUpdate(watch, 5)
+	DocksForeverFoodMain._OnEnter(DocksForeverFoodMain)
+	expect(DocksForeverScrollPop:IsShown(), "kept open with its arrow: it stays (another button does not close it)")
+	db.scrollsOpen = false
+	DocksForeverScrollPop:Hide()
+	local nxt = attr(DocksForeverNextScroll, "item1")
+	expect(nxt == nil or nxt == "item:10309" or nxt == "item:10310",
+		"next missing scroll: only scrolls with a buff on you (not an attack, weapon, teleport or lock scroll)")
+	local buffs = {}
+	for _, sc in ipairs(ns.Dock.buffScrolls()) do buffs[sc.id] = true end
+	expect(not buffs[277492] and (buffs[10309] or buffs[10310]), "Khadgar's Unlocking (opens a lock): never the next scroll")
+	local main = db.mainScroll
+	dragOnto(DocksForeverScroll2, DocksForeverScrollMain)
+	expect(attr(DocksForeverScrollMain, "spell1") == "Comprehend Scroll" and db.mainScroll == main,
+		"a scroll dropped on Comprehend Scroll does not take its place")
+	known[1296017] = nil
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(attr(DocksForeverScrollMain, "type1") == "item" and DocksForeverScrollToggle.peek == false,
+		"without the spell: a scroll on the slot again, the list opens from its arrow")
+	for _, e in ipairs(bags[0]) do
+		for _, n in ipairs(new) do if e.id == n[1] then e.id = 0 end end
+	end
+	db.scrollUses["Scroll of Polymorph: Odd Melon"] = nil
+	fire("BAG_UPDATE", 0)
+	runTimers()
+end
+
+print("-- spell ranks on the action bars: Alt + mouse wheel")
+do
+	SPELLS[116], SPELLS[205], SPELLS[837], SPELLS[150] = "Frostbolt", "Frostbolt", "Frostbolt", "Frostbolt"
+	SPELL_SUBTEXT[116], SPELL_SUBTEXT[205], SPELL_SUBTEXT[837] = "Rank 1", "Rank 2", "Rank 3"
+	known[116], known[205], known[837] = true, true, true -- (150: a monster's Frostbolt, not yours)
+	ns.Ranks.MAX_ID = 1000
+	local said
+	UIErrorsFrame = { AddMessage = function(_, m) said = m end }
+	actionSlots[1], mouseFocus = 837, { action = 1 } -- the game's action button 1 holds Frostbolt (Rank 3)
+	alt = true
+	fire("MODIFIER_STATE_CHANGED", "LALT", 1)
+	expect(overrides["ALT-MOUSEWHEELDOWN"] == "DocksForeverRankDown" and overrides["ALT-MOUSEWHEELUP"] == "DocksForeverRankUp",
+		"Alt held over a spell on an action bar: Alt + wheel is the addon's")
+	click(DocksForeverRankDown)
+	expect(actionSlots[1] == 205 and cursorSpell == nil, "wheel down: rank 2 on that slot, nothing left on the cursor")
+	expect(said and said:find("Rank 2", 1, true), "and the rank is said in the middle of the screen")
+	expect(#ns.Ranks.ranksOf(205) == 3, "the ranks are the spells of that name you know (not a monster's)")
+	click(DocksForeverRankDown)
+	click(DocksForeverRankDown)
+	expect(actionSlots[1] == 116 and said and not said:find("Rank", 1, true), "rank 1 is the lowest: it stays, and says so")
+	click(DocksForeverRankUp)
+	expect(actionSlots[1] == 205, "wheel up: a higher rank")
+	-- on the dock: Frostbolt (Rank 1) and (Rank 3) in the offense drawer
+	ns.Core.addToSpellDrawer("strike", 116, true)
+	ns.Core.addToSpellDrawer("strike", 837, true)
+	ns.Dock.relayout()
+	local low, high
+	for i = 0, 13 do
+		local b = i == 0 and DocksForeverStrikeMain or _G["DocksForeverStrike" .. i]
+		if b and b.spellID == 116 then low = b elseif b and b.spellID == 837 then high = b end
+	end
+	expect(low and attr(low, "spell1") == "Frostbolt(Rank 1)" and (low.count._text or "") == "",
+		"a lower rank on the dock casts that rank (no label on the button)")
+	expect(high and attr(high, "spell1") == "Frostbolt" and (high.count._text or "") == "",
+		"the highest rank: cast by name, no label")
+	GameTooltipTextRight1._text = nil
+	low._OnEnter(low)
+	expect(GameTooltipTextRight1._text == "Rank 1", "its tooltip says the rank at the top right, as the action bars do")
+	high._OnEnter(high)
+	expect(GameTooltipTextRight1._text == "Rank 3", "every rank does (Rank 3)")
+	ns.Core.setSpellDrawer("strike", {})
+	mouseFocus = { action = 2 } -- an empty slot
+	DocksForeverRanks._OnUpdate(DocksForeverRanks, 1)
+	expect(next(overrides) == nil, "the mouse over no spell: Alt + wheel is yours again (camera, your bindings)")
+	mouseFocus = { _state_type = "action", _state_action = 1 } -- a bar addon's button (LibActionButton)
+	DocksForeverRanks._OnUpdate(DocksForeverRanks, 1)
+	expect(overrides["ALT-MOUSEWHEELUP"] ~= nil, "bar addons' buttons too")
+	fire("PLAYER_REGEN_DISABLED")
+	expect(next(overrides) == nil, "combat starts: let go at once")
+	combat = true
+	click(DocksForeverRankDown)
+	expect(actionSlots[1] == 205, "in combat: no change")
+	combat = false
+	alt = false
+	fire("MODIFIER_STATE_CHANGED", "LALT", 0)
+	expect(next(overrides) == nil, "Alt up: nothing bound")
+	db.rankWheel = false
+	alt = true
+	fire("MODIFIER_STATE_CHANGED", "LALT", 1)
+	expect(next(overrides) == nil, "the setting off: Alt + wheel is never taken")
+	alt, db.rankWheel = false, true
+	fire("MODIFIER_STATE_CHANGED", "LALT", 0)
+	UIErrorsFrame, mouseFocus, actionSlots[1] = nil, nil, nil
+	known[116], known[205], known[837] = nil, nil, nil
+end
+
+print("-- mounts: only the ones your riding lets you ride")
+do
+	local function mountsShown()
+		local out = {}
+		for i = 0, 13 do
+			local b = i == 0 and DocksForeverMountMain or _G["DocksForeverMount" .. i]
+			if b and b:IsShown() then
+				local v = attr(b, "item1") or attr(b, "spell1")
+				if v then out[v] = true end
+			end
+		end
+		return out
+	end
+	expect(mountsShown()["item:1132"] and mountsShown()["item:18796"], "Apprentice Riding: the mounts on the shelf")
+	known[33388] = nil -- (the game then shows the items' riding requirement in red)
+	ITEMS[1132].redLine, ITEMS[18796].redLine = "Requires Wolf Riding (75)", "Requires Wolf Riding (150)"
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(next(mountsShown()) == nil and attr(DocksForeverMountMain, "type1") == nil,
+		"no riding skill: the mount slot is off, no mount to click (the Brown Horse spell too)")
+	expect(ns.Core.ridingLevel() == 0, "and the slot's tooltip says why")
+	SPELLS[13819], known[13819] = "Summon Warhorse", true
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(mountsShown()["Summon Warhorse"] and not mountsShown()["item:1132"], "a class mount needs no riding skill")
+	known[13819] = nil
+	known[33388] = true
+	ITEMS[1132].redLine = nil
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(mountsShown()["item:1132"] and not mountsShown()["item:18796"] and ns.Core.unridable == 1,
+		"riding, but not enough for the epic wolf (its requirement in red): the others only")
+	ITEMS[18796].redLine = nil
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(mountsShown()["item:18796"], "Journeyman Riding (no red line): it comes back")
+end
+
+print("-- professions drawer")
+SPELLS[2259], SPELLS[11611], SPELLS[2656], SPELLS[3273] = "Alchemy (Apprentice)", "Alchemy", "Smelting", "First Aid"
+known[2259], known[11611], known[2656], known[3273] = true, true, true, true
+fire("SPELLS_CHANGED")
+runTimers()
+local function profAt(b) return b:IsShown() and attr(b, "type1") == "spell" and attr(b, "spell1") or nil end
+expect(profAt(DocksForeverProfMain) == "Alchemy", "the first profession you know on the dock, at its highest rank")
+expect(profAt(DocksForeverProf1) == "Smelting" and profAt(DocksForeverProf2) == "First Aid", "the others in its drawer")
+expect(profAt(DocksForeverProf3) == nil, "nothing else: a profession you do not know is not there")
+dragOnto(DocksForeverProf2, DocksForeverProfMain)
+expect(profAt(DocksForeverProfMain) == "First Aid" and profAt(DocksForeverProf2) == "Alchemy",
+	"Shift + drag First Aid onto the dock: they swap")
+expect(db.order.prof and db.order.prof[1] == 3273 and db.order.prof[3] == 2259, "the order is saved by each first rank")
+SPELLS[3274], known[3274] = "First Aid (Journeyman)", true
+fire("SPELLS_CHANGED")
+runTimers()
+expect(profAt(DocksForeverProfMain) == "First Aid (Journeyman)", "a new rank: it keeps its place, at the new rank")
+SPELL_SUBTEXT[3273], SPELL_SUBTEXT[3274] = "Apprentice", "Journeyman"
+SPELLS[90003], known[90003] = "First Aid (Journeyman)", true -- (the game's own ID for the name: not in our list)
+ns.Dock.relayout()
+expect(profAt(DocksForeverProfMain) == "First Aid (Journeyman)" and (DocksForeverProfMain.count._text or "") == "",
+	"professions: no rank label, cast by name (only attack and defense spells show ranks)")
+GameTooltipTextRight1._text = nil
+DocksForeverProfMain._OnEnter(DocksForeverProfMain)
+expect(GameTooltipTextRight1._text == nil, "a profession's tooltip: no rank at the top right (Journeyman is not a rank)")
+known[90003] = nil
+db.showProfs = false
+fire("BAG_UPDATE", 0)
+runTimers()
+expect(not DocksForeverProfMain:IsShown(), "Professions drawer off: it goes")
+db.showProfs = true
+known[2259], known[11611], known[2656], known[3273], known[3274] = nil, nil, nil, nil, nil
+fire("SPELLS_CHANGED")
+runTimers()
+expect(not DocksForeverProfMain:IsShown(), "no profession: no slot")
+
+print("-- spellbook glow (WoW Forever)")
+do
+	hooksecurefunc = function(t, k, fn)
+		local old = t[k]
+		t[k] = function(...) old(...); fn(...) end
+	end
+	local function item(id)
+		local anim = { playing = true }
+		function anim:IsPlaying() return self.playing end
+		function anim:Stop() self.playing = false end
+		return { Button = { ActionBarHighlight = { Anim = anim } }, spellBookItemInfo = { actionID = id } }
+	end
+	SpellBookItemMixin = { UpdateActionBarAnim = function() end }
+	ns.Dock.relayout()
+	local onDock = DocksForeverSpellMain.spellID
+	local early = item(onDock)
+	early.UpdateActionBarAnim = SpellBookItemMixin.UpdateActionBarAnim -- made before the hook
+	PlayerSpellsFrame = { SpellBookFrame = { PagedSpellsFrame = { EnumerateFrames = function() return ipairs({ early }) end } } }
+	fire("ADDON_LOADED", "Blizzard_PlayerSpells")
+	local other, mine = item(999001), item(onDock)
+	SpellBookItemMixin.UpdateActionBarAnim(other)
+	SpellBookItemMixin.UpdateActionBarAnim(mine)
+	early:UpdateActionBarAnim()
+	expect(onDock and not mine.Button.ActionBarHighlight.Anim.playing and other.Button.ActionBarHighlight.Anim.playing,
+		"the spellbook's not-on-a-bar glow stops for a spell on the dock, not for the others")
+	expect(not early.Button.ActionBarHighlight.Anim.playing, "also on a book item made before the hook")
+	SpellBookItemMixin, PlayerSpellsFrame, hooksecurefunc = nil, nil, nil
+end
+
+expect(#errors == 0, "no event handler errors")
+print("SIM DONE")
