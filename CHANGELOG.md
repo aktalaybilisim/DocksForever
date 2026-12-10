@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- The scroll slot shows only when it has something: a scroll in your bags, or a mage's Comprehend Scroll. Other classes with no scrolls no longer get an empty slot with a red question mark.
+
 ## 0.2.3
 
 - Spell cooldowns now show on the docks in combat too. WoW Forever hides a spell's cooldown numbers from addons during combat, so the sweep on the dock's spell buttons stayed empty; the docks now take the cooldown from the game in the form it allows, and the sweep runs as on your action bars.

@@ -2430,7 +2430,9 @@ function Dock.relayout()
 		local seq = seqs[i]
 		if seq and #list > 0 then seq[#seq + 1] = { key = key, list = list } end
 	end
-	-- alwaysToggle: the arrow shows with nothing else in the drawer; allowEmpty: the shelf shows with nothing on it
+	-- alwaysToggle: the arrow shows with nothing else in the drawer; allowEmpty: the shelf shows with nothing on it (the
+	-- mount: drag one in). The scroll shelf shows only with something on it: a mage's Comprehend Scroll or a scroll in
+	-- the bags; so not for other classes with no scrolls (an empty slot there was a red question mark).
 	local function shelf(g, show, alwaysToggle, allowEmpty)
 		if not (show and (g.main.entry or allowEmpty)) then return {} end
 		g.cornerOn = alwaysToggle or #g.current > 0
@@ -2455,7 +2457,7 @@ function Dock.relayout()
 						end
 						group(di, key, list)
 					else
-						group(di, key, shelf(G[key], not SHOW[key] or db[SHOW[key]], key == "scroll", key == "mount" or key == "scroll"))
+						group(di, key, shelf(G[key], not SHOW[key] or db[SHOW[key]], key == "scroll", key == "mount"))
 					end
 				end
 			end

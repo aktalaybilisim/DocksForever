@@ -1685,6 +1685,30 @@ do
 	db.scrollUses["Scroll of Polymorph: Odd Melon"] = nil
 	fire("BAG_UPDATE", 0)
 	runTimers()
+
+	-- no scroll in the bags and no Comprehend Scroll (every class but a mage): no scroll shelf, not an empty "?" slot
+	local away = {}
+	for bag = 0, 4 do
+		for _, e in ipairs(bags[bag] or {}) do
+			if e.id ~= 0 and ns.Core.isScroll(e.id) then away[#away + 1] = { e = e, id = e.id }; e.id = 0 end
+		end
+	end
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(#away > 0 and not DocksForeverScrollMain:IsShown() and not DocksForeverScrollToggle:IsShown(),
+		"no scrolls and no Comprehend Scroll: the scroll shelf is gone (no empty question mark slot)")
+	SPELLS[1296017], known[1296017] = "Comprehend Scroll", true
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(DocksForeverScrollMain:IsShown() and attr(DocksForeverScrollMain, "spell1") == "Comprehend Scroll",
+		"a mage with Comprehend Scroll keeps the shelf with no scrolls in the bags")
+	known[1296017] = nil
+	fire("SPELLS_CHANGED")
+	for _, a in ipairs(away) do a.e.id = a.id end
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(DocksForeverScrollMain:IsShown() and attr(DocksForeverScrollMain, "type1") == "item",
+		"any class with a scroll in the bags (Scroll of Agility): the shelf is back with it")
 end
 
 print("-- spell ranks on the action bars: Alt + mouse wheel")
