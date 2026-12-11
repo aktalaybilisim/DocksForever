@@ -411,6 +411,76 @@ click(DocksForeverScrollToggle)
 expect(DocksForeverScrollPop:IsShown() and db.scrollsOpen == true, "the arrow opens the scroll list and remembers it")
 click(DocksForeverScrollToggle)
 expect(not DocksForeverScrollPop:IsShown() and db.scrollsOpen == false, "and closes it again")
+
+print("-- drawer arrow on the edge (the totem bar's tab)")
+db.drawerArrow = "edge"
+ns.Dock.relayout()
+local tt, tm, art = DocksForeverTrinketDrawer, DocksForeverTrinketMain, ns.Dock.TOTEM_ART
+expect(tt._pt[1] == "BOTTOM" and tt._pt[2] == tm and tt._pt[3] == "TOP",
+	"edge: the tab sits on the slot's top edge (its drawer opens upward), as on the game's totem bar")
+expect(tt._w == art.w and tt._h == art.h and tt.arrow._tex == art.file, "the totem bar's tab art, its size")
+expect(DocksForeverScrollToggle._pt[3] == "TOP", "the scroll shelf's arrow too")
+-- (the sim's toggles are not secure: no "_onclick"; a secure one also gets the "edge" attribute its snippets read)
+local secureTab = tt:GetAttribute("_onclick") ~= nil
+expect(not tt:IsShown() and tt.edgeOn and (tt["@edge"] == true or not secureTab), "like the game: hidden (no clicks) until the mouse is on the slot")
+tm._over = true
+tm._OnEnter(tm)
+expect(tt:IsShown(), "the mouse on the slot: the tab shows")
+tm._over = false
+tt._over = true
+tm._OnLeave(tm)
+expect(tt:IsShown(), "from the slot onto the tab: it stays")
+click(tt)
+expect(DocksForeverTrinketPop:IsShown(), "it opens the drawer")
+tt._over = false
+tt._OnLeave(tt)
+expect(tt:IsShown(), "and stays while the drawer is open")
+click(tt)
+expect(not DocksForeverTrinketPop:IsShown() and not tt:IsShown(), "the drawer closed, the mouse gone: hidden again")
+expect(ns.Dock.arrowName() == "Kenardaki ok", "the tooltips name it by where it is")
+-- a client without the totem bar's file (Classic Era loads no totem bar): the action bars' flyout arrow
+local atlasInfo = C_Texture.GetAtlasInfo
+GetFileIDFromPath = function() return nil end
+C_Texture.GetAtlasInfo = function(n)
+	if n == "UI-HUD-ActionBar-Flyout" or n == "UI-HUD-ActionBar-Flyout-Mouseover" then
+		return { file = 4613342, leftTexCoord = 0.89453125, rightTexCoord = 0.96484375, topTexCoord = 0.462890625, bottomTexCoord = 0.4697265625 }
+	end
+	return atlasInfo(n)
+end
+ns.Dock.EDGE_ART = nil
+ns.Dock.relayout()
+expect(tt.arrow._tex == 4613342 and tt._w == 18 and tt._h == 7 and tt._pt[3] == "TOP" and tt._pt[5] == -3,
+	"no totem bar art: the action bars' flyout arrow, 4 px out of the slot's edge")
+GetFileIDFromPath, C_Texture.GetAtlasInfo, ns.Dock.EDGE_ART = nil, atlasInfo, nil
+db.drawerArrow = "corner"
+ns.Dock.relayout()
+expect(tt._pt[3] == "TOPLEFT" and tt._w == 16 and tt.arrow._tex ~= art.file and not tt.arrow.edge and tt:IsShown()
+	and (tt["@edge"] == false or not secureTab), "corner again: the small arrow on the slot's corner, always shown")
+do -- the tab's secure show and hide (in combat: wrapped around the slot's OnEnter / OnLeave and its own OnLeave)
+	local function fake(shown, under)
+		return { s = shown, u = under, IsShown = function(self) return self.s end, Show = function(self) self.s = true end,
+			Hide = function(self) self.s = false end, IsUnderMouse = function(self) return self.u end }
+	end
+	local pop, slot, tab = fake(false, false), fake(true, true), fake(false, false)
+	tab.edge = true
+	tab.GetAttribute = function(self, k) return self[k] end
+	tab.GetFrameRef = function(_, k) if k == "pop" then return pop elseif k == "slot" then return slot end end
+	local function run(name, self) load(ns.SNIPPETS[name], name, "t", { self = self, owner = tab })() end
+	run("edgeEnter", slot)
+	expect(tab.s, "in combat: the mouse onto the slot shows the tab")
+	slot.u, tab.u = false, true
+	run("edgeLeave", slot)
+	expect(tab.s, "in combat: from the slot onto the tab, it stays")
+	tab.u, pop.s = false, true
+	run("edgeLeave", tab)
+	expect(tab.s, "in combat: its drawer open, it stays")
+	pop.s = false
+	run("edgeLeave", tab)
+	expect(not tab.s, "in combat: the mouse gone, the drawer closed: hidden")
+	tab.edge = false
+	run("edgeEnter", slot)
+	expect(not tab.s, "the corner arrow: a hover changes nothing")
+end
 auras[1] = { name = "Agility", id = 12174, exp = clock + 1700 }
 fire("UNIT_AURA", "player")
 expect(attr(DocksForeverNextScroll, "item1") == "item:10310", "with the Agility buff on, next scroll is Strength")
@@ -977,7 +1047,7 @@ expect(DocksForeverDock._moving, "Alt + drag moves the dock")
 setAlt(false)
 expect(cover:IsShown(), "letting go of Alt mid-drag keeps the drag")
 cover._OnDragStop(cover)
-expect(not DocksForeverDock._moving and db.pos ~= nil, "dropped: the place is saved")
+expect(not DocksForeverDock._moving and ns.Dock.posOf(1) ~= nil, "dropped: the place is saved")
 expect(not cover:IsShown(), "after the drag, Alt up: the cover goes")
 setAlt(true)
 click(cover, "RightButton")
@@ -1011,7 +1081,35 @@ cover._OnDragStart(cover)
 expect(DocksForeverDock._moving, "Edit Mode: drag without Alt")
 EventRegistry:TriggerEvent("EditMode.Exit")
 expect(not DocksForeverDock._moving and not cover:IsShown(), "Edit Mode closed: the drag ends, the cover goes")
-db.pos = nil
+print("-- each character keeps its own places")
+do
+	local mine, me = ns.Dock.posOf(1), ns.Core.charKey()
+	expect(type(mine) == "table" and db.pos == nil and db.places[me].pos == mine, "the place is saved for this character only")
+	local realName = UnitName
+	UnitName = function(u) if u == "player" then return "Mage" end end
+	local other = ns.Core.charKey()
+	ns.Dock.place()
+	expect(other ~= me and ns.Dock.posOf(1) == nil and DocksForeverDock._pt[1] == "BOTTOM",
+		"another character: its dock in its own place (the first one), not where the first character moved it")
+	ns.Dock.setPos(1, { "CENTER", "CENTER", 10, 20 })
+	ns.Dock.place()
+	expect(DocksForeverDock._pt[1] == "CENTER" and DocksForeverDock._pt[4] == 10, "it moves its dock: its own place")
+	SlashCmdList.DOCKSFOREVER("reset")
+	expect(ns.Dock.posOf(1) == nil and DocksForeverDock._pt[1] == "BOTTOM", "/docks reset puts back its own dock")
+	UnitName = realName
+	ns.Dock.place()
+	expect(ns.Dock.posOf(1) == mine and DocksForeverDock._pt[1] == mine[1] and DocksForeverDock._pt[4] == mine[3],
+		"back on the first character: its dock where it left it")
+	db.pos, db.questPos = { "TOP", "TOP", 0, -50 }, { "LEFT", "LEFT", 5, 0 }
+	UnitName = function(u) if u == "player" then return "Priest" end end
+	local p, q = ns.Dock.posOf(1), ns.Dock.posOf("quest")
+	expect(p and p[1] == "TOP" and p[4] == -50 and p ~= db.pos and q and q[1] == "LEFT",
+		"a character seen first after the update starts where the bars were before (a copy of the shared place)")
+	db.places[ns.Core.charKey()] = nil
+	UnitName = realName
+	db.pos, db.questPos, db.places[other] = nil, nil, nil
+end
+ns.Dock.setPos(1, nil)
 ns.Dock.place()
 
 print("-- rows: 1 to 4 lines of buttons")
@@ -1262,7 +1360,8 @@ expect(bar._moving and not DocksForeverDock._moving, "Alt + drag moves the quest
 DocksForeverQuestMover._OnDragStop(DocksForeverQuestMover)
 alt = false
 fire("MODIFIER_STATE_CHANGED", "LALT", 0)
-expect(not bar._moving and db.questPos ~= nil and not DocksForeverQuestMover:IsShown(), "dropped: its own place is saved")
+expect(not bar._moving and ns.Dock.posOf("quest") ~= nil and db.questPos == nil and not DocksForeverQuestMover:IsShown(),
+	"dropped: its own place is saved (for this character)")
 EventRegistry:TriggerEvent("EditMode.Enter")
 expect(DocksForeverQuestMover:IsShown() and DocksForeverQuestMover.tint._shown, "in Edit Mode it shows to be moved, like the dock")
 EventRegistry:TriggerEvent("EditMode.Exit")
@@ -1275,7 +1374,7 @@ ns.Dock.relayout()
 expect(not bar:IsShown(), "Settings: the quest bar off")
 db.showQuest = true
 SlashCmdList.DOCKSFOREVER("reset")
-expect(db.questPos == nil, "/plus reset puts it back too")
+expect(ns.Dock.posOf("quest") == nil, "/plus reset puts it back too")
 for i = #bags[0], 1, -1 do
 	local id = bags[0][i].id
 	if id == 5862 or id == 3912 or id == 1307 or id == 1931 or id == 226000 then table.remove(bags[0], i) end
@@ -1463,7 +1562,7 @@ expect(ns.Dock.dockCount() == 1 and DocksForeverDock2 == nil, "one dock to start
 ns.Dock.toggleMenu()
 local addRow = menuRow("Yeni dock ekle")
 expect(addRow ~= nil and not menuRow("Raflar"), "the dock's menu: add a dock (no shelves page with one dock)")
-local mainW, mainPos = DocksForeverDock._w, db.pos
+local mainW, mainPos = DocksForeverDock._w, ns.Dock.posOf(1)
 click(addRow)
 expect(ns.Dock.dockCount() == 2 and DocksForeverDock2 ~= nil and DocksForeverDock2:IsShown(), "Dock 2 is added and shows")
 expect(DocksForeverDock2._pt[1] == "CENTER" and DocksForeverDock2._strata == "MEDIUM" and DocksForeverDock2._level == 520, "in the middle of the screen, over the action bars too")
@@ -1546,7 +1645,8 @@ expect(cover2 ~= nil and cover2:IsShown(), "Alt down: Dock 2 has its cover too")
 cover2._OnDragStart(cover2)
 expect(DocksForeverDock2._moving, "Alt + drag moves Dock 2")
 cover2._OnDragStop(cover2)
-expect(type(db.extra[1].pos) == "table" and db.pos == mainPos, "dropped: Dock 2's own place is saved, the main dock's stays")
+expect(type(ns.Dock.posOf(2)) == "table" and db.extra[1].pos == nil and ns.Dock.posOf(1) == mainPos,
+	"dropped: Dock 2's own place is saved (for this character), the main dock's stays")
 click(cover2, "RightButton")
 expect(DocksForeverMenu.dockAt == DocksForeverDock2, "Alt + right click on Dock 2: its menu")
 if not DocksForeverMenu:IsShown() then ns.Dock.toggleMenu(DocksForeverDock2) end
@@ -1584,13 +1684,18 @@ expect(not DocksForeverDock:IsShown() and not DocksForeverDock2:IsShown(), "/plu
 SlashCmdList.DOCKSFOREVER("goster")
 expect(DocksForeverDock:IsShown() and DocksForeverDock2:IsShown(), "/plus goster shows them again")
 SlashCmdList.DOCKSFOREVER("reset")
-expect(db.extra[1].pos == nil and db.pos == nil, "/plus reset: every dock back in its first place")
+expect(ns.Dock.posOf(2) == nil and ns.Dock.posOf(1) == nil, "/plus reset: every dock back in its first place")
+local A, B = { "TOP", "TOP", 0, -100 }, { "TOP", "TOP", 0, -200 }
+db.places["Other-Realm"] = { extra = { A, B } }
 
 ns.Dock.toggleMenu(DocksForeverDock2)
 if not DocksForeverMenu:IsShown() then ns.Dock.toggleMenu(DocksForeverDock2) end
 click(menuRow("Bu dock'u kald"))
 expect(ns.Dock.dockCount() == 1 and db.extra == nil and db.home.mount == nil and not DocksForeverDock2:IsShown(),
 	"removed: Dock 2 goes")
+expect(db.places["Other-Realm"].extra[1] == B and db.places["Other-Realm"].extra[2] == nil,
+	"every character's places of the docks after it move up one")
+db.places["Other-Realm"] = nil
 expect(DocksForeverMountMain._parent == DocksForeverDock and DocksForeverMountMain:IsShown()
 	and DocksForeverScrollMain._parent == DocksForeverDock, "and its shelves come back to the main dock")
 

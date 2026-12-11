@@ -41,12 +41,12 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Add**: drag an item, a spell or a mount onto a dock, or use Add an item... in its menu.
 - **Remove**: Shift + right click. `/docks unhide` brings back what you took off.
 - **Order**: Shift + drag a button onto another of its kind; they swap places.
-- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode. Alt + right click opens the dock's menu.
+- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode. Each character keeps its own places of the docks. Alt + right click opens the dock's menu.
 - **Lock**: each dock has its own position lock in its menu.
 
 ### Look and keys
 
-- Three looks: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), Bronze and Navy. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons.
+- Three looks: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), Bronze and Navy. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
 - Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
 - Key bindings in Esc > Key Bindings > Docks Forever: each trinket, drawer, potion, food, water, mount, quest item, scroll, profession and frequent item.
 - English and Turkish. It follows the game's language; `/docks lang en` or `/docks lang tr` picks one.
@@ -71,7 +71,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks satir 1-4`: rows (columns when vertical)
 - `/docks tema forever` | `bronz` | `lacivert`: look
 - `/docks scale 1.2`: size, 0.5 to 2
-- `/docks reset`: every dock back to its first place
+- `/docks reset`: every dock of this character back to its first place
 - `/docks top`: your most used items
 - `/docks unhide`: bring back what you took off
 - `/docks lang tr` | `en`: language

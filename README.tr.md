@@ -41,12 +41,12 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 - **Ekle**: bir eşyayı, büyüyü ya da bineği dock'a sürükle ya da menüdeki Eşya ekle... satırını kullan.
 - **Çıkar**: Shift + sağ tık. `/docks unhide` çıkardıklarını geri getirir.
 - **Sırala**: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler.
-- **Taşı**: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Alt + sağ tık dock'un menüsünü açar.
+- **Taşı**: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Her karakterin dock yerleri kendine. Alt + sağ tık dock'un menüsünü açar.
 - **Kilitle**: her dock'un kendi konum kilidi menüsünde.
 
 ### Görünüm ve tuşlar
 
-- Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları.
+- Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).
 - Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.
 - Tuş atamaları Esc > Tuş Atamaları > Docks Forever altında: her trinket, çekmece, iksir, yemek, su, binek, görev eşyası, scroll, meslek ve sık kullanılan eşya.
 - İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.
@@ -71,7 +71,7 @@ Oyun, bir eklentinin butondaki eşyayı değiştirmesine ve çerçeve taşımas�
 - `/docks satir 1-4`: satır (dikeyde sütun)
 - `/docks tema forever` | `bronz` | `lacivert`: görünüm
 - `/docks scale 1.2`: boyut, 0.5 - 2
-- `/docks reset`: her dock ilk yerine
+- `/docks reset`: bu karakterin her dock'u ilk yerine
 - `/docks top`: en çok kullandıkların
 - `/docks unhide`: çıkardıklarını geri getir
 - `/docks lang tr` | `en`: dil

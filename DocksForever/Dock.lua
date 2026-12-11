@@ -132,6 +132,18 @@ ns.SNIPPETS.unpeek = [=[
 	if pop and pop:IsShown() then pop:Hide() end
 ]=]
 ns.SNIPPETS.toggle, ns.SNIPPETS.drawer = snippet(false), snippet(true)
+-- The totem bar's tab (the "edge" drawer arrow; its "edge" attribute set while it is one) shows while the mouse is on
+-- its slot or on it, and while its drawer is open, like the game's: wrapped around the slot's OnEnter and OnLeave and
+-- the tab's own OnLeave (owner: the tab), in combat too. Hidden, it takes no clicks.
+ns.SNIPPETS.edgeEnter = [=[
+	if owner:GetAttribute("edge") then owner:Show() end
+]=]
+ns.SNIPPETS.edgeLeave = [=[
+	if not owner:GetAttribute("edge") or not owner:IsShown() then return end
+	local pop, slot = owner:GetFrameRef("pop"), owner:GetFrameRef("slot")
+	if (pop and pop:IsShown()) or owner:IsUnderMouse(true) or (slot and slot:IsUnderMouse(true)) then return end
+	owner:Hide()
+]=]
 
 local wipe = wipe or function(t) for k in pairs(t) do t[k] = nil end return t end
 
@@ -1234,11 +1246,119 @@ local function point(tex, dir)
 	end
 end
 
+-- The drawer arrow's two looks (Settings: db.drawerArrow). "corner": a small button on the slot's top left corner, the
+-- arrow filling it, always there. "edge": the game's totem bar (MultiCastActionBarFrame): a tab with an arrow on the
+-- slot's edge on the side its drawer opens (on top for a dock at the bottom of the screen), shown like the game's while
+-- the mouse is on the slot or the tab, and while its drawer is open (then its arrow points back, the flyout's close
+-- button). In combat the secure SNIPPETS.edgeEnter / edgeLeave show and hide it; out of combat Dock.edgeShow too.
+Dock.EDGE_POINT = { UP = "TOP", DOWN = "BOTTOM", LEFT = "LEFT", RIGHT = "RIGHT" }
+-- The totem bar's tab (Interface\Buttons\UI-TotemBar, drawn pointing up; 28x18 over the game's 30 px slot, here
+-- scaled to ours): "up" opens (the open button), "down" closes (the flyout's close button); its highlight is added over
+-- it. inset: how far the tab reaches over the slot (none: it sits on the slot's edge, as in the game).
+Dock.TOTEM_ART = { file = "Interface\\Buttons\\UI-TotemBar", l = 0.7734375, r = 0.9921875, up = { 0.328125, 0.3984375 },
+	down = { 0.25390625, 0.32421875 }, w = 34, h = 22, inset = 0,
+	hl = { l = 0.5625, r = 0.71875, up = { 0.34375, 0.3828125 }, down = { 0.26953125, 0.30859375 }, w = 24, h = 13, blend = "ADD" } }
+
+-- The edge art this client has: the totem bar's; without that file (Classic Era loads no totem bar) the action bars'
+-- flyout arrow (UI-HUD-ActionBar-Flyout, 18x7, 4 px out of the slot's edge), turned around while open.
+function Dock.edgeArt()
+	if Dock.EDGE_ART then return Dock.EDGE_ART end
+	local art, missing = Dock.TOTEM_ART, false
+	if GetFileIDFromPath then
+		local ok, id = pcall(GetFileIDFromPath, art.file)
+		missing = ok and id == nil
+	end
+	local get = missing and C_Texture and C_Texture.GetAtlasInfo
+	local a, h = get and get("UI-HUD-ActionBar-Flyout"), get and get("UI-HUD-ActionBar-Flyout-Mouseover")
+	if a and a.file then
+		art = { file = a.file, l = a.leftTexCoord, r = a.rightTexCoord, up = { a.topTexCoord, a.bottomTexCoord }, w = 18, h = 7, inset = 3 }
+		if h and h.file then
+			art.hl = { file = h.file, l = h.leftTexCoord, r = h.rightTexCoord, up = { h.topTexCoord, h.bottomTexCoord }, w = 18, h = 7, blend = "BLEND" }
+		end
+	end
+	Dock.EDGE_ART = art
+	return art
+end
+
+function Dock.placeToggle(t, slot, dir)
+	local edge = db.drawerArrow == "edge"
+	t:ClearAllPoints()
+	t.arrow:ClearAllPoints()
+	t.hl:ClearAllPoints()
+	t.arrow.edge = edge
+	if not edge then
+		t:SetSize(CORNER, CORNER)
+		t:SetPoint("CENTER", slot, "TOPLEFT", 4, -4)
+		t.arrow:SetAllPoints()
+		t.arrow:SetTexCoord(0, 1, 0, 1)
+		t.hl:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+		t.hl:SetTexCoord(0, 1, 0, 1)
+		t.hl:SetBlendMode("ADD")
+		t.hl:SetAllPoints()
+		return
+	end
+	local a = Dock.edgeArt()
+	local across = vertical(dir) -- the tab lies along a top or bottom edge
+	local w, h = a.w, a.h
+	if not across then w, h = h, w end
+	local p, v = Dock.EDGE_POINT[dir] or "TOP", VEC[dir] or VEC.UP
+	t:SetSize(w, h)
+	t:SetPoint(FLIP[p], slot, p, -v[1] * (a.inset or 0), -v[2] * (a.inset or 0))
+	t.arrow:SetAllPoints()
+	local hl = a.hl or a
+	t.hl:SetTexture(hl.file or a.file)
+	t.hl:SetBlendMode(hl.blend or "ADD")
+	if across then t.hl:SetSize(hl.w, hl.h) else t.hl:SetSize(hl.h, hl.w) end
+	t.hl:SetPoint("CENTER")
+end
+
+-- The arrow's name in the tooltips: where it sits.
+function Dock.arrowName()
+	if db.drawerArrow == "edge" then return L("Kenardaki ok", "The arrow on its edge") end
+	return L("Köşedeki ok", "The arrow on its corner")
+end
+
+-- The art turned to dir with its corners' texture coords (drawn pointing up; no SetRotation).
+Dock.EDGE_TURN = {
+	UP = function(l, r, t, b) return l, t, l, b, r, t, r, b end,
+	DOWN = function(l, r, t, b) return r, b, r, t, l, b, l, t end,
+	LEFT = function(l, r, t, b) return r, t, l, t, r, b, l, b end,
+	RIGHT = function(l, r, t, b) return l, b, r, b, l, t, r, t end,
+}
+function Dock.turnEdge(tex, part, dir, open)
+	local y = (open and part.down) or part.up
+	if open and not part.down then dir = OPPOSITE[dir] end -- one arrow only: turned around
+	if tex.SetRotation then pcall(tex.SetRotation, tex, 0) end
+	tex:SetTexCoord((Dock.EDGE_TURN[dir] or Dock.EDGE_TURN.UP)(part.l, part.r, y[1], y[2]))
+end
+
+-- The tab of toggle t on a dock whose drawers open toward away: its art, and shown while the mouse is on it or its
+-- slot, or while its drawer is open.
+function Dock.edgeLook(t, away_)
+	local a, open = Dock.edgeArt(), t.pop:IsShown()
+	t.arrow:SetTexture(a.file)
+	Dock.turnEdge(t.arrow, a, away_, open)
+	Dock.turnEdge(t.hl, a.hl or a, away_, open)
+	Dock.edgeShow(t)
+end
+
+-- Out of combat (edgeOn: the slot has a drawer arrow, and it is the tab); in combat the secure snippets do it.
+function Dock.edgeShow(t)
+	if not (t and t.edgeOn) or InCombatLockdown() then return end
+	local slot = t.group and t.group.main
+	local on = t.pop:IsShown() or (t:IsShown() and t:IsMouseOver()) or (slot and slot:IsShown() and slot:IsMouseOver())
+	if on then t:Show() else t:Hide() end
+end
+
 -- Closed, an arrow points where its popup opens; open, back toward the dock.
 local function updateArrows()
 	for _, t in ipairs(toggles) do
 		local a = (t.group and t.group.main.dockAt or dock).away or away -- its own dock's
-		point(t.arrow, t.pop:IsShown() and OPPOSITE[a] or a)
+		if t.arrow.edge then
+			Dock.edgeLook(t, a)
+		else
+			point(t.arrow, t.pop:IsShown() and OPPOSITE[a] or a)
+		end
 	end
 end
 
@@ -1299,15 +1419,19 @@ local function makeToggle(name, pop, autoClose)
 	t.corner = true
 	t.arrow = t:CreateTexture(nil, "ARTWORK")
 	t.arrow:SetAllPoints()
-	local hl = t:CreateTexture(nil, "HIGHLIGHT")
-	hl:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
-	hl:SetBlendMode("ADD")
-	hl:SetAllPoints()
+	t.hl = t:CreateTexture(nil, "HIGHLIGHT")
+	t.hl:SetTexture("Interface\\Buttons\\UI-Common-MouseHilight")
+	t.hl:SetBlendMode("ADD")
+	t.hl:SetAllPoints()
 	t:SetScript("OnEnter", function(self)
+		Dock.edgeShow(self)
 		showTip(self)
 		Dock.leaveScrolls(self)
 	end)
-	t:SetScript("OnLeave", function() GameTooltip:Hide() end)
+	t:SetScript("OnLeave", function(self)
+		Dock.edgeShow(self)
+		GameTooltip:Hide()
+	end)
 	t.isToggle, t.pop, t.autoClose = true, pop, autoClose
 	t.autoHide = secure and autoClose and type(RegisterAutoHide) == "function"
 	if secure then
@@ -1466,6 +1590,16 @@ local function makeGroup(key, name, style, autoClose, max, buttonName)
 	g.main:HookScript("OnClick", mainClick)
 	g.toggle = makeToggle("DocksForever" .. name .. (style == "drawer" and "Drawer" or "Toggle"), g.pop, autoClose)
 	g.toggle.group = g
+	-- the totem bar's tab (the "edge" drawer arrow) shows while the mouse is on the slot: the secure snippets (in combat
+	-- too), and Dock.edgeShow (out of combat; also a client without secure handlers)
+	if g.toggle:GetAttribute("_onclick") and SecureHandlerWrapScript then
+		g.toggle:SetFrameRef("slot", g.main)
+		SecureHandlerWrapScript(g.main, "OnEnter", g.toggle, ns.SNIPPETS.edgeEnter)
+		SecureHandlerWrapScript(g.main, "OnLeave", g.toggle, ns.SNIPPETS.edgeLeave)
+		SecureHandlerWrapScript(g.toggle, "OnLeave", g.toggle, ns.SNIPPETS.edgeLeave)
+	end
+	g.main:HookScript("OnEnter", function() Dock.edgeShow(g.toggle) end)
+	g.main:HookScript("OnLeave", function() Dock.edgeShow(g.toggle) end)
 	if autoClose then
 		-- Shift + hover over the slot opens the drawer: the game's secure wrapper (in combat too); else peek()
 		local secure = g.toggle:GetAttribute("_onclick") and SecureHandlerWrapScript and true or false
@@ -1521,7 +1655,7 @@ end
 
 -- On a slot whose drawer holds n more: how to open it
 local function cornerHint(n)
-	tipLine(L("Köşedeki ok ya da Shift + üzerine gel: çekmeceyi aç (", "The arrow on its corner, or Shift + hover: open the drawer (")
+	tipLine(Dock.arrowName() .. L(" ya da Shift + üzerine gel: çekmeceyi aç (", ", or Shift + hover: open the drawer (")
 		.. n .. ")", 0.7, 0.7, 0.7)
 end
 
@@ -1640,11 +1774,11 @@ local function itemHints(b, g, e)
 		tipLine(L("Sol tık: Comprehend Scroll (çözülmemiş bir scroll'u okur)", "Left click: Comprehend Scroll (reads an undeciphered scroll)"))
 		tipLine(L("Üzerine gel: scroll'ların açılır; önce atak ve polymorph, sonra silah buff'ları, en sonda teleport",
 			"Hover: your scrolls open; attack and polymorph first, then weapon buffs, teleports last"), 0.7, 0.7, 0.7)
-		tipLine(L("Köşedeki ok: listeyi açık tut / kapat", "The arrow on its corner: keep the list open / close it"), 0.7, 0.7, 0.7)
+		tipLine(Dock.arrowName() .. L(": listeyi açık tut / kapat", ": keep the list open / close it"), 0.7, 0.7, 0.7)
 	elseif key == "scroll" then
 		if b.kind == "main" then
 			tipLine(L("En çok kullandığın scroll", "Your most used scroll"), 1, 0.82, 0)
-			tipLine(L("Köşedeki ok: bütün scroll'ları aç / kapat", "The arrow on its corner: open / close all scrolls"), 0.7, 0.7, 0.7)
+			tipLine(Dock.arrowName() .. L(": bütün scroll'ları aç / kapat", ": open / close all scrolls"), 0.7, 0.7, 0.7)
 		end
 		if e and e.item and Core.scrollKind(e.item) == 2 then -- a weapon buff: straight onto the weapon
 			tipLine(L("Sol tık: sağ el silahına · Sağ tık: sol el silahına", "Left click: main hand weapon · Right click: off hand weapon"))
@@ -2222,6 +2356,40 @@ function Dock.showDocks()
 	end
 end
 
+-- Each character's own places of the bars (db.places[character]): pos (the main dock), questPos (the quest bar) and
+-- extra[n - 1] (dock n). A character seen for the first time starts where the bars were before 0.2.4, when every
+-- character shared one place (db.pos, db.questPos, db.extra[n - 1].pos).
+function Dock.copyPos(p)
+	if type(p) == "table" and p[1] then return { p[1], p[2], p[3], p[4] } end
+end
+
+function Dock.places()
+	if type(db.places) ~= "table" then db.places = {} end
+	local key = Core.charKey()
+	local P = db.places[key]
+	if type(P) ~= "table" then
+		P = { pos = Dock.copyPos(db.pos), questPos = Dock.copyPos(db.questPos), extra = {} }
+		for i, C in ipairs(type(db.extra) == "table" and db.extra or {}) do
+			P.extra[i] = Dock.copyPos(type(C) == "table" and C.pos)
+		end
+		db.places[key] = P
+	end
+	if type(P.extra) ~= "table" then P.extra = {} end
+	return P
+end
+
+-- n: a dock's number, or "quest" (the quest bar)
+function Dock.posOf(n)
+	local P = Dock.places()
+	if n == "quest" then return P.questPos elseif n == 1 then return P.pos end
+	return P.extra[n - 1]
+end
+
+function Dock.setPos(n, p)
+	local P = Dock.places()
+	if n == "quest" then P.questPos = p elseif n == 1 then P.pos = p else P.extra[n - 1] = p end
+end
+
 function Dock.place()
 	if not dock then return end
 	if InCombatLockdown() then dirty = true return end
@@ -2229,7 +2397,7 @@ function Dock.place()
 	for n, D in ipairs(docks) do
 		if D.cfg then
 			D:ClearAllPoints()
-			local p = D.cfg.pos
+			local p = Dock.posOf(n)
 			if type(p) == "table" and p[1] then
 				D:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
 			elseif n == 1 then
@@ -2242,12 +2410,10 @@ function Dock.place()
 	if Dock.placeQuest then Dock.placeQuest() end
 end
 
--- Puts every bar back in its first place.
+-- Puts every bar of this character back in its first place (the other characters' stay where they are).
 function Dock.resetPlaces()
-	db.pos, db.questPos = nil, nil
-	if type(db.extra) == "table" then
-		for _, C in ipairs(db.extra) do C.pos = nil end
-	end
+	local P = Dock.places()
+	P.pos, P.questPos, P.extra = nil, nil, {}
 	Dock.place()
 end
 
@@ -2568,11 +2734,13 @@ function Dock.relayout()
 			g.pop:SetFrameLevel((D:GetFrameLevel() or 1) + 10)
 		end
 		local on = g.main and g.cornerOn and g.main:IsShown()
+		-- the totem bar's tab: shown while the mouse is on its slot (else always, on the corner)
+		g.toggle.edgeOn = (on and db.drawerArrow == "edge") and true or false
+		if g.toggle:GetAttribute("_onclick") then g.toggle:SetAttribute("edge", g.toggle.edgeOn) end
 		if on then
-			g.toggle:ClearAllPoints()
-			g.toggle:SetPoint("CENTER", g.main, "TOPLEFT", 4, -4)
+			Dock.placeToggle(g.toggle, g.main, D.away or away)
 			g.toggle:SetFrameLevel((g.main:GetFrameLevel() or 1) + 8)
-			g.toggle:Show()
+			if g.toggle.edgeOn then Dock.edgeShow(g.toggle) else g.toggle:Show() end
 		end
 		setPeek(g.toggle, on and (g.autoClose or g.hover) and (g.count or 0) > 0)
 		if g.toggle:GetAttribute("_onclick") then g.toggle:SetAttribute("hover", g.hover and true or false) end
@@ -2717,6 +2885,13 @@ function Dock.removeDock(n)
 	if not outOfCombat() then return end
 	if not (n and n >= 2 and type(db.extra) == "table" and db.extra[n - 1]) then return end
 	table.remove(db.extra, n - 1)
+	if type(db.places) == "table" then -- every character's places of the docks after it move up one too
+		for _, P in pairs(db.places) do
+			if type(P) == "table" and type(P.extra) == "table" then
+				for i = n - 1, Dock.MAX_DOCKS - 1 do P.extra[i] = P.extra[i + 1] end
+			end
+		end
+	end
 	if type(db.home) == "table" then
 		for key, at in pairs(db.home) do
 			if at == n then
@@ -3264,8 +3439,9 @@ local function buildOptions()
 
 	-- the Well Fed warning: on / off, how many minutes before it ends, how often while it is missing (click: next)
 	makeCheck({ "fedWarn", L("Yemek buff'ı uyarısı", "Well Fed warning") }, 18, y + 2)
-	-- a button that steps db[key] through steps (name(value): its text); sub: greyed out while db[sub] is off
-	local function cycleButton(x, yy, w, key, steps, name, title, tip1, tip2, sub)
+	-- a button that steps db[key] through steps (name(value): its text); sub: greyed out while db[sub] is off; after:
+	-- called after each change
+	local function cycleButton(x, yy, w, key, steps, name, title, tip1, tip2, sub, after)
 		local b = CreateFrame("Button", nil, options, "UIPanelButtonTemplate")
 		b:SetSize(w, 22)
 		b:SetPoint("TOPLEFT", options, "TOPLEFT", x, yy)
@@ -3277,6 +3453,7 @@ local function buildOptions()
 			end
 			db[key] = nextOne
 			b.refresh()
+			if after then after() end
 			if GameTooltip:IsOwned(b) then b:GetScript("OnEnter")(b) end
 		end)
 		b:SetScript("OnEnter", function()
@@ -3383,6 +3560,15 @@ local function buildOptions()
 	end, "Dil / Language", L("Arayüzün dili: Türkçe ya da İngilizce. /reload ile uygulanır.", "The interface language: Turkish or English. Applies after /reload."),
 		L("Tıkla: değiştir", "Click: change"))
 
+	-- the drawer arrow: on the slot's corner, or the totem bar's tab (on the edge its drawer opens on, on hover)
+	options.arrowButton = cycleButton(190, y - 56, 232, "drawerArrow", { "corner", "edge" }, function(v)
+		return v == "edge" and L("Çekmece oku: totem bar gibi", "Drawer arrow: like the totem bar")
+			or L("Çekmece oku: köşede", "Drawer arrow: on the corner")
+	end, L("Çekmece oku", "Drawer arrow"),
+		L("Köşede: yuvanın sol üst köşesinde küçük bir ok, hep görünür. Totem bar gibi: fare yuvanın üstündeyken, çekmecenin açıldığı kenarda oyunun totem barındaki oklu sekme çıkar.",
+			"On the corner: a small arrow on the slot's top left corner, always shown. Like the totem bar: while the mouse is on the slot, the game's totem bar tab with its arrow shows on the edge where the drawer opens."),
+		L("Tıkla: değiştir", "Click: change"), nil, function() Dock.relayout() end)
+
 	local hint = text(options, 11, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
 	hint:SetPoint("TOPLEFT", options, "TOPLEFT", 20, y - 90)
 	hint:SetWidth(400)
@@ -3401,6 +3587,7 @@ local function buildOptions()
 		options.restRepeat.refresh()
 		options.tipButton.refresh()
 		options.langButton.refresh()
+		options.arrowButton.refresh()
 		setText(sizeLabel, L("Boyut: ", "Size: ") .. (db.scale or 1))
 		options.themeButton:SetText(T(L("Görünüm: ", "Look: ") .. themeName()))
 		options.rowsButton:SetText(T(rowsName()))
@@ -3428,7 +3615,7 @@ function DocksForever_OnAddonCompartmentClick() Dock.toggleOptions() end
 
 local covers = {} -- one per bar that moves: the dock's (cover) and the quest bar's
 
--- bar: a dock or the quest bar; its place is saved in its settings (bar.cfg, else db) under bar.posKey
+-- bar: a dock or the quest bar; its place is saved for this character (Dock.setPos)
 local function startMove(bar)
 	if InCombatLockdown() or ((bar.cfg or db).locked and not editMode) then return end -- its own lock (a dock's)
 	bar:StartMoving()
@@ -3441,8 +3628,7 @@ local function stopMove(bar)
 	bar:StopMovingOrSizing()
 	if bar.SetUserPlaced then bar:SetUserPlaced(false) end -- the place lives in the saved variables, not the game's layout file
 	local p, _, rel, x, y = bar:GetPoint()
-	local into = bar.cfg or db -- a dock's own settings (db for the main dock and the quest bar)
-	into[bar.posKey] = { p, rel, x, y }
+	Dock.setPos(bar.dockNo or "quest", { p, rel, x, y })
 	Dock.relayout() -- the popups may open the other way now
 	Dock.updateCover()
 end
@@ -3715,7 +3901,7 @@ end)()
 	function Dock.placeQuest()
 		if not bar or InCombatLockdown() then return end
 		bar:ClearAllPoints()
-		local p = db.questPos
+		local p = Dock.posOf("quest")
 		if type(p) == "table" and p[1] then
 			bar:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
 		else
@@ -3757,7 +3943,6 @@ end)()
 		bar:SetClampedToScreen(true)
 		if bar.SetDontSavePosition then bar:SetDontSavePosition(true) end
 		bar:EnableMouse(true)
-		bar.posKey = "questPos"
 		panel(bar)
 		label = text(bar, 10, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormalSmall)
 		label:SetPoint("TOPLEFT", bar, "TOPLEFT", PAD, -(PAD - 1))
@@ -3797,7 +3982,6 @@ function Dock.makeDock(n)
 		end
 	end)
 	D.brackets = true
-	D.posKey = "pos"
 	D.labels, D.dividers = n == 1 and labels or {}, n == 1 and dividers or {}
 	panel(D)
 	D.cover = buildCover(D, n == 1 and "DocksForeverMover" or ("DocksForeverMover" .. n),

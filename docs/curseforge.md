@@ -91,9 +91,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Order**: Shift + drag a button onto another of its kind; they swap places.
 
   *Sırala: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler.*
-- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode. Alt + right click opens the dock's menu.
+- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode. Each character keeps its own places of the docks. Alt + right click opens the dock's menu.
 
-  *Taşı: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Alt + sağ tık dock'un menüsünü açar.*
+  *Taşı: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Her karakterin dock yerleri kendine. Alt + sağ tık dock'un menüsünü açar.*
 - **Lock**: each dock has its own position lock in its menu.
 
   *Kilitle: her dock'un kendi konum kilidi menüsünde.*
@@ -101,9 +101,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 ### Look and keys
 ### Görünüm ve tuşlar
 
-- Three looks: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), Bronze and Navy. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons.
+- Three looks: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), Bronze and Navy. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
 
-  *Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları.*
+  *Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).*
 - Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
 
   *Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.*
@@ -145,7 +145,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks satir 1-4`: rows (columns when vertical) / satır (dikeyde sütun)
 - `/docks tema forever` | `bronz` | `lacivert`: look / görünüm
 - `/docks scale 1.2`: size, 0.5 to 2 / boyut, 0.5 - 2
-- `/docks reset`: every dock back to its first place / her dock ilk yerine
+- `/docks reset`: every dock of this character back to its first place / bu karakterin her dock'u ilk yerine
 - `/docks top`: your most used items / en çok kullandıkların
 - `/docks unhide`: bring back what you took off / çıkardıklarını geri getir
 - `/docks lang tr` | `en`: language / dil

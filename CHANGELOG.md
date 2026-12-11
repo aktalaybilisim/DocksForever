@@ -1,8 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.2.4
 
 - The scroll slot shows only when it has something: a scroll in your bags, or a mage's Comprehend Scroll. Other classes with no scrolls no longer get an empty slot with a red question mark.
+- New setting, Drawer arrow: "Like the totem bar" opens drawers the way the game's shaman totem bar opens its flyout. While the mouse is on a slot, the totem bar's tab with its arrow shows on the slot's edge where the drawer opens (on top for a dock at the bottom of the screen); click it to open the drawer, and while it is open its arrow points back to close it. The small arrow on the slot's corner stays the default.
+- Each character keeps its own places of the docks and the quest bar: moving a dock on one character no longer moves it on your others. Every character starts where the docks stood before this version; `/docks reset` and Reset position put back only the character you are playing.
 
 ## 0.2.3
 

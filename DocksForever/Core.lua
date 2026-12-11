@@ -1047,6 +1047,7 @@ end
 local function charKey()
 	return (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
 end
+Core.charKey = charKey
 
 function Core.spellDrawer(kind)
 	local key = charKey()

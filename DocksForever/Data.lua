@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.3"
+ns.VERSION = "0.2.4"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/docks harf) keeps them.
@@ -38,6 +38,8 @@ ns.DEFAULTS = {
 	theme = "forever",  -- "forever" (WoW Forever's own UI: dark brown, bronze-gold bevels), "bronze" or "navy"
 	skin = 0,           -- 1: the "forever" theme was switched on once for an older install
 	vertical = false,   -- the dock top to bottom instead of left to right
+	drawerArrow = "corner", -- the arrow that opens a drawer: "corner" (a small one on the slot's top left corner) or
+	                    -- "edge" (the game's totem bar tab on the slot's edge toward the drawer, while the mouse is on it)
 	tipPos = "left",    -- the dock's tooltips: "game" (the game's own spot, bottom right), "left" / "left2" (200 / 400
 	                    -- px left of it), "button" (next to the button)
 	rows = 1,           -- lines of buttons: 1 to 4 rows (columns when vertical); more lines, a shorter dock
@@ -89,10 +91,12 @@ ns.DEFAULTS = {
 	hidden = {},        -- [itemID] = true: learned items you took off (Shift + right click)
 	uses = {},          -- [itemID] = times you used it (any bar, macro or bag click)
 	scrollUses = {},    -- ["Scroll of Agility"] = times you used a scroll of that kind (every rank)
-	pos = nil,          -- { point, relativePoint, x, y }
-	questPos = nil,     -- the quest item bar's place, like pos
+	places = {},        -- [character] = { pos, questPos, extra = { [n - 1] = dock n's pos } }: each character's own
+	                    -- places of the bars, each { point, relativePoint, x, y }; not set: the first place
+	pos = nil,          -- the main dock's place from before 0.2.4 (one for every character): a character seen
+	questPos = nil,     -- for the first time starts there; questPos: the quest item bar's, like pos
 	extra = nil,        -- the docks you added (2 to 4), each with its own settings like the main dock's:
-	                    -- { { pos, vertical, rows, collapsed, miniKeys, locked }, ... }
+	                    -- { { vertical, rows, collapsed, miniKeys, locked }, ... } (and pos from before 0.2.4)
 	home = nil,         -- [shelf key] = the dock it sits on (2 to 4); not set: the main dock
 	log = {},
 }
