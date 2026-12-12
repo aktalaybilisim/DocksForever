@@ -51,6 +51,12 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - Keys: the Keys tab of Settings gives every drawer two keys, one for its slot on the dock and one that opens it (click, then press a key or a mouse button; right click clears). They are the game's own key bindings, also in Esc > Key Bindings > Docks Forever, together with keys for each trinket, quest item, scroll and frequent item.
 - English and Turkish. It follows the game's language; `/docks lang en` or `/docks lang tr` picks one.
 
+### Settings
+
+`/docks` opens the settings, in the game's own window with five tabs: General, Drawers, Minimized, Warnings and Keys.
+
+<p align="center"><img src="media/settings_1_general.png" width="32%" alt="Settings: General"> <img src="media/settings_2_drawers.png" width="32%" alt="Settings: Drawers"> <img src="media/settings_3_minimized.png" width="32%" alt="Settings: Minimized"><br><img src="media/settings_4_warnings.png" width="32%" alt="Settings: Warnings"> <img src="media/settings_5_keys.png" width="32%" alt="Settings: Keys"></p>
+
 ## What it does not do
 
 The game lets an addon change what is on a button, and move a frame, only out of combat. In combat the docks keep their buttons; a change waits until combat ends. Drawers still open and close in combat. Docks Forever never uses an item or casts a spell by itself: every use is your click or key press.

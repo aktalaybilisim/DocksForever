@@ -51,6 +51,12 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 - Tuşlar: Ayarlar'ın Tuşlar sekmesi her çekmeceye iki tuş verir: biri dock'taki yuvası, biri çekmeceyi açar (tıkla, sonra bir tuşa ya da fare tuşuna bas; sağ tık siler). Bunlar oyunun kendi tuş atamalarıdır, Esc > Tuş Atamaları > Docks Forever altında da durur; orada her trinket, görev eşyası, scroll ve sık kullanılan eşya için de tuş var.
 - İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.
 
+### Ayarlar
+
+`/docks` ayarları açar: oyunun kendi penceresinde beş sekme: Genel, Çekmeceler, Simge hali, Uyarılar ve Tuşlar.
+
+<p align="center"><img src="media/settings_1_general.png" width="32%" alt="Ayarlar: Genel"> <img src="media/settings_2_drawers.png" width="32%" alt="Ayarlar: Çekmeceler"> <img src="media/settings_3_minimized.png" width="32%" alt="Ayarlar: Simge hali"><br><img src="media/settings_4_warnings.png" width="32%" alt="Ayarlar: Uyarılar"> <img src="media/settings_5_keys.png" width="32%" alt="Ayarlar: Tuşlar"></p>
+
 ## Neleri yapmaz
 
 Oyun, bir eklentinin butondaki eşyayı değiştirmesine ve çerçeve taşımasına yalnızca savaş dışında izin verir. Savaşta dock'lar butonlarını korur; değişiklik savaş bitince yapılır. Çekmeceler savaşta da açılıp kapanır. Docks Forever hiçbir eşyayı kendiliğinden kullanmaz, hiçbir büyüyü kendiliğinden yapmaz: her kullanım senin tıklaman ya da tuşundur.
