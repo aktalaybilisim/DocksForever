@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.5
 
 - Settings is a window with tabs now, like the other Forever addons (Portal, Translate and Spell Forever): the game's own portrait frame with the logo, and the tabs General, Drawers, Minimized, Warnings and Keys.
 - The Keys tab (or `/docks tus`): every drawer gets two keys, one for its slot on the dock and one that opens it. Click a key button, then press a key (with Shift, Ctrl or Alt if you like) or a mouse button; right click clears, Esc cancels. A key the game already uses for something else is asked about first. They are the game's own key bindings, so they also show in Esc > Key Bindings > Docks Forever.
