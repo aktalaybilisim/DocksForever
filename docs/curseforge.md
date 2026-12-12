@@ -101,9 +101,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 ### Look and keys
 ### Görünüm ve tuşlar
 
-- Three looks: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), Bronze and Navy. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
+- 14 looks, each from a WoW era's own art: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), the game's own action bar (its frame, dividers and button frames), Classic (the old dialog box), Classic gold, Classic tooltip, Wrath's achievement wood, Warlords' garrison, Legion's class hall stone, Battle for Azeroth's Horde and Alliance war tables, The War Within, Midnight, Bronze and Navy. Pick one in Settings > Look or in the dock's menu; Classic Era has the art of some of them. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
 
-  *Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).*
+  *14 görünüm, her biri bir WoW döneminin kendi çiziminden: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), oyunun kendi aksiyon barı (çerçevesi, ayraçları ve buton çerçeveleriyle), Klasik (eski diyalog penceresi), Klasik altın, Klasik ipucu, Wrath'ın başarım ahşabı, Warlords'un garnizonu, Legion'ın sınıf salonu taşı, Battle for Azeroth'un Horde ve Alliance savaş masaları, The War Within, Midnight, Bronz ve Lacivert. Ayarlar > Görünüm'den ya da dock'un menüsünden seçilir; Classic Era'da bir kısmının çizimi var. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).*
 - Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
 
   *Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.*
@@ -143,7 +143,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks mini`: minimize or restore / küçült ya da büyüt
 - `/docks dikey` | `yatay`: vertical or horizontal / dikey ya da yatay
 - `/docks satir 1-4`: rows (columns when vertical) / satır (dikeyde sütun)
-- `/docks tema forever` | `bronz` | `lacivert`: look / görünüm
+- `/docks tema <name>`: look (`forever`, `bar`, `klasik`, `horde`, `tww`...) / görünüm
 - `/docks scale 1.2`: size, 0.5 to 2 / boyut, 0.5 - 2
 - `/docks reset`: every dock of this character back to its first place / bu karakterin her dock'u ilk yerine
 - `/docks tus`: Settings > Keys / Ayarlar > Tuşlar

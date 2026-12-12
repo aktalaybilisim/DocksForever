@@ -56,33 +56,18 @@ local ARROW_UP = "Interface\\Buttons\\UI-ScrollBar-ScrollUpButton-Up"
 local ARROW_DOWN = "Interface\\Buttons\\UI-ScrollBar-ScrollDownButton-Up"
 local PLUS = "Interface\\Buttons\\UI-PlusButton-Up"
 
--- Three looks (Settings, the dock's menu or /docks tema): "forever", WoW Forever's own UI (a dark brown panel in a
--- bronze-gold bevel, the game's slot frame); "bronze", its bars (bronze frames on a dark panel); "navy", like Portal
--- Forever (a navy panel with a gold-bronze edge).
-local THEMES = {
-	forever = {
-		panel = { 0.09, 0.063, 0.04, 0.94 }, edge = { 0.6, 0.45, 0.26, 1 },
-		bevel = { outer = { 0, 0, 0, 0.9 }, light = { 0.86, 0.7, 0.44, 1 }, dark = { 0.46, 0.33, 0.18, 1 },
-			inner = { 0.2, 0.13, 0.07, 1 } },
-		shade = { 0.38, 0.26, 0.15 },
-		rim = { 0.66, 0.5, 0.29 }, rimLow = { 0.34, 0.23, 0.12 },
-		slot = { 0.06, 0.045, 0.03 }, divider = { 0.62, 0.47, 0.27, 0.45 },
-		skin = true, heavy = true,
-	},
-	bronze = {
-		panel = { 0.03, 0.03, 0.03, 0.8 }, edge = { 0.48, 0.38, 0.23, 1 }, rim = { 0.48, 0.38, 0.23 },
-		slot = { 0.08, 0.08, 0.08 }, divider = { 0.48, 0.38, 0.23, 0.6 },
-	},
-	navy = {
-		panel = { 0.04, 0.06, 0.12, 0.93 }, edge = { 0.72, 0.58, 0.3, 1 }, rim = { 0.42, 0.34, 0.2 },
-		slot = { 0.05, 0.07, 0.12 }, divider = { 0.72, 0.58, 0.3, 0.45 },
-	},
-}
-local THEME_ORDER = { "forever", "bronze", "navy" }
+-- The looks (Skins.lua; Settings > Görünüm, the dock's menu or /docks tema): "forever", WoW Forever's own UI (a dark
+-- brown panel in a bronze-gold bevel, the game's slot frame), the game's own action bar, the frames of each WoW era
+-- (the ones this client has the art of) and two plain ones, "bronze" and "navy" (like Portal Forever).
+local THEMES = ns.Skins.BY
+local THEME_ORDER = ns.Skins.KEYS
 local GOLD = { 0.95, 0.78, 0.25 }
 local PET_ICON = "Interface\\Icons\\INV_Box_PetCarrier_01"
 local MOUNT_ICON = "Interface\\Icons\\Ability_Mount_RidingHorse"
-local function theme() return THEMES[ns.db and ns.db.theme] or THEMES.forever end
+local function theme()
+	local s = THEMES[ns.db and ns.db.theme]
+	return (s and ns.Skins.ok(s)) and s or THEMES.forever
+end
 local PANEL_BACKDROP = {
 	bgFile = WHITE, edgeFile = WHITE, edgeSize = 1, insets = { left = 1, right = 1, top = 1, bottom = 1 },
 }
@@ -311,6 +296,22 @@ end
 local panels = {}
 local function paintPanel(f)
 	local c = theme()
+	-- an era's frame (Skins.lua) in a child frame under f: f's own backdrop, bevel and heavy frame hidden
+	if ns.Skins.paint(f, c) then
+		if f.SetBackdropColor then f:SetBackdropColor(0, 0, 0, 0) end
+		if f.SetBackdropBorderColor then f:SetBackdropBorderColor(0, 0, 0, 0) end
+		if f.heavy then
+			for _, t in ipairs(f.heavy.all) do t:Hide() end
+			for _, t in ipairs(f.heavy.brackets) do t:Hide() end
+		end
+		if f.bevel then
+			for _, set in pairs(f.bevel) do
+				for _, t in ipairs(set) do t:Hide() end
+			end
+			f.shade:Hide()
+		end
+		return
+	end
 	local bv = c.bevel
 	local art = c.heavy and hasHeavy()
 	if art and not f.heavy then f.heavy = makeHeavy(f) end
@@ -790,6 +791,14 @@ local function findSkin()
 	return skin or nil
 end
 
+-- A look's button frame: "slot" the bag bar's (above), "bar" the action bars', "classic" the old quick slot; nil: drawn.
+function Dock.buttonSkin(c)
+	if c.button == "slot" then return findSkin() end
+	if c.button == "bar" then return ns.Skins.barButton() end
+	if c.button == "classic" then return ns.Skins.classicButton() end
+	return nil
+end
+
 -- The rim: bronze (lit from the top in the "forever" look), gold while the button is active (Auto Shot on...).
 local function setRim(b, gold)
 	gold = gold and true or false
@@ -813,12 +822,18 @@ end
 
 local function paintButton(b)
 	local c = theme()
-	local s = c.skin and findSkin() or nil
+	local s = Dock.buttonSkin(c)
 	b.icon:ClearAllPoints()
 	b.slotBg:ClearAllPoints()
 	if s then
 		if not b.frame then b.frame = b:CreateTexture(nil, "OVERLAY", nil, -2) end
-		setAtlas(b.frame, s.atlas)
+		if s.file then
+			b.frame:SetTexture(s.file)
+			b.frame:SetTexCoord(0, 1, 0, 1)
+		else
+			b.frame:SetTexCoord(0, 1, 0, 1)
+			setAtlas(b.frame, s.atlas)
+		end
 		local w, h = b:GetSize()
 		w, h = w or SIZE, h or SIZE
 		b.frame:ClearAllPoints()
@@ -842,13 +857,21 @@ local function paintButton(b)
 				b.mask = m
 			end
 		end
-		if b.mask and not b.masked and b.icon.AddMaskTexture then
+		if s.mask and b.mask and not b.masked and b.icon.AddMaskTexture then
 			b.icon:AddMaskTexture(b.mask)
 			b.masked = true
+		elseif not s.mask and b.masked then -- the old quick slot: square icons
+			if b.icon.RemoveMaskTexture then b.icon:RemoveMaskTexture(b.mask) end
+			b.masked = false
 		end
 		if s.over then
 			setAtlas(b.hlTex, s.over)
 			setAtlas(b.activeTex, s.over)
+		else
+			b.hlTex:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
+			b.hlTex:SetTexCoord(0, 1, 0, 1)
+			b.activeTex:SetTexture("Interface\\Buttons\\CheckButtonHilight")
+			b.activeTex:SetTexCoord(0, 1, 0, 1)
 		end
 	else
 		if b.frame then b.frame:Hide() end
@@ -1392,6 +1415,7 @@ local function makePop(name)
 	panel(pop)
 	pop:SetFrameStrata(STRATA)
 	pop:SetFrameLevel((dock:GetFrameLevel() or 1) + 10)
+	ns.Skins.level(pop)
 	pop:SetClampedToScreen(true)
 	pop:Hide()
 	pop:SetScript("OnShow", function()
@@ -2444,7 +2468,10 @@ function Dock.relayout()
 		D:SetScale(db.scale or 1)
 		D.away, D.screenGrow = computeDirs(D)
 		for _, l in pairs(D.labels) do l:Hide() end
-		for _, d in pairs(D.dividers) do d:Hide() end
+		for _, d in pairs(D.dividers) do
+			d:Hide()
+			if d.art then for _, t in ipairs(d.art) do t:Hide() end end
+		end
 		if D.empty then D.empty:Hide() end
 	end
 	useDock(dock)
@@ -2699,6 +2726,7 @@ function Dock.relayout()
 							d:SetSize(1, lh + SIZE)
 						end
 						d:Show()
+						ns.Skins.divider(D, d, vert, theme()) -- the action bars' own divider, for a look that has it
 						pos = pos + 1 + GROUP_GAP / 2
 					end
 					local start = pos
@@ -2735,6 +2763,7 @@ function Dock.relayout()
 			g.pop:SetParent(D)
 			g.pop:SetFrameStrata(STRATA)
 			g.pop:SetFrameLevel((D:GetFrameLevel() or 1) + 10)
+			ns.Skins.level(g.pop)
 		end
 		local on = g.main and g.cornerOn and g.main:IsShown()
 		-- the totem bar's tab: shown while the mouse is on its slot (else always, on the corner)
@@ -3011,41 +3040,59 @@ local function repaint()
 	for _, f in ipairs(panels) do paintPanel(f) end
 	for _, b in ipairs(painted) do paintButton(b) end
 	for _, D in ipairs(docks) do
-		for _, d in pairs(D.dividers) do colour(d, theme().divider) end
+		for _, d in pairs(D.dividers) do
+			colour(d, theme().divider)
+			if d:IsShown() then ns.Skins.divider(D, d, d.vert, theme()) end
+		end
 	end
 end
 
 -- "forever", "bronze" or "navy"; anything else switches to the next one. Looks only: works in combat too.
 function Dock.setTheme(name)
-	if THEMES[name] then
-		db.theme = name
-	else
-		local cur = THEMES[db.theme] and db.theme or "forever"
-		for i, n in ipairs(THEME_ORDER) do
-			if n == cur then
-				db.theme = THEME_ORDER[i % #THEME_ORDER + 1]
+	local key = ns.Skins.find(name)
+	if key and ns.Skins.ok(key) then
+		db.theme = key
+	elseif name == nil then -- the next look this client has
+		local list = ns.Skins.available()
+		local cur = theme().key
+		for i, s in ipairs(list) do
+			if s.key == cur then
+				db.theme = list[i % #list + 1].key
 				break
 			end
 		end
+	else
+		Core.Print(L("Böyle bir görünüm yok (ya da bu oyunda çizimi yok): ", "No such look (or this client lacks its art): ") .. tostring(name))
+		return
 	end
 	repaint()
+	if options and options.refreshLooks then options.refreshLooks() end
 end
 
 -- The game's frames are laid out once the world is entered: look for its slot frame again.
 function Dock.refreshSkin()
 	skin = nil
+	ns.Skins.forget()
 	if dock then repaint() end
 end
 
-local function themeName()
-	if db.theme == "navy" then return L("Lacivert", "Navy") end
-	if db.theme == "bronze" then return L("Bronz", "Bronze") end
-	return "Forever"
+local function themeName(s)
+	s = s or theme()
+	return L(s.name[1], s.name[2])
 end
+Dock.themeName = themeName
 
 -- /docks doku: which slot frame the dock copied, and what the bag bar's slot is made of (to match a client's UI).
 function Dock.skinReport()
-	local out = { L("Tema: ", "Theme: ") .. themeName() }
+	local out = { L("Tema: ", "Theme: ") .. themeName() .. " (" .. theme().key .. ")" }
+	local names = {}
+	for _, k in ipairs(ns.Skins.available()) do names[#names + 1] = k.key end
+	out[#out + 1] = L("Bu oyundaki görünümler: ", "Looks in this client: ") .. table.concat(names, ", ")
+	for _, k in ipairs(ns.Skins.LIST) do -- the ones left out, and the first piece of art the game did not give
+		if not ns.Skins.ok(k) then
+			out[#out + 1] = L("Çizimi yok: ", "No art: ") .. k.key .. " (" .. tostring(ns.Skins.missing(k)) .. ")"
+		end
+	end
 	local s = findSkin()
 	out[#out + 1] = s and (L("Yuva çerçevesi: ", "Slot frame: ") .. s.atlas .. " (" .. s.source .. ")")
 		or L("Yuva çerçevesi: oyunda bulunamadı, kendi bronz çerçevesini çiziyor", "Slot frame: not found in the game, drawing its own bronze frame")
@@ -3203,6 +3250,15 @@ local function menuRows()
 		end
 		return list
 	end
+	if gearMenu.page == "looks" then -- every look this client has the art of; a click puts it on
+		local list = { back }
+		local cur = theme().key
+		for _, sk in ipairs(ns.Skins.available()) do
+			list[#list + 1] = { (sk.key == cur and "|cff66ff66" or "|cffffffff") .. themeName(sk) .. "|r  |cff999999" .. L(sk.from[1], sk.from[2]) .. "|r",
+				function() Dock.setTheme(sk.key) end, true }
+		end
+		return list
+	end
 	if gearMenu.page == "mini" then
 		local list = { back }
 		for _, key in ipairs(Dock.SHELVES) do
@@ -3231,7 +3287,7 @@ local function menuRows()
 	elseif count < Dock.MAX_DOCKS then
 		add(L("Yeni dock ekle", "Add a dock"), function() Dock.addDock() end)
 	end
-	add(L("Görünüm: ", "Look: ") .. themeName(), function() Dock.setTheme() end, true)
+	add(L("Görünüm: ", "Look: ") .. themeName() .. "...", function() gearMenu.page = "looks" end, true)
 	-- this dock's own lock (the main dock's also holds the quest bar)
 	add(C.locked and L("Konum kilidini aç", "Unlock the position") or L("Konumu kilitle", "Lock the position"), function() C.locked = not C.locked; Dock.relayout() end, true)
 	add(L("Ayarlar", "Settings"), function() Dock.toggleOptions() end)
@@ -3244,6 +3300,7 @@ local function refreshMenu()
 	local name = n == 1 and "Docks Forever" or ("Docks Forever · Dock " .. n)
 	if gearMenu.page == "shelves" then name = L("Raflar · tıkla: taşı", "Shelves · click: move") end
 	if gearMenu.page == "mini" then name = L("Simgede görünenler (en fazla 3)", "When minimized (up to 3)") end
+	if gearMenu.page == "looks" then name = L("Görünüm · tıkla: uygula", "Look · click: put it on") end
 	setText(gearMenu.title, name)
 	local w = 176
 	for i, it in ipairs(list) do
@@ -3327,6 +3384,56 @@ function Dock.keyText(key)
 	if not key or key == "" then return "-" end
 	local s = GetBindingText and GetBindingText(key)
 	return (type(s) == "string" and s ~= "") and s or key
+end
+
+-- The Look tab, on the page f: every look this client has the art of, in two columns (its name, and the era its art
+-- comes from under it); a click puts it on.
+function Dock.buildLooksPage(f)
+	local head = text(f, 12, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormal)
+	head:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -2)
+	head:SetWidth(540)
+	setText(head, L("Görünüm: oyunun kendi çizimleri, her dönemden", "Look: the game's own art, from every era"))
+	local ROW, COL = 32, 280
+	local list = ns.Skins.available()
+	local half = math.ceil(#list / 2)
+	f.radios = {}
+	for i, s in ipairs(list) do
+		local col, row = i > half and 1 or 0, (i > half and i - half or i) - 1
+		local ok, rb = pcall(CreateFrame, "CheckButton", nil, f, "UIRadioButtonTemplate")
+		if not ok or not rb then rb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate") end
+		rb:SetSize(18, 18)
+		rb:SetPoint("TOPLEFT", f, "TOPLEFT", col * COL + 4, -24 - row * ROW)
+		local name = text(f, 12, 1, 1, 1, nil, "LEFT", FONT, GameFontHighlight)
+		name:SetPoint("TOPLEFT", rb, "TOPRIGHT", 4, 1)
+		name:SetWidth(COL - 30)
+		setText(name, themeName(s))
+		local from = text(f, 10, 0.62, 0.62, 0.62, nil, "LEFT", FONT, GameFontDisableSmall)
+		from:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
+		from:SetWidth(COL - 30)
+		if from.SetWordWrap then from:SetWordWrap(false) end
+		setText(from, L(s.from[1], s.from[2]))
+		rb.key, rb.name = s.key, name
+		rb:SetScript("OnClick", function(self)
+			Dock.setTheme(self.key)
+			f.refresh()
+		end)
+		f.radios[#f.radios + 1] = rb
+	end
+	local hint = text(f, 11, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
+	hint:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -28 - half * ROW)
+	hint:SetWidth(540)
+	setText(hint, L("Çizimi bu oyunda olmayan görünümler listede yok. Dock'un menüsünden de seçilir: Alt + sağ tık > Görünüm.",
+		"Looks whose art this client lacks are not listed. Also in the dock's menu: Alt + right click > Look."))
+	f.refresh = function()
+		local cur = theme().key
+		for _, rb in ipairs(f.radios) do
+			rb:SetChecked(rb.key == cur)
+			if rb.name.SetTextColor then
+				if rb.key == cur then rb.name:SetTextColor(1, 0.82, 0) else rb.name:SetTextColor(1, 1, 1) end
+			end
+		end
+	end
+	f.refresh()
 end
 
 -- The Keys tab, on the page f (it takes the keyboard while one of its buttons waits for a key).
@@ -3449,7 +3556,7 @@ end
 -- template is missing). Tabs: General, Drawers, Minimized, Warnings, Keys.
 
 local function buildOptions()
-	local W, H = 540, 520
+	local W, H = 610, 520 -- wide enough for the six tabs
 	local INSET_X, INSET_TOP, INSET_BOTTOM, PAD = 12, 86, 14, 10
 	options = CreateFrame("Frame", "DocksForeverOptions", UIParent)
 	options:SetSize(W, H)
@@ -3525,7 +3632,7 @@ local function buildOptions()
 
 	local refreshAll -- (below: every control of every tab)
 	local titles = { L("Genel", "General"), L("Çekmeceler", "Drawers"), L("Simge hali", "Minimized"),
-		L("Uyarılar", "Warnings"), L("Tuşlar", "Keys") }
+		L("Uyarılar", "Warnings"), L("Tuşlar", "Keys"), L("Görünüm", "Look") }
 	local pages = {}
 	for i = 1, #titles do
 		local page = CreateFrame("Frame", i == 5 and "DocksForeverKeys" or nil, inset)
@@ -3537,7 +3644,7 @@ local function buildOptions()
 		end)
 		pages[i] = page
 	end
-	options.pages, options.KEYS = pages, 5
+	options.pages, options.KEYS, options.LOOKS = pages, 5, 6
 
 	options.checks = {}
 	-- a sub option (indented under its own) is greyed out while that one is off
@@ -3641,10 +3748,7 @@ local function buildOptions()
 		end)
 		b:SetText(s[1])
 	end
-	options.themeButton = plainButton(g, 172, y, 150, function(self)
-		Dock.setTheme()
-		self:SetText(T(L("Görünüm: ", "Look: ") .. themeName()))
-	end)
+	options.themeButton = plainButton(g, 172, y, 150, function() options.selectTab(options.LOOKS) end)
 	local reset = plainButton(g, 330, y, 150, function()
 		Dock.resetPlaces()
 		Dock.relayout()
@@ -3807,6 +3911,12 @@ local function buildOptions()
 
 	-- Keys
 	Dock.buildKeysPage(pages[5])
+	-- Look
+	Dock.buildLooksPage(pages[6])
+	options.refreshLooks = function()
+		pages[6].refresh()
+		options.themeButton:SetText(T(L("Görünüm: ", "Look: ") .. themeName()))
+	end
 
 	refreshAll = function()
 		refreshChecks()
@@ -3821,6 +3931,7 @@ local function buildOptions()
 		options.themeButton:SetText(T(L("Görünüm: ", "Look: ") .. themeName()))
 		options.rowsButton:SetText(T(rowsName()))
 		pages[5].refresh()
+		pages[6].refresh()
 	end
 
 	-- the tabs: the game's (as Portal Forever), else plain buttons over the inset
@@ -3849,9 +3960,9 @@ local function buildOptions()
 			end
 		end
 		for i, def in ipairs(defs) do
-			local b = plainButton(top, 0, 0, 96, function() choose(i) end)
+			local b = plainButton(top, 0, 0, 92, function() choose(i) end)
 			b:ClearAllPoints()
-			b:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 8 + (i - 1) * 100, 3)
+			b:SetPoint("BOTTOMLEFT", inset, "TOPLEFT", 8 + (i - 1) * 96, 3)
 			b:SetText(T(def.title))
 			def.button = b
 		end

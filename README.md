@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Version 0.2.5 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Version 0.2.6 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
 
@@ -46,14 +46,14 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 
 ### Look and keys
 
-- Three looks: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), Bronze and Navy. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
+- 14 looks, each from a WoW era's own art: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), the game's own action bar (its frame, dividers and button frames), Classic (the old dialog box), Classic gold, Classic tooltip, Wrath's achievement wood, Warlords' garrison, Legion's class hall stone, Battle for Azeroth's Horde and Alliance war tables, The War Within, Midnight, Bronze and Navy. Pick one in Settings > Look or in the dock's menu; Classic Era has the art of some of them. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
 - Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
 - Keys: the Keys tab of Settings gives every drawer two keys, one for its slot on the dock and one that opens it (click, then press a key or a mouse button; right click clears). They are the game's own key bindings, also in Esc > Key Bindings > Docks Forever, together with keys for each trinket, quest item, scroll and frequent item.
 - English and Turkish. It follows the game's language; `/docks lang en` or `/docks lang tr` picks one.
 
 ### Settings
 
-`/docks` opens the settings, in the game's own window with five tabs: General, Drawers, Minimized, Warnings and Keys.
+`/docks` opens the settings, in the game's own window with six tabs: General, Drawers, Minimized, Warnings, Keys and Look.
 
 <p align="center"><img src="media/settings_1_general.png" width="32%" alt="Settings: General"> <img src="media/settings_2_drawers.png" width="32%" alt="Settings: Drawers"> <img src="media/settings_3_minimized.png" width="32%" alt="Settings: Minimized"><br><img src="media/settings_4_warnings.png" width="32%" alt="Settings: Warnings"> <img src="media/settings_5_keys.png" width="32%" alt="Settings: Keys"></p>
 
@@ -75,7 +75,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks mini`: minimize or restore
 - `/docks dikey` | `yatay`: vertical or horizontal
 - `/docks satir 1-4`: rows (columns when vertical)
-- `/docks tema forever` | `bronz` | `lacivert`: look
+- `/docks tema <name>`: look (`forever`, `bar`, `klasik`, `horde`, `tww`...)
 - `/docks scale 1.2`: size, 0.5 to 2
 - `/docks reset`: every dock of this character back to its first place
 - `/docks tus`: Settings > Keys

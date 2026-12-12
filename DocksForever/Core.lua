@@ -1360,7 +1360,7 @@ local function help()
 		{ "/docks mini", L("dock'u küçült / büyüt", "minimize / restore the dock") },
 		{ "/docks dikey | yatay", L("dock dikey ya da yatay", "dock vertical or horizontal") },
 		{ "/docks satir 1-4", L("buton dizilimi: 1-4 satır (dikeyde sütun)", "button layout: 1-4 rows (columns when vertical)") },
-		{ "/docks tema forever | bronz | lacivert", L("görünüm", "look") },
+		{ "/docks tema forever | klasik | horde | tww | ...", L("görünüm (Ayarlar > Görünüm: hepsi)", "look (Settings > Look: all of them)") },
 		{ "/docks doku", L("oyunun yuva dokusu bulundu mu", "whether the game's slot frame was found") },
 		{ "/docks scale 1.2", L("boyut (0.5 - 2)", "size (0.5 - 2)") },
 		{ "/docks reset", L("konumu sıfırla", "reset the position") },
@@ -1432,9 +1432,7 @@ SlashCmdList.DOCKSFOREVER = function(input)
 		ns.Dock.setRows(tonumber(rest))
 		Print((db.vertical and L("Sütun: ", "Columns: ") or L("Satır: ", "Rows: ")) .. ns.Dock.rows())
 	elseif cmd == "tema" or cmd == "theme" then
-		local map = { forever = "forever", oyun = "forever", ui = "forever", bronz = "bronze", bronze = "bronze",
-			lacivert = "navy", navy = "navy" }
-		ns.Dock.setTheme(map[rest:lower()])
+		ns.Dock.setTheme(rest ~= "" and rest or nil) -- a look by name (Skins.lua), or the next one
 	elseif cmd == "doku" or cmd == "skin" then
 		for _, line in ipairs(ns.Dock.skinReport()) do DEFAULT_CHAT_FRAME:AddMessage("  " .. T(line)) end
 	elseif cmd == "harf" then

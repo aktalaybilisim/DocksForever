@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.6
+
+- 11 new looks, each from a WoW era's own art (taken from the game itself, nothing copied into the addon): the game's own action bar (its frame, dividers and button frames), Classic (the old dialog box), Classic gold, Classic tooltip, Wrath's achievement wood, Warlords' garrison, Legion's class hall stone, Battle for Azeroth's Horde and Alliance war tables, The War Within and Midnight, next to Forever, Bronze and Navy. A look shows only where the client has its art: Classic Era has some of them.
+- Settings has a Look tab with all of them, and the dock's menu a Look page (Alt + right click > Look). `/docks tema <name>` puts one on by name.
+- Settings is a little wider, so its six tabs fit.
+
 ## 0.2.5
 
 - Settings is a window with tabs now, like the other Forever addons (Portal, Translate and Spell Forever): the game's own portrait frame with the logo, and the tabs General, Drawers, Minimized, Warnings and Keys.

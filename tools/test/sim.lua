@@ -31,6 +31,9 @@ local function frameStub(name)
 		if k == "GetText" then return function(self) return self._text end end
 		if k == "GetStringWidth" then return function(self) return #(self._text or "") * 5 end end -- 5 px a byte
 		if k == "SetTexture" then return function(self, t) self._tex = t end end
+		if k == "SetAtlas" then return function(self, a) self._atlas = a end end
+		if k == "SetBackdrop" then return function(self, b) self._backdrop = b end end
+		if k == "SetScale" then return function(self, v) self._scale = v end end
 		if k == "SetAttribute" then return function(self, a, v) self["@" .. a] = v end end
 		if k == "GetAttribute" then return function(self, a) return self["@" .. a] end end
 		if k == "SetPoint" then return function(self, p, rel, rp, x, y) self._pt = { p, rel, rp, x, y } end end
@@ -1581,6 +1584,84 @@ SlashCmdList.DOCKSFOREVER("doku")
 expect(db.caps == nil, "the gryphon setting is gone")
 runTimers()
 
+print("-- looks: the frames of every WoW era, from the game's own art (Skins.lua)")
+do
+	local Skins = ns.Skins
+	local function have()
+		local t = {}
+		for _, s in ipairs(Skins.available()) do t[s.key] = true end
+		return t
+	end
+	local h = have()
+	expect(h.forever and h.classic and h.gold and h.tooltip and h.wrath and h.bronze and h.navy
+		and not h.horde and not h.tww and not h.bar, "a client without the expansions' art: only the looks it can draw")
+	SlashCmdList.DOCKSFOREVER("tema horde")
+	expect(db.theme == "bronze", "a look whose art is missing: refused, the look stays")
+	expect(Skins.missing("horde") == "HordeFrame-Corner-TopLeft" and Skins.missing("classic") == nil,
+		"/docks doku names the first piece of art a hidden look lacks")
+	SlashCmdList.DOCKSFOREVER("tema klasik")
+	local D, b = DocksForeverDock, DocksForeverTrinketMain
+	local art = D.skinArt
+	expect(db.theme == "classic" and art and art._shown and art._backdrop and art._backdrop.edgeFile:find("UI-DialogBox-Border", 1, true),
+		"/docks tema klasik: the old dialog box around the dock")
+	expect(not D.heavy.border._shown and art._level == 0 and D.skinArt._parent == D, "its frame one level under the dock's buttons and names")
+	expect(b.frame._tex == "Interface\\Buttons\\UI-Quickslot2" and b.frame._w > b._w and not b.masked,
+		"the old quick slot frame around square icons")
+	expect(DocksForeverTrinketPop.skinArt and DocksForeverTrinketPop.skinArt._shown, "the drawers in the same frame")
+	-- WoW Forever: every expansion's art
+	local atlasInfo = C_Texture.GetAtlasInfo
+	C_Texture.GetAtlasInfo = function(n)
+		return { width = 64, height = 64, tilesHorizontally = n:sub(1, 1) == "_", tilesVertically = n:sub(1, 1) == "!" }
+	end
+	ns.Dock.refreshSkin()
+	h = have()
+	expect(h.horde and h.alliance and h.kultiras and h.oribos and h.venthyr and h.nightfae and h.necrolord and h.tww
+		and h.midnight and h.bar and h.legion and h.draenor, "WoW Forever: the looks of every expansion")
+	SlashCmdList.DOCKSFOREVER("tema horde")
+	art = D.skinArt
+	expect(db.theme == "horde" and art._scale == 0.16 and art.tex.tl._atlas == "HordeFrame-Corner-TopLeft" and art.tex.br._shown
+		and art.tex.bg._atlas == "UI-Frame-Horde-BackgroundTile" and art._backdrop == nil,
+		"Horde: Battle for Azeroth's war table frame, made small for the dock")
+	local div
+	for _, d in pairs(D.dividers) do if d._shown then div = d end end
+	expect(div and div.art and div.art[2]._shown and div.art[2]._atlas:find("divider", 1, true) and div._alpha == 0,
+		"the action bars' own dividers between the groups")
+	expect(b.frame._atlas == "UI-HUD-ActionBar-IconFrame" and b.frame._w > b._w, "the action bars' icon frame around the icons")
+	SlashCmdList.DOCKSFOREVER("tema The War Within")
+	expect(db.theme == "tww" and art.tex.sliced._shown and art.tex.sliced._atlas == "ui-frame-thewarwithin-border-small"
+		and not art.tex.tl._shown, "The War Within: one frame that slices itself")
+	-- the dock's menu: a page of looks
+	if DocksForeverMenu and DocksForeverMenu:IsShown() then DocksForeverMenu:Hide() end
+	ns.Dock.toggleMenu(D)
+	local function row(s)
+		for _, r in ipairs(DocksForeverMenu.rows) do
+			if r._shown and r.text._text and r.text._text:find(s, 1, true) then return r end
+		end
+	end
+	click(row("Görünüm: The War Within"))
+	click(row(ns.T("Sınıf salonu")))
+	expect(db.theme == "legion" and DocksForeverMenu:IsShown() and row("Garnizon") and row("Venthyr"),
+		"the menu's Look page: every look, a click puts it on")
+	DocksForeverMenu:Hide()
+	-- Settings > Look
+	local O = DocksForeverOptions
+	if not O:IsShown() then ns.Dock.toggleOptions() end
+	O.selectTab(O.LOOKS)
+	local page = O.pages[O.LOOKS]
+	local gold
+	for _, rb in ipairs(page.radios) do if rb.key == "gold" then gold = rb end end
+	expect(page:IsShown() and #page.radios >= 7 and gold, "Settings > Look: the looks in two columns")
+	click(gold)
+	expect(db.theme == "gold", "a click on one puts it on")
+	O:Hide()
+	-- back to Forever's own: its frame, not an era's
+	C_Texture.GetAtlasInfo = atlasInfo
+	ns.Dock.refreshSkin()
+	SlashCmdList.DOCKSFOREVER("tema forever")
+	expect(db.theme == "forever" and not D.skinArt._shown and D.heavy.border._shown, "Forever again: the game's own heavy frame")
+	SlashCmdList.DOCKSFOREVER("tema bronz")
+end
+
 print("-- more docks: one minimized, another like an action bar")
 local function menuRow(s)
 	for _, r in ipairs(DocksForeverMenu.rows) do
@@ -2034,7 +2115,7 @@ do
 	local O = DocksForeverOptions
 	if O:IsShown() then O:Hide() end
 	ns.Dock.toggleOptions()
-	expect(O:IsShown() and #O.pages == 5 and O.pages[O.tab]:IsShown(), "Settings: five tabs, one of them showing")
+	expect(O:IsShown() and #O.pages == 6 and O.pages[O.tab]:IsShown(), "Settings: six tabs, one of them showing")
 	O.selectTab(2)
 	expect(O.tab == 2 and O.pages[2]:IsShown() and not O.pages[1]:IsShown(), "a tab: its page, the others hidden")
 	local onDrawers = false

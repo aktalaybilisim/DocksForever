@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.5"
+ns.VERSION = "0.2.6"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/docks harf) keeps them.
@@ -35,7 +35,9 @@ ns.DEFAULTS = {
 	scale = 1,
 	labels = true,      -- group names above the buttons
 	rankWheel = true,   -- Alt + mouse wheel over a spell on an action bar: its lower / higher rank (Ranks.lua)
-	theme = "forever",  -- "forever" (WoW Forever's own UI: dark brown, bronze-gold bevels), "bronze" or "navy"
+	theme = "forever",  -- the look (Skins.lua): "forever" (WoW Forever's own UI: dark brown, bronze-gold bevels), "bar"
+	                    -- (the game's action bar), an era's frame ("classic", "draenor", "legion", "horde", "tww"...),
+	                    -- "bronze" or "navy"
 	skin = 0,           -- 1: the "forever" theme was switched on once for an older install
 	vertical = false,   -- the dock top to bottom instead of left to right
 	drawerArrow = "corner", -- the arrow that opens a drawer: "corner" (a small one on the slot's top left corner) or

@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Sürüm 0.2.5 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Sürüm 0.2.6 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında.** WoW Forever (1.60) ve WoW Classic Era (1.15) için.
 
@@ -46,14 +46,14 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 
 ### Görünüm ve tuşlar
 
-- Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).
+- 14 görünüm, her biri bir WoW döneminin kendi çiziminden: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), oyunun kendi aksiyon barı (çerçevesi, ayraçları ve buton çerçeveleriyle), Klasik (eski diyalog penceresi), Klasik altın, Klasik ipucu, Wrath'ın başarım ahşabı, Warlords'un garnizonu, Legion'ın sınıf salonu taşı, Battle for Azeroth'un Horde ve Alliance savaş masaları, The War Within, Midnight, Bronz ve Lacivert. Ayarlar > Görünüm'den ya da dock'un menüsünden seçilir; Classic Era'da bir kısmının çizimi var. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).
 - Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.
 - Tuşlar: Ayarlar'ın Tuşlar sekmesi her çekmeceye iki tuş verir: biri dock'taki yuvası, biri çekmeceyi açar (tıkla, sonra bir tuşa ya da fare tuşuna bas; sağ tık siler). Bunlar oyunun kendi tuş atamalarıdır, Esc > Tuş Atamaları > Docks Forever altında da durur; orada her trinket, görev eşyası, scroll ve sık kullanılan eşya için de tuş var.
 - İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.
 
 ### Ayarlar
 
-`/docks` ayarları açar: oyunun kendi penceresinde beş sekme: Genel, Çekmeceler, Simge hali, Uyarılar ve Tuşlar.
+`/docks` ayarları açar: oyunun kendi penceresinde altı sekme: Genel, Çekmeceler, Simge hali, Uyarılar, Tuşlar ve Görünüm.
 
 <p align="center"><img src="media/settings_1_general.png" width="32%" alt="Ayarlar: Genel"> <img src="media/settings_2_drawers.png" width="32%" alt="Ayarlar: Çekmeceler"> <img src="media/settings_3_minimized.png" width="32%" alt="Ayarlar: Simge hali"><br><img src="media/settings_4_warnings.png" width="32%" alt="Ayarlar: Uyarılar"> <img src="media/settings_5_keys.png" width="32%" alt="Ayarlar: Tuşlar"></p>
 
@@ -75,7 +75,7 @@ Oyun, bir eklentinin butondaki eşyayı değiştirmesine ve çerçeve taşımas�
 - `/docks mini`: küçült ya da büyüt
 - `/docks dikey` | `yatay`: dikey ya da yatay
 - `/docks satir 1-4`: satır (dikeyde sütun)
-- `/docks tema forever` | `bronz` | `lacivert`: görünüm
+- `/docks tema <ad>`: görünüm (`forever`, `bar`, `klasik`, `horde`, `tww`...)
 - `/docks scale 1.2`: boyut, 0.5 - 2
 - `/docks reset`: bu karakterin her dock'u ilk yerine
 - `/docks tus`: Ayarlar > Tuşlar
