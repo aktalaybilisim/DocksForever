@@ -9,7 +9,11 @@ const dir = process.argv[2].replace(/\\/g, "/");
 const files = "{ " + luaFiles(dir).map((f) => JSON.stringify(f)).join(", ") + " }";
 const L = lauxlib.luaL_newstate();
 lualib.luaL_openlibs(L);
+// %BINDINGS%: the addon's Bindings.xml as a Lua string ("" when it has none)
+const bindingsFile = path.join(dir, "Bindings.xml");
+const bindings = fs.existsSync(bindingsFile) ? fs.readFileSync(bindingsFile, "utf8") : "";
 const src = fs.readFileSync(path.join(__dirname, "sim.lua"), "utf8")
+	.split("%BINDINGS%").join(JSON.stringify(bindings))
 	.split("%DIR%").join(dir)
 	.split("%FILES%").join(files)
 	.split("%ADDON%").join(path.basename(path.resolve(dir)));

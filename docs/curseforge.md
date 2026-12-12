@@ -28,18 +28,18 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers.
 
   *Atak, saldırı ve koruma: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde.*
-- **Potions and food**: healing potions, mana potions, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
+- **Potions and food**: healing potions and a warlock's healthstones, mana potions and a mage's mana gems, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
 
-  *İksir ve yemek: heal pot, mana pot, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.*
+  *İksir ve yemek: heal pot ve warlock'un Healthstone'ları, mana pot ve büyücünün mana taşları, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.*
 - **Pet food** (hunters): a click feeds your pet; food it refuses leaves the drawer.
 
   *Pet yemeği (hunter): bir tık petini besler; petin yemediği yemek çekmeceden çıkar.*
 - **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone.
 
   *Zehir ve silah buff'ları: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar.*
-- **Bandages and explosives.**
+- **Bandages and explosives**: a bandage goes on you with a left click, on your target with a right click; its slot sits next to the heal slot.
 
-  *Bandajlar ve patlayıcılar.*
+  *Bandajlar ve patlayıcılar: bandaj sol tıkla sana, sağ tıkla hedefine sarılır; yuvası heal yuvasının yanında durur.*
 - **Mounts and companion pets**: your chosen mount on the dock, the others in its drawer. Drag mounts in from the spellbook or your bags. Only the mounts your riding skill lets you ride show; with no riding skill the mount slot stays off (class mounts need none).
 
   *Binekler ve süs petleri: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).*
@@ -107,9 +107,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
 
   *Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.*
-- Key bindings in Esc > Key Bindings > Docks Forever: each trinket, drawer, potion, food, water, mount, quest item, scroll, profession and frequent item.
+- Keys: the Keys tab of Settings gives every drawer two keys, one for its slot on the dock and one that opens it (click, then press a key or a mouse button; right click clears). They are the game's own key bindings, also in Esc > Key Bindings > Docks Forever, together with keys for each trinket, quest item, scroll and frequent item.
 
-  *Tuş atamaları Esc > Tuş Atamaları > Docks Forever altında: her trinket, çekmece, iksir, yemek, su, binek, görev eşyası, scroll, meslek ve sık kullanılan eşya.*
+  *Tuşlar: Ayarlar'ın Tuşlar sekmesi her çekmeceye iki tuş verir: biri dock'taki yuvası, biri çekmeceyi açar (tıkla, sonra bir tuşa ya da fare tuşuna bas; sağ tık siler). Bunlar oyunun kendi tuş atamalarıdır, Esc > Tuş Atamaları > Docks Forever altında da durur; orada her trinket, görev eşyası, scroll ve sık kullanılan eşya için de tuş var.*
 - English and Turkish. It follows the game's language; `/docks lang en` or `/docks lang tr` picks one.
 
   *İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.*
@@ -146,6 +146,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks tema forever` | `bronz` | `lacivert`: look / görünüm
 - `/docks scale 1.2`: size, 0.5 to 2 / boyut, 0.5 - 2
 - `/docks reset`: every dock of this character back to its first place / bu karakterin her dock'u ilk yerine
+- `/docks tus`: Settings > Keys / Ayarlar > Tuşlar
 - `/docks top`: your most used items / en çok kullandıkların
 - `/docks unhide`: bring back what you took off / çıkardıklarını geri getir
 - `/docks lang tr` | `en`: language / dil

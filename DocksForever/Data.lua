@@ -50,7 +50,7 @@ ns.DEFAULTS = {
 	showQuest = true,   -- the quest item bar, away from the dock: quest items you use (a Use:, or one that begins a quest)
 	showFavs = true,
 	showSpells = true,  -- the attack drawer (melee and ranged attack) and the protection and offense spell drawers
-	showHeal = true,    -- the healing potion drawer (potions, healthstones)
+	showHeal = true,    -- the heal drawer (healing potions, healthstones)
 	showMana = true,    -- the mana potion drawer (mana potions, gems, runes; classes with mana)
 	showBombs = true,   -- the explosives drawer (engineering grenades, bombs, dynamite)
 	showFood = true,    -- the food drawer: every food in your bags that makes you Well Fed
@@ -62,7 +62,7 @@ ns.DEFAULTS = {
 	                    -- it ends, and (restRepeat) while it is missing
 	restRepeat = 5,     -- minutes between reminders while Well-Rested is missing and the bag is ready in your bags (0: none)
 	showWeapon = true,  -- the weapon drawer: poisons, sharpening stones, weightstones, oils
-	showBandage = true, -- the bandage drawer
+	showBandage = true, -- the bandage drawer (next to the heal drawer)
 	showProfs = true,   -- the professions drawer: a click opens a profession's window (or fishes, or tracks herbs)
 	showWater = true,   -- the water drawer (classes with mana)
 	showPetFood = true, -- the pet food drawer (hunters): a click feeds your pet
@@ -181,39 +181,47 @@ ns.CLASS_MOUNTS = { 13819, 23214, 5784, 23161 }
 ns.RIDING_SPELLS = { [33388] = 1, [33391] = 2, [34090] = 2, [34091] = 2, [824] = 1, [825] = 1, [826] = 1, [828] = 1,
 	[10906] = 1, [10907] = 1, [10861] = 1, [18995] = 1 }
 
--- Key bindings (Esc > Key Bindings > Docks Forever). The buttons have fixed names, so a key keeps its role even
--- when the item on it changes.
+-- Key bindings (Esc > Key Bindings > Docks Forever, and Settings > Keys). The buttons have fixed names, so a key keeps
+-- its role even when the item on it changes.
 BINDING_HEADER_DOCKSFOREVER = "Docks Forever"
+-- The drawers in their order on the dock: { key, button name, Turkish, English, its arrow's name (...Drawer for a
+-- drawer, ...Toggle for a shelf), the slot on the dock in Turkish, in English }. Settings > Keys lists these: a key
+-- for the slot on the dock (it uses what is on it) and one that opens / closes the drawer.
+ns.KEY_ROWS = {
+	{ "trinket", "Trinket", "Trinket", "Trinket", "Drawer", "Dock'taki trinket", "The trinket on the dock" },
+	{ "spell", "Spell", "Atak", "Attack", "Drawer", "İlk atak", "First attack" },
+	{ "strike", "Strike", "Saldırı büyüsü", "Offense spell", "Drawer", "Dock'taki saldırı büyüsü", "The offense spell on the dock" },
+	{ "guard", "Guard", "Koruma büyüsü", "Defense spell", "Drawer", "Dock'taki koruma büyüsü", "The protection spell on the dock" },
+	{ "heal", "Heal", "Heal", "Heal", "Drawer", "Dock'taki heal (pot, Healthstone)", "The heal on the dock (potion, healthstone)" },
+	{ "bandage", "Bandage", "Bandaj", "Bandage", "Drawer", "Dock'taki bandaj", "The bandage on the dock" },
+	{ "mana", "Mana", "Mana", "Mana", "Drawer", "Dock'taki mana pot / taş", "The mana potion / gem on the dock" },
+	{ "food", "Food", "Yemek", "Food", "Drawer", "Dock'taki buff yemeği", "The buff food on the dock" },
+	{ "water", "Water", "Su", "Water", "Drawer", "Dock'taki su", "The water on the dock" },
+	{ "petfood", "PetFood", "Pet yemeği", "Pet food", "Drawer", "Dock'taki pet yemeği", "The pet food on the dock" },
+	{ "weapon", "Weapon", "Zehir / silah", "Poison / weapon", "Drawer", "Dock'taki zehir / taş (sağ el)", "The poison / stone on the dock (main hand)" },
+	{ "bomb", "Bomb", "Bomba", "Explosives", "Drawer", "Dock'taki bomba", "The explosive on the dock" },
+	{ "mount", "Mount", "Binek", "Mount", "Toggle", "Sabit binek", "Fixed mount" },
+	{ "companion", "Companion", "Süs peti", "Companion pet", "Toggle", "Sabit süs peti", "Fixed companion pet" },
+	{ "scroll", "Scroll", "Scroll", "Scroll", "Toggle", "En çok kullanılan scroll", "Most used scroll" },
+	{ "prof", "Prof", "Meslek", "Professions", "Drawer", "Dock'taki meslek", "The profession on the dock" },
+}
+-- A row's two key commands: the slot on the dock, its drawer.
+function ns.keyCommands(row)
+	return "CLICK DocksForever" .. row[2] .. "Main:LeftButton", "CLICK DocksForever" .. row[2] .. row[5] .. ":LeftButton"
+end
 function ns.setBindingNames()
 	local T, L = ns.T, ns.L
+	for _, row in ipairs(ns.KEY_ROWS) do
+		local main, drawer = ns.keyCommands(row)
+		_G["BINDING_NAME_" .. main] = T(L(row[6], row[7]))
+		_G["BINDING_NAME_" .. drawer] = T(L(row[3] .. " çekmecesini aç / kapat", "Open / close the " .. row[4]:lower() .. " drawer"))
+	end
 	_G["BINDING_NAME_CLICK DocksForeverTrinket13:LeftButton"] = T(L("Üst trinket (yuva 13)", "Top trinket (slot 13)"))
 	_G["BINDING_NAME_CLICK DocksForeverTrinket14:LeftButton"] = T(L("Alt trinket (yuva 14)", "Bottom trinket (slot 14)"))
-	_G["BINDING_NAME_CLICK DocksForeverTrinketDrawer:LeftButton"] = T(L("Trinket çekmecesini aç / kapat", "Open / close the trinket drawer"))
-	_G["BINDING_NAME_CLICK DocksForeverFoodDrawer:LeftButton"] = T(L("Yemek çekmecesini aç / kapat", "Open / close the food drawer"))
-	_G["BINDING_NAME_CLICK DocksForeverWaterDrawer:LeftButton"] = T(L("Su çekmecesini aç / kapat", "Open / close the water drawer"))
-	_G["BINDING_NAME_CLICK DocksForeverPetFoodDrawer:LeftButton"] = T(L("Pet yemeği çekmecesini aç / kapat", "Open / close the pet food drawer"))
-	_G["BINDING_NAME_CLICK DocksForeverWeaponDrawer:LeftButton"] = T(L("Zehir / silah çekmecesini aç / kapat", "Open / close the poison / weapon drawer"))
-	_G["BINDING_NAME_CLICK DocksForeverBandageDrawer:LeftButton"] = T(L("Bandaj çekmecesini aç / kapat", "Open / close the bandage drawer"))
-	_G["BINDING_NAME_CLICK DocksForeverProfDrawer:LeftButton"] = T(L("Meslek çekmecesini aç / kapat", "Open / close the professions drawer"))
-	_G["BINDING_NAME_CLICK DocksForeverProfMain:LeftButton"] = T(L("Dock'taki meslek", "The profession on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverSpellMain:LeftButton"] = T(L("İlk atak", "First attack"))
 	_G["BINDING_NAME_CLICK DocksForeverSpell2:LeftButton"] = T(L("İkinci atak", "Second attack"))
-	_G["BINDING_NAME_CLICK DocksForeverStrikeMain:LeftButton"] = T(L("Dock'taki saldırı büyüsü", "The offense spell on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverGuardMain:LeftButton"] = T(L("Dock'taki koruma büyüsü", "The protection spell on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverMountMain:LeftButton"] = T(L("Sabit binek", "Fixed mount"))
-	_G["BINDING_NAME_CLICK DocksForeverCompanionMain:LeftButton"] = T(L("Sabit süs peti", "Fixed companion pet"))
-	_G["BINDING_NAME_CLICK DocksForeverTrinketMain:LeftButton"] = T(L("Dock'taki trinket", "The trinket on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverHealMain:LeftButton"] = T(L("Dock'taki heal pot", "The healing potion on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverManaMain:LeftButton"] = T(L("Dock'taki mana pot", "The mana potion on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverBombMain:LeftButton"] = T(L("Dock'taki bomba", "The explosive on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverFoodMain:LeftButton"] = T(L("Dock'taki buff yemeği", "The buff food on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverWaterMain:LeftButton"] = T(L("Dock'taki su", "The water on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverPetFoodMain:LeftButton"] = T(L("Dock'taki pet yemeği", "The pet food on the dock"))
-	_G["BINDING_NAME_CLICK DocksForeverBandageMain:LeftButton"] = T(L("Dock'taki bandaj", "The bandage on the dock"))
 	for i = 1, 4 do
 		_G["BINDING_NAME_CLICK DocksForeverQuest" .. i .. ":LeftButton"] = T(L("Görev eşyası ", "Quest item ")) .. i
 	end
-	_G["BINDING_NAME_CLICK DocksForeverScrollMain:LeftButton"] = T(L("En çok kullanılan scroll", "Most used scroll"))
 	_G["BINDING_NAME_CLICK DocksForeverNextScroll:LeftButton"] = T(L("Sıradaki eksik scroll", "Next missing scroll"))
 	for i = 1, 8 do
 		_G["BINDING_NAME_CLICK DocksForeverFav" .. i .. ":LeftButton"] = T(L("Sık kullanılan ", "Frequent item ")) .. i

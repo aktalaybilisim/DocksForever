@@ -55,6 +55,7 @@ local function frameStub(name)
 		if k == "Enable" then return function(self) self._disabled = nil end end
 		if k == "Disable" then return function(self) self._disabled = true end end
 		if k == "SetSize" then return function(self, w, h) self._w, self._h = w, h end end
+		if k == "EnableKeyboard" then return function(self, v) self._kb = v end end
 		if k == "StartMoving" then return function(self) self._moving = true end end
 		if k == "StopMovingOrSizing" then return function(self) self._moving = nil end end
 		if k == "Show" then return function(self)
@@ -307,7 +308,27 @@ end
 SetOverrideBindingClick = function(_, _, key, button) overrides[key] = button end
 ClearOverrideBindings = function() for k in pairs(overrides) do overrides[k] = nil end end
 GetSpellSubtext = function(id) return SPELL_SUBTEXT[id] end
-GetBindingKey = function(cmd) if cmd == "CLICK DocksForeverTrinket13:LeftButton" then return "SHIFT-1" end end
+-- the game's key bindings: key -> command (Space jumps)
+local bindings = { ["SHIFT-1"] = "CLICK DocksForeverTrinket13:LeftButton", SPACE = "JUMP" }
+local savedBindings, shownPopup, ctrl = 0, nil, false
+BINDING_NAME_JUMP, YES, NO = "Jump", "Yes", "No"
+GetBindingKey = function(cmd)
+	local out = {}
+	for k, c in pairs(bindings) do if c == cmd then out[#out + 1] = k end end
+	table.sort(out)
+	return table.unpack(out)
+end
+GetBindingAction = function(key) return bindings[key] or "" end
+SetBinding = function(key, cmd)
+	if combat then error("SetBinding: not in combat") end
+	bindings[key] = cmd
+	return true
+end
+GetBindingText = function(key) return (key:gsub("SHIFT%-", "Shift-")) end
+SaveBindings = function() savedBindings = savedBindings + 1 end
+GetCurrentBindingSet = function() return 2 end
+IsControlKeyDown = function() return ctrl end
+StaticPopup_Show = function(which, text, _, data) shownPopup = { which = which, text = text, data = data } end
 -- auras: refused like WoW Forever does in combat ("Auras cannot be accessed when secret while tainted")
 C_UnitAuras = { GetAuraDataByIndex = function(_, i)
 	if secretAuras then error("GetAuraDataByIndex(): Auras cannot be accessed when secret while tainted by 'DocksForever'") end
@@ -607,8 +628,17 @@ mainHandEnchant = 1200000
 fire("UNIT_INVENTORY_CHANGED", "player")
 expect(DocksForeverWeaponMain.buffEnd ~= nil, "the slot shows the main hand poison's time")
 
-print("-- bandage drawer")
-expect(attr(DocksForeverBandageMain, "item1") == "item:14530" and attr(DocksForeverBandageMain, "unit2") == "target", "bandage: on you, or on your target")
+print("-- bandage drawer: its own, next to the heal drawer")
+expect(attr(DocksForeverBandageMain, "item1") == "item:14530" and attr(DocksForeverBandageMain, "unit1") == "player"
+	and attr(DocksForeverBandageMain, "unit2") == "target", "bandage: on you, or on your target")
+do
+	local inHeal = false
+	for _, b in ipairs(DocksForeverHealMain.group.list) do if b.itemID == 14530 then inHeal = true end end
+	expect(not inHeal and attr(DocksForeverHealMain, "item1") ~= "item:14530", "no bandage in the heal drawer")
+	local after
+	for k, key in ipairs(ns.Dock.SHELVES) do if key == "heal" then after = ns.Dock.SHELVES[k + 1] end end
+	expect(after == "bandage", "the bandage slot comes right after the heal slot")
+end
 
 print("-- potions and explosives")
 expect(DocksForeverHealMain:IsShown() and attr(DocksForeverHealMain, "item1") == "item:13446",
@@ -1983,6 +2013,82 @@ do
 		"the spellbook's not-on-a-bar glow stops for a spell on the dock, not for the others")
 	expect(not early.Button.ActionBarHighlight.Anim.playing, "also on a book item made before the hook")
 	SpellBookItemMixin, PlayerSpellsFrame, hooksecurefunc = nil, nil, nil
+end
+
+print("-- keys (Settings > Keys)")
+do
+	local xml, bad = %BINDINGS%, {}
+	for _, row in ipairs(ns.KEY_ROWS) do
+		for _, cmd in ipairs({ ns.keyCommands(row) }) do
+			if not xml:find('"' .. cmd .. '"', 1, true) then bad[#bad + 1] = cmd end
+		end
+	end
+	for cmd, btn in xml:gmatch('name="(CLICK (%w+):LeftButton)"') do
+		if not _G[btn] or not _G["BINDING_NAME_" .. cmd] then bad[#bad + 1] = btn end
+	end
+	expect(#bad == 0, "every drawer's slot and arrow are in Bindings.xml; every key there is a button with a name"
+		.. (#bad > 0 and (": " .. table.concat(bad, ", ")) or ""))
+	expect(_G["BINDING_NAME_CLICK DocksForeverMountToggle:LeftButton"]:find("Binek", 1, true)
+		and _G["BINDING_NAME_CLICK DocksForeverBombDrawer:LeftButton"]:find("Bomba", 1, true), "the mount and explosives drawers have keys")
+
+	local O = DocksForeverOptions
+	if O:IsShown() then O:Hide() end
+	ns.Dock.toggleOptions()
+	expect(O:IsShown() and #O.pages == 5 and O.pages[O.tab]:IsShown(), "Settings: five tabs, one of them showing")
+	O.selectTab(2)
+	expect(O.tab == 2 and O.pages[2]:IsShown() and not O.pages[1]:IsShown(), "a tab: its page, the others hidden")
+	local onDrawers = false
+	for _, cb in ipairs(O.checks) do if cb.key == "showBandage" and cb:GetParent() == O.pages[2] then onDrawers = true end end
+	expect(onDrawers, "the bandage drawer's box is on the Drawers tab")
+	ns.Dock.toggleKeys()
+	local K = DocksForeverKeys
+	expect(K and K == O.pages[O.KEYS] and K:IsShown() and O.tab == O.KEYS and not O.pages[2]:IsShown(),
+		"/docks tus: Settings on its Keys tab")
+	local mount, heal
+	for _, b in ipairs(K.buttons) do
+		if b.cmd == "CLICK DocksForeverMountToggle:LeftButton" then mount = b end
+		if b.cmd == "CLICK DocksForeverHealMain:LeftButton" then heal = b end
+	end
+	expect(#K.buttons == 2 * #ns.KEY_ROWS and mount and heal and mount._text == "-", "two key buttons a row; the mount drawer has no key yet")
+	mount._OnClick(mount, "LeftButton")
+	expect(mount._text:find("...", 1, true) and K._kb, "a click: it waits for a key")
+	shift = true
+	K._OnKeyDown(K, "LSHIFT")
+	expect(mount._text:find("...", 1, true) and K._kb, "Shift alone is not a key: still waiting")
+	K._OnKeyDown(K, "B")
+	shift = false
+	expect(GetBindingKey(mount.cmd) == "SHIFT-B" and not K._kb and mount._text == "Shift-B" and savedBindings > 0,
+		"Shift + B: the mount drawer's key, saved in the game's key bindings")
+	mount._OnClick(mount, "LeftButton")
+	K._OnKeyDown(K, "N")
+	expect(GetBindingKey(mount.cmd) == "N" and bindings["SHIFT-B"] == nil, "a new key: the old one lets go")
+	mount._OnClick(mount, "LeftButton")
+	K._OnKeyDown(K, "ESCAPE")
+	expect(GetBindingKey(mount.cmd) == "N" and mount._text == "N" and not K._kb, "Esc: cancel, the key stays")
+	heal._OnClick(heal, "LeftButton")
+	heal._OnClick(heal, "Button4")
+	expect(GetBindingKey(heal.cmd) == "BUTTON4", "a mouse button (4) can be the key")
+	heal._OnClick(heal, "LeftButton")
+	K._OnKeyDown(K, "SPACE")
+	expect(shownPopup and shownPopup.which == "DOCKSFOREVER_BIND" and shownPopup.text:find("Jump", 1, true) and bindings.SPACE == "JUMP"
+		and GetBindingKey(heal.cmd) == "BUTTON4", "Space jumps: asked first, nothing changes yet")
+	StaticPopupDialogs.DOCKSFOREVER_BIND.OnAccept(nil, shownPopup.data)
+	expect(bindings.SPACE == heal.cmd and bindings.BUTTON4 == nil and heal._text == "SPACE", "Yes: Space is the heal's key")
+	heal._OnClick(heal, "RightButton")
+	expect(GetBindingKey(heal.cmd) == nil and heal._text == "-", "right click: no key")
+	combat = true
+	mount._OnClick(mount, "LeftButton")
+	expect(not K._kb and GetBindingKey(mount.cmd) == "N", "in combat a key cannot change")
+	combat = false
+	bindings.N = nil
+	fire("UPDATE_BINDINGS")
+	expect(mount._text == "-", "the game's key bindings changed: the window follows")
+	O:Hide()
+	O.selectTab(1)
+	SlashCmdList.DOCKSFOREVER("tus")
+	expect(O:IsShown() and K:IsShown() and not O.pages[1]:IsShown(), "/docks tus opens it on the Keys tab")
+	SlashCmdList.DOCKSFOREVER("tus")
+	expect(not O:IsShown(), "again: it closes")
 end
 
 expect(#errors == 0, "no event handler errors")

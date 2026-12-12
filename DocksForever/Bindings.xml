@@ -1,33 +1,43 @@
 <Bindings>
+	<Binding name="CLICK DocksForeverTrinketMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverTrinketDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverSpellMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverSpellDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverStrikeMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverStrikeDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverGuardMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverGuardDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverHealMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverHealDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverBandageMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverBandageDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverManaMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverManaDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverFoodMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverFoodDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverWaterMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverWaterDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverPetFoodMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverPetFoodDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverWeaponMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverWeaponDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverBombMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverBombDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverMountMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverMountToggle:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverCompanionMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverCompanionToggle:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverScrollMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverScrollToggle:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverProfMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverProfDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverTrinket13:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverTrinket14:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverTrinketDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverFoodDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverWaterDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverPetFoodDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverWeaponDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverBandageDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverProfDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverProfMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverSpellMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverSpell2:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverStrikeMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverGuardMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverMountMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverCompanionMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverTrinketMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverHealMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverManaMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverBombMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverFoodMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverWaterMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverPetFoodMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverBandageMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest1:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest2:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest3:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest4:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverScrollMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverNextScroll:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverFav1:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverFav2:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>

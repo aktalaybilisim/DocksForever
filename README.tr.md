@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Sürüm 0.2.3 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Sürüm 0.2.4 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında.** WoW Forever (1.60) ve WoW Classic Era (1.15) için.
 
@@ -15,10 +15,10 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 - **Trinket**: kullandığın trinket dock'ta, ikisi de çekmecesinde, bekleme süreleriyle.
 - **Sık kullanılanlar**: sabitlediğin eşyalar, istersen en çok kullandıkların da.
 - **Atak, saldırı ve koruma**: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde.
-- **İksir ve yemek**: heal pot, mana pot, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.
+- **İksir ve yemek**: heal pot ve warlock'un Healthstone'ları, mana pot ve büyücünün mana taşları, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.
 - **Pet yemeği (hunter)**: bir tık petini besler; petin yemediği yemek çekmeceden çıkar.
 - **Zehir ve silah buff'ları**: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar.
-- **Bandajlar ve patlayıcılar.**
+- **Bandajlar ve patlayıcılar**: bandaj sol tıkla sana, sağ tıkla hedefine sarılır; yuvası heal yuvasının yanında durur.
 - **Binekler ve süs petleri**: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).
 - **Action bar'da büyü rütbesi**: action bar'daki bir büyünün üzerinde Alt'a basılı tutup fare tekerleğini çevir: aşağı alt rütbesini koyar (mana azalınca daha ucuz Frostbolt, yavaşlatmayı yığmak için rank 1), yukarı üst rütbesini. Bütün sınıflar, savaş dışında; başka her yerde Alt + tekerlek senin. Dock'a sürüklediğin alt rütbe o rütbeyi yapar; dock'taki büyülerin ipucunda rütbe, action bar'daki gibi sağ üstte yazar.
 - **Scroll'lar**: en çok kullandığın scroll dock'ta, hepsi listesinde, ayrıca buff'ı üstünde olmayan sıradaki scroll için bir tuş. Liste önce atak ve kontrol scroll'larını (Cryoblast, Polymorph...), sonra silah buff'larını (Imbue...), diğerlerini, en sonda teleport'ları gösterir; her grupta en çok kullandığın başta. Silah buff'ı doğrudan silahına sürülür: sol tık sağ el, sağ tık sol el. WoW Forever'da büyücüler: Comprehend Scroll scroll yuvasında sabit durur, üzerine gelince scroll'ların açılır. Çantanda scroll yoksa (Comprehend Scroll da yoksa) scroll yuvası kapalı kalır.
@@ -48,7 +48,7 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 
 - Üç görünüm: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), Bronz ve Lacivert. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).
 - Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.
-- Tuş atamaları Esc > Tuş Atamaları > Docks Forever altında: her trinket, çekmece, iksir, yemek, su, binek, görev eşyası, scroll, meslek ve sık kullanılan eşya.
+- Tuşlar: Ayarlar'ın Tuşlar sekmesi her çekmeceye iki tuş verir: biri dock'taki yuvası, biri çekmeceyi açar (tıkla, sonra bir tuşa ya da fare tuşuna bas; sağ tık siler). Bunlar oyunun kendi tuş atamalarıdır, Esc > Tuş Atamaları > Docks Forever altında da durur; orada her trinket, görev eşyası, scroll ve sık kullanılan eşya için de tuş var.
 - İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.
 
 ## Neleri yapmaz
@@ -72,6 +72,7 @@ Oyun, bir eklentinin butondaki eşyayı değiştirmesine ve çerçeve taşımas�
 - `/docks tema forever` | `bronz` | `lacivert`: görünüm
 - `/docks scale 1.2`: boyut, 0.5 - 2
 - `/docks reset`: bu karakterin her dock'u ilk yerine
+- `/docks tus`: Ayarlar > Tuşlar
 - `/docks top`: en çok kullandıkların
 - `/docks unhide`: çıkardıklarını geri getir
 - `/docks lang tr` | `en`: dil

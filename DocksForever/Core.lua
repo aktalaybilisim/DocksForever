@@ -1364,6 +1364,7 @@ local function help()
 		{ "/docks doku", L("oyunun yuva dokusu bulundu mu", "whether the game's slot frame was found") },
 		{ "/docks scale 1.2", L("boyut (0.5 - 2)", "size (0.5 - 2)") },
 		{ "/docks reset", L("konumu sıfırla", "reset the position") },
+		{ "/docks tus", L("tuşlar: çekmecelere ve dock'taki yuvalara tuş ata", "keys: give the drawers and the dock's slots a key") },
 		{ "/docks top", L("en çok kullandıkların", "your most used items") },
 		{ "/docks unhide", L("çıkardığın eşyaları, binekleri ve süs petlerini geri getir", "bring back the items, mounts and pets you took off") },
 		{ "/docks lang tr | en", L("dil", "language") },
@@ -1381,6 +1382,8 @@ SlashCmdList.DOCKSFOREVER = function(input)
 	cmd = (cmd or ""):lower()
 	if cmd == "" or cmd == "ayar" or cmd == "options" then
 		ns.Dock.toggleOptions()
+	elseif cmd == "tus" or cmd == "tuslar" or cmd == "keys" then
+		ns.Dock.toggleKeys()
 	elseif cmd == "lock" or cmd == "kilit" then
 		db.locked = not db.locked
 		ns.Dock.relayout()
