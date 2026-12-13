@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.6"
+ns.VERSION = "0.2.7"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/docks harf) keeps them.
@@ -35,6 +35,14 @@ ns.DEFAULTS = {
 	scale = 1,
 	labels = true,      -- group names above the buttons
 	rankWheel = true,   -- Alt + mouse wheel over a spell on an action bar: its lower / higher rank (Ranks.lua)
+	-- the game's action bars kept up to date (Ranks.lua): a spell at its highest rank moves up to a new rank you learn;
+	-- the food, water, healing and mana potion on them become the best one in your bags
+	autoRanks = true,
+	autoFood = true,
+	autoWater = true,
+	autoHeal = true,
+	autoMana = true,
+	decor = true,       -- the looks' ornaments: end caps, the gryphons (Settings > Look)
 	theme = "forever",  -- the look (Skins.lua): "forever" (WoW Forever's own UI: dark brown, bronze-gold bevels), "bar"
 	                    -- (the game's action bar), an era's frame ("classic", "draenor", "legion", "horde", "tww"...),
 	                    -- "bronze" or "navy"
@@ -83,6 +91,8 @@ ns.DEFAULTS = {
 	hiddenCompanions = {}, companionSpells = {}, companionItems = {}, companionOrder = {}, -- like the mounts' ones
 	order = {},         -- [drawer] = item IDs (scrolls: kinds) in the order you set (Shift + drag); the first is on the dock
 	mainTrinket = nil,  -- the trinket slot on the dock (Shift + drag); nil: the first with a Use:
+	trinketOrder = {},  -- trinket item IDs: where each sits in the drawer, the ones in the bags too (Shift + drag)
+	trinketBar = false, -- the trinkets side by side on a dock of their own, not in a drawer (Settings > Drawers)
 	mainScroll = nil,   -- the scroll kind on the dock (Shift + drag onto it); nil: the one you use most
 	petRefused = {},    -- [pet family] = { [itemID] = true }: food your pet would not eat
 	lastPetFood = nil,  -- the food your pet ate last (first in the drawer)
@@ -93,8 +103,11 @@ ns.DEFAULTS = {
 	hidden = {},        -- [itemID] = true: learned items you took off (Shift + right click)
 	uses = {},          -- [itemID] = times you used it (any bar, macro or bag click)
 	scrollUses = {},    -- ["Scroll of Agility"] = times you used a scroll of that kind (every rank)
-	places = {},        -- [character] = { pos, questPos, extra = { [n - 1] = dock n's pos } }: each character's own
-	                    -- places of the bars, each { point, relativePoint, x, y }; not set: the first place
+	places = {},        -- [character] = { pos, questPos, extra = { [n - 1] = dock n's pos }, layouts = { [Edit Mode
+	                    -- layout's name] = { pos, questPos, extra } } }: each character's own places of the bars, each
+	                    -- { point, relativePoint, x, y } in UIParent's units; not set: the first place (in a layout:
+	                    -- the place outside of it). placeUnits = 2 (not a default: set once the old saves, in the bars'
+	                    -- own units, are turned into UIParent's)
 	pos = nil,          -- the main dock's place from before 0.2.4 (one for every character): a character seen
 	questPos = nil,     -- for the first time starts there; questPos: the quest item bar's, like pos
 	extra = nil,        -- the docks you added (2 to 4), each with its own settings like the main dock's:
@@ -105,6 +118,7 @@ ns.DEFAULTS = {
 
 -- Trinket slots (inventory slot IDs).
 ns.TRINKET_SLOTS = { 13, 14 }
+ns.MAX_BAG_TRINKETS = 8 -- trinkets from the bags in the trinket drawer
 ns.MAX_FAVS = 12
 ns.MAX_SCROLLS = 8
 ns.COMPREHEND_SCROLL = 1296017 -- WoW Forever, mages: Comprehend Scroll (reads an undeciphered scroll); on the scroll slot

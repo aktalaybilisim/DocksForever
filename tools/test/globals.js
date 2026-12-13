@@ -1,4 +1,5 @@
-// Lists the global names each Lua file reads or writes: a typo'd local shows up here as a global.
+// Lists the global names each Lua file reads or writes (not the bundled libraries in libs/): a typo'd local shows
+// up here as a global.
 const fs = require("fs");
 const path = require("path");
 const luaparse = require("luaparse");
@@ -12,6 +13,7 @@ function walk(n, g) {
 	for (const k in n) if (k !== "loc" && k !== "range") walk(n[k], g);
 }
 for (const f of luaFiles(dir)) {
+	if (f.startsWith("libs/")) continue; // bundled libraries: not ours to check
 	const g = new Set();
 	const src = fs.readFileSync(path.join(dir, f), "latin1");
 	walk(luaparse.parse(src, { luaVersion: "5.1", encodingMode: "pseudo-latin1", scope: true }), g);

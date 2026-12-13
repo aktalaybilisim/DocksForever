@@ -19,9 +19,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 ### Shelves and drawers
 ### Raflar ve çekmeceler
 
-- **Trinkets**: the trinket you use on the dock, both trinkets in its drawer, with their cooldowns.
+- **Trinkets**: the trinket you use on the dock; in its drawer the other one and the trinkets in your bags. A click on one from the bags puts it on, the next click uses it: each trinket keeps its place. Or a trinket bar: all of them side by side on a dock of their own (Settings > Drawers).
 
-  *Trinket: kullandığın trinket dock'ta, ikisi de çekmecesinde, bekleme süreleriyle.*
+  *Trinket: kullandığın trinket dock'ta; çekmecesinde diğeri ve çantandaki trinketler. Çantadakine bir tık takar, bir tık daha kullanır: her trinket kendi yerinde durur. Ya da trinket barı: hepsi yan yana, kendi dock'unda (Ayarlar > Çekmeceler).*
 - **Frequent items**: the items you pin, and if you like, the ones you use most.
 
   *Sık kullanılanlar: sabitlediğin eşyalar, istersen en çok kullandıkların da.*
@@ -43,6 +43,10 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Mounts and companion pets**: your chosen mount on the dock, the others in its drawer. Drag mounts in from the spellbook or your bags. Only the mounts your riding skill lets you ride show; with no riding skill the mount slot stays off (class mounts need none).
 
   *Binekler ve süs petleri: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).*
+- **Action bars that keep up**: learn a new rank and the spell you keep at its highest rank on your action bars moves up to it (a lower rank you chose stays); the food, water, healing potion and mana potion on your bars become the best one in your bags, when it is better than yours or when yours ran out. A healthstone stays a healthstone, a mana gem a gem. Out of combat; each one can be turned off in Settings > General.
+
+  *Kendini güncelleyen action bar'lar: yeni bir rütbe öğrenince action bar'da en yüksek rütbesiyle duran büyü ona geçer (seçtiğin alt rütbe yerinde kalır); bar'daki yemek, su, heal pot ve mana pot çantandaki en iyisiyle değişir: seninkinden iyiyse ya da seninki bittiyse. Healthstone healthstone, mana taşı mana taşı olarak kalır. Savaş dışında; her biri Ayarlar > Genel'den kapatılabilir.*
+
 - **Spell ranks on your action bars**: hold Alt over a spell on an action bar and turn the mouse wheel: down puts a lower rank of it there (a cheaper Frostbolt when mana runs low, rank 1 to stack a slow), up a higher one. Every class, out of combat; Alt + wheel stays yours everywhere else. A lower rank you drag onto a dock casts that rank; the dock's spell tooltips show the rank at the top right, like the action bars.
 
   *Action bar'da büyü rütbesi: action bar'daki bir büyünün üzerinde Alt'a basılı tutup fare tekerleğini çevir: aşağı alt rütbesini koyar (mana azalınca daha ucuz Frostbolt, yavaşlatmayı yığmak için rank 1), yukarı üst rütbesini. Bütün sınıflar, savaş dışında; başka her yerde Alt + tekerlek senin. Dock'a sürüklediğin alt rütbe o rütbeyi yapar; dock'taki büyülerin ipucunda rütbe, action bar'daki gibi sağ üstte yazar.*
@@ -52,9 +56,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Professions**: the professions you know (and Smelting, Disenchant, Find Herbs, Find Minerals, Poisons) one click away: one on the dock, the others in its drawer.
 
   *Meslekler: bildiğin meslekler (Smelting, Disenchant, Find Herbs, Find Minerals ve Poisons da) tek tık uzağında: biri dock'ta, diğerleri çekmecesinde.*
-- **Quest item bar**: usable quest items on a small bar of their own.
+- **Quest item bar**: the usable items of the quest you picked, on a small bar of their own. To see a quest's item, pick the quest: on WoW Forever right click it in the quest tracker and choose Focus, or click it on the map (the game's arrow then points to it); on Classic Era select it in the quest log. With Questie, focusing it in Questie's tracker works too, and Questie's database finds the items of old quests. No quest picked, or nothing to use for it: no bar, so it takes no room.
 
-  *Görev eşyası barı: kullanılabilen görev eşyaları kendi küçük barında.*
+  *Görev eşyası barı: seçtiğin görevin kullanılan eşyaları kendi küçük barında. Bir görevin eşyasını görmek için görevi seç: WoW Forever'da görev listesinde göreve sağ tıklayıp Focus'u seç ya da haritada göreve tıkla (oyunun oku artık onu gösterir); Classic Era'da görev defterinde seç. Questie varsa onun listesinde odaklamak da olur, eski görevlerin eşyalarını da onun veritabanı bulur. Görev seçili değilse ya da kullanılacak eşyası yoksa bar görünmez, yer kaplamaz.*
 
 ### Several docks
 ### Birden fazla dock
@@ -91,9 +95,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Order**: Shift + drag a button onto another of its kind; they swap places.
 
   *Sırala: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler.*
-- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode. Each character keeps its own places of the docks. Alt + right click opens the dock's menu.
+- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode, where each dock and the quest bar have the game's own box: click it for Size and Reset Position. With Edit Mode's Snap on, a dock dropped near the screen's edges or middle, the grid or another frame's box lines up with it, as the game's bars do. Each character keeps its own places of the docks, and each Edit Mode layout its own. Alt + right click opens the dock's menu.
 
-  *Taşı: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Her karakterin dock yerleri kendine. Alt + sağ tık dock'un menüsünü açar.*
+  *Taşı: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle; orada her dock'un ve görev barının oyunun kendi kutusu var, tıklayınca Boyut ve Konumu Sıfırla çıkar. Düzen Modu'nun Snap seçeneği açıkken ekranın kenarına ya da ortasına, ızgaraya veya başka bir çerçevenin kutusuna yakın bırakılan dock, oyunun barları gibi ona hizalanır. Her karakterin dock yerleri kendine, her Düzen Modu düzeninin de. Alt + sağ tık dock'un menüsünü açar.*
 - **Lock**: each dock has its own position lock in its menu.
 
   *Kilitle: her dock'un kendi konum kilidi menüsünde.*
@@ -101,9 +105,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 ### Look and keys
 ### Görünüm ve tuşlar
 
-- 14 looks, each from a WoW era's own art: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), the game's own action bar (its frame, dividers and button frames), Classic (the old dialog box), Classic gold, Classic tooltip, Wrath's achievement wood, Warlords' garrison, Legion's class hall stone, Battle for Azeroth's Horde and Alliance war tables, The War Within, Midnight, Bronze and Navy. Pick one in Settings > Look or in the dock's menu; Classic Era has the art of some of them. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
+- 23 looks, each from a WoW era's own art: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), the game's own action bar (its frame, dividers and button frames), Classic (the old dialog box), Classic gold, Classic tooltip, the old main bar (each button in its socket) and the same with its gryphons, Wrath's achievement wood and its siege and natural vehicle bars, the pet battle bar of Mists of Pandaria, Warlords' garrison, Legion's class hall stone, Battle for Azeroth's Horde and Alliance war tables, Azerite and N'Zoth's corruption, the Maw, Plunderstorm, The War Within, Midnight, Bronze and Navy. The Horde look has the wyverns of WoW Forever's own action bar, the Alliance look its gryphons. The ornaments (wyverns, gryphons, the vehicles' end caps) can be hidden in Settings > Look; one that would leave the screen does not show. Pick one in Settings > Look or in the dock's menu; Classic Era has the art of some of them. Size: 50% to 100% of the game's action bar buttons, in steps of 5%, never bigger than them; the frame and the ornaments scale with it. Each dock and the quest bar have their own size (their box in the game's Edit Mode); Settings > General sets the main dock's. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
 
-  *14 görünüm, her biri bir WoW döneminin kendi çiziminden: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), oyunun kendi aksiyon barı (çerçevesi, ayraçları ve buton çerçeveleriyle), Klasik (eski diyalog penceresi), Klasik altın, Klasik ipucu, Wrath'ın başarım ahşabı, Warlords'un garnizonu, Legion'ın sınıf salonu taşı, Battle for Azeroth'un Horde ve Alliance savaş masaları, The War Within, Midnight, Bronz ve Lacivert. Ayarlar > Görünüm'den ya da dock'un menüsünden seçilir; Classic Era'da bir kısmının çizimi var. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).*
+  *23 görünüm, her biri bir WoW döneminin kendi çiziminden: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), oyunun kendi aksiyon barı (çerçevesi, ayraçları ve buton çerçeveleriyle), Klasik (eski diyalog penceresi), Klasik altın, Klasik ipucu, eski ana bar (her buton kendi yuvasında) ve grifonlu hâli, Wrath'ın başarım ahşabı ile kuşatma ve doğal araç barları, Mists of Pandaria'nın pet savaşı barı, Warlords'un garnizonu, Legion'ın sınıf salonu taşı, Battle for Azeroth'un Horde ve Alliance savaş masaları, Azerite ve N'Zoth'un yozlaşması, Maw, Plunderstorm, The War Within, Midnight, Bronz ve Lacivert. Horde görünümünde WoW Forever'ın kendi aksiyon barındaki wyvern'ler, Alliance görünümünde grifonlar var. Süslemeler (wyvern'ler, grifonlar, araçların uç parçaları) Ayarlar > Görünüm'den gizlenir; ekrandan taşacak olan zaten çıkmaz. Ayarlar > Görünüm'den ya da dock'un menüsünden seçilir; Classic Era'da bir kısmının çizimi var. Boyut: oyunun aksiyon barı butonlarının %50'si ile %100'ü arası, %5'lik adımlarla, onlardan büyük olmaz; çerçeve ve süsler de birlikte küçülür. Her dock'un ve görev barının kendi boyutu var (oyunun Düzen Modu'ndaki kutusu); Ayarlar > Genel ana dock'unkini değiştirir. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).*
 - Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
 
   *Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.*
@@ -144,7 +148,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks dikey` | `yatay`: vertical or horizontal / dikey ya da yatay
 - `/docks satir 1-4`: rows (columns when vertical) / satır (dikeyde sütun)
 - `/docks tema <name>`: look (`forever`, `bar`, `klasik`, `horde`, `tww`...) / görünüm
-- `/docks scale 1.2`: size, 0.5 to 2 / boyut, 0.5 - 2
+- `/docks scale 85`: the main dock's size, 50 to 100 (% of the action bar's buttons) / ana dock'un boyutu, 50 - 100 (aksiyon barı butonlarının yüzdesi)
 - `/docks reset`: every dock of this character back to its first place / bu karakterin her dock'u ilk yerine
 - `/docks tus`: Settings > Keys / Ayarlar > Tuşlar
 - `/docks top`: your most used items / en çok kullandıkların
@@ -152,6 +156,13 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks lang tr` | `en`: language / dil
 - `/docks log`: last actions / son işlemler
 - `/docks buff`: the buffs the addon reads / eklentinin okuduğu buff'lar
+
+## Libraries
+## Kütüphaneler
+
+Docks Forever bundles LibEditMode by p3lim, unmodified, for the game's Edit Mode. LibEditMode has its own license (not MIT): see LICENSE.txt in `DocksForever/libs/LibEditMode`.
+
+*Docks Forever, oyunun Düzen Modu için p3lim'in LibEditMode kütüphanesini değiştirmeden içinde taşır. LibEditMode'un kendi lisansı var (MIT değil): `DocksForever/libs/LibEditMode` içindeki LICENSE.txt.*
 
 ## Feedback
 ## Geri bildirim

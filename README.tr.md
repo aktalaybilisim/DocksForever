@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Sürüm 0.2.6 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Sürüm 0.2.7 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında.** WoW Forever (1.60) ve WoW Classic Era (1.15) için.
 
@@ -12,7 +12,7 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 
 ### Raflar ve çekmeceler
 
-- **Trinket**: kullandığın trinket dock'ta, ikisi de çekmecesinde, bekleme süreleriyle.
+- **Trinket**: kullandığın trinket dock'ta; çekmecesinde diğeri ve çantandaki trinketler. Çantadakine bir tık takar, bir tık daha kullanır: her trinket kendi yerinde durur. Ya da trinket barı: hepsi yan yana, kendi dock'unda (Ayarlar > Çekmeceler).
 - **Sık kullanılanlar**: sabitlediğin eşyalar, istersen en çok kullandıkların da.
 - **Atak, saldırı ve koruma**: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde.
 - **İksir ve yemek**: heal pot ve warlock'un Healthstone'ları, mana pot ve büyücünün mana taşları, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.
@@ -20,10 +20,11 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 - **Zehir ve silah buff'ları**: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar.
 - **Bandajlar ve patlayıcılar**: bandaj sol tıkla sana, sağ tıkla hedefine sarılır; yuvası heal yuvasının yanında durur.
 - **Binekler ve süs petleri**: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).
+- **Kendini güncelleyen action bar'lar**: yeni bir rütbe öğrenince action bar'da en yüksek rütbesiyle duran büyü ona geçer (seçtiğin alt rütbe yerinde kalır); bar'daki yemek, su, heal pot ve mana pot çantandaki en iyisiyle değişir: seninkinden iyiyse ya da seninki bittiyse. Healthstone healthstone, mana taşı mana taşı olarak kalır. Savaş dışında; her biri Ayarlar > Genel'den kapatılabilir.
 - **Action bar'da büyü rütbesi**: action bar'daki bir büyünün üzerinde Alt'a basılı tutup fare tekerleğini çevir: aşağı alt rütbesini koyar (mana azalınca daha ucuz Frostbolt, yavaşlatmayı yığmak için rank 1), yukarı üst rütbesini. Bütün sınıflar, savaş dışında; başka her yerde Alt + tekerlek senin. Dock'a sürüklediğin alt rütbe o rütbeyi yapar; dock'taki büyülerin ipucunda rütbe, action bar'daki gibi sağ üstte yazar.
 - **Scroll'lar**: en çok kullandığın scroll dock'ta, hepsi listesinde, ayrıca buff'ı üstünde olmayan sıradaki scroll için bir tuş. Liste önce atak ve kontrol scroll'larını (Cryoblast, Polymorph...), sonra silah buff'larını (Imbue...), diğerlerini, en sonda teleport'ları gösterir; her grupta en çok kullandığın başta. Silah buff'ı doğrudan silahına sürülür: sol tık sağ el, sağ tık sol el. WoW Forever'da büyücüler: Comprehend Scroll scroll yuvasında sabit durur, üzerine gelince scroll'ların açılır. Çantanda scroll yoksa (Comprehend Scroll da yoksa) scroll yuvası kapalı kalır.
 - **Meslekler**: bildiğin meslekler (Smelting, Disenchant, Find Herbs, Find Minerals ve Poisons da) tek tık uzağında: biri dock'ta, diğerleri çekmecesinde.
-- **Görev eşyası barı**: kullanılabilen görev eşyaları kendi küçük barında.
+- **Görev eşyası barı**: seçtiğin görevin kullanılan eşyaları kendi küçük barında. Bir görevin eşyasını görmek için görevi seç: WoW Forever'da görev listesinde göreve sağ tıklayıp Focus'u seç ya da haritada göreve tıkla (oyunun oku artık onu gösterir); Classic Era'da görev defterinde seç. Questie varsa onun listesinde odaklamak da olur, eski görevlerin eşyalarını da onun veritabanı bulur. Görev seçili değilse ya da kullanılacak eşyası yoksa bar görünmez, yer kaplamaz.
 
 ### Birden fazla dock
 
@@ -41,12 +42,12 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 - **Ekle**: bir eşyayı, büyüyü ya da bineği dock'a sürükle ya da menüdeki Eşya ekle... satırını kullan.
 - **Çıkar**: Shift + sağ tık. `/docks unhide` çıkardıklarını geri getirir.
 - **Sırala**: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler.
-- **Taşı**: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle. Her karakterin dock yerleri kendine. Alt + sağ tık dock'un menüsünü açar.
+- **Taşı**: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle; orada her dock'un ve görev barının oyunun kendi kutusu var, tıklayınca Boyut ve Konumu Sıfırla çıkar. Düzen Modu'nun Snap seçeneği açıkken ekranın kenarına ya da ortasına, ızgaraya veya başka bir çerçevenin kutusuna yakın bırakılan dock, oyunun barları gibi ona hizalanır. Her karakterin dock yerleri kendine, her Düzen Modu düzeninin de. Alt + sağ tık dock'un menüsünü açar.
 - **Kilitle**: her dock'un kendi konum kilidi menüsünde.
 
 ### Görünüm ve tuşlar
 
-- 14 görünüm, her biri bir WoW döneminin kendi çiziminden: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), oyunun kendi aksiyon barı (çerçevesi, ayraçları ve buton çerçeveleriyle), Klasik (eski diyalog penceresi), Klasik altın, Klasik ipucu, Wrath'ın başarım ahşabı, Warlords'un garnizonu, Legion'ın sınıf salonu taşı, Battle for Azeroth'un Horde ve Alliance savaş masaları, The War Within, Midnight, Bronz ve Lacivert. Ayarlar > Görünüm'den ya da dock'un menüsünden seçilir; Classic Era'da bir kısmının çizimi var. Boyut 0.5 ile 2 arası. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).
+- 23 görünüm, her biri bir WoW döneminin kendi çiziminden: Forever (WoW Forever'ın bronz-altın çerçeveli koyu kahve paneli, oyunun kendi yuva çerçevesiyle), oyunun kendi aksiyon barı (çerçevesi, ayraçları ve buton çerçeveleriyle), Klasik (eski diyalog penceresi), Klasik altın, Klasik ipucu, eski ana bar (her buton kendi yuvasında) ve grifonlu hâli, Wrath'ın başarım ahşabı ile kuşatma ve doğal araç barları, Mists of Pandaria'nın pet savaşı barı, Warlords'un garnizonu, Legion'ın sınıf salonu taşı, Battle for Azeroth'un Horde ve Alliance savaş masaları, Azerite ve N'Zoth'un yozlaşması, Maw, Plunderstorm, The War Within, Midnight, Bronz ve Lacivert. Horde görünümünde WoW Forever'ın kendi aksiyon barındaki wyvern'ler, Alliance görünümünde grifonlar var. Süslemeler (wyvern'ler, grifonlar, araçların uç parçaları) Ayarlar > Görünüm'den gizlenir; ekrandan taşacak olan zaten çıkmaz. Ayarlar > Görünüm'den ya da dock'un menüsünden seçilir; Classic Era'da bir kısmının çizimi var. Boyut: oyunun aksiyon barı butonlarının %50'si ile %100'ü arası, %5'lik adımlarla, onlardan büyük olmaz; çerçeve ve süsler de birlikte küçülür. Her dock'un ve görev barının kendi boyutu var (oyunun Düzen Modu'ndaki kutusu); Ayarlar > Genel ana dock'unkini değiştirir. Rafların üstünde, butonlarına sığacak kadar kısaltılmış grup adları. Çekmece oku yuvanın köşesinde durur ya da oyunun totem barındaki gibi, fare yuvanın üstündeyken çekmecenin açıldığı kenarda oklu bir sekme çıkar (Ayarlar: Çekmece oku).
 - Butonlardaki bekleme süreleri, aksiyon barlarındaki gibi oyunun kendisinin: dönen gölgesi (savaşta da) ve "bekleme süresi rakamlarını göster" ayarı açıkken geri sayım rakamları. Buff süreleri (yemek buff'ı, scroll buff'ı) aynı rakamlarla çıkar.
 - Tuşlar: Ayarlar'ın Tuşlar sekmesi her çekmeceye iki tuş verir: biri dock'taki yuvası, biri çekmeceyi açar (tıkla, sonra bir tuşa ya da fare tuşuna bas; sağ tık siler). Bunlar oyunun kendi tuş atamalarıdır, Esc > Tuş Atamaları > Docks Forever altında da durur; orada her trinket, görev eşyası, scroll ve sık kullanılan eşya için de tuş var.
 - İngilizce ve Türkçe. Oyunun dilini izler; `/docks lang tr` ya da `/docks lang en` ile seçilir.
@@ -76,7 +77,7 @@ Oyun, bir eklentinin butondaki eşyayı değiştirmesine ve çerçeve taşımas�
 - `/docks dikey` | `yatay`: dikey ya da yatay
 - `/docks satir 1-4`: satır (dikeyde sütun)
 - `/docks tema <ad>`: görünüm (`forever`, `bar`, `klasik`, `horde`, `tww`...)
-- `/docks scale 1.2`: boyut, 0.5 - 2
+- `/docks boyut 85`: ana dock'un boyutu, 50 - 100 (aksiyon barı butonlarının yüzdesi)
 - `/docks reset`: bu karakterin her dock'u ilk yerine
 - `/docks tus`: Ayarlar > Tuşlar
 - `/docks top`: en çok kullandıkların
@@ -117,4 +118,6 @@ Docks Forever ücretsiz. İşine yararsa gelişimini [Buy Me a Coffee](https://b
 
 ## Lisans
 
-MIT, bkz. [LICENSE](LICENSE).
+Docks Forever MIT lisanslı, bkz. [LICENSE](LICENSE).
+
+Oyunun Düzen Modu için p3lim'in [LibEditMode](https://github.com/p3lim-wow/LibEditMode) kütüphanesini değiştirmeden içinde taşır (`DocksForever/libs/LibEditMode`). LibEditMode MIT değil, kendi lisansı var: bkz. [LICENSE.txt](DocksForever/libs/LibEditMode/LICENSE.txt).

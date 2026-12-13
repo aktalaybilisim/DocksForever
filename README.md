@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Version 0.2.6 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Version 0.2.7 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
 
@@ -12,7 +12,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 
 ### Shelves and drawers
 
-- **Trinkets**: the trinket you use on the dock, both trinkets in its drawer, with their cooldowns.
+- **Trinkets**: the trinket you use on the dock; in its drawer the other one and the trinkets in your bags. A click on one from the bags puts it on, the next click uses it: each trinket keeps its place. Or a trinket bar: all of them side by side on a dock of their own (Settings > Drawers).
 - **Frequent items**: the items you pin, and if you like, the ones you use most.
 - **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers.
 - **Potions and food**: healing potions and a warlock's healthstones, mana potions and a mage's mana gems, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
@@ -20,10 +20,11 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone.
 - **Bandages and explosives**: a bandage goes on you with a left click, on your target with a right click; its slot sits next to the heal slot.
 - **Mounts and companion pets**: your chosen mount on the dock, the others in its drawer. Drag mounts in from the spellbook or your bags. Only the mounts your riding skill lets you ride show; with no riding skill the mount slot stays off (class mounts need none).
+- **Action bars that keep up**: learn a new rank and the spell you keep at its highest rank on your action bars moves up to it (a lower rank you chose stays); the food, water, healing potion and mana potion on your bars become the best one in your bags, when it is better than yours or when yours ran out. A healthstone stays a healthstone, a mana gem a gem. Out of combat; each one can be turned off in Settings > General.
 - **Spell ranks on your action bars**: hold Alt over a spell on an action bar and turn the mouse wheel: down puts a lower rank of it there (a cheaper Frostbolt when mana runs low, rank 1 to stack a slow), up a higher one. Every class, out of combat; Alt + wheel stays yours everywhere else. A lower rank you drag onto a dock casts that rank; the dock's spell tooltips show the rank at the top right, like the action bars.
 - **Scrolls**: your most used scroll on the dock, all of them in its list, and a key for the next scroll whose buff you are missing. The list puts attack and crowd control scrolls (Cryoblast, Polymorph...) first, then weapon buffs (Imbue...), the rest, and teleports last, your most used first in each. A weapon buff goes straight onto your weapon: left click the main hand, right click the off hand. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls. With no scroll in your bags (and no Comprehend Scroll) the scroll slot stays off.
 - **Professions**: the professions you know (and Smelting, Disenchant, Find Herbs, Find Minerals, Poisons) one click away: one on the dock, the others in its drawer.
-- **Quest item bar**: usable quest items on a small bar of their own.
+- **Quest item bar**: the usable items of the quest you picked, on a small bar of their own. To see a quest's item, pick the quest: on WoW Forever right click it in the quest tracker and choose Focus, or click it on the map (the game's arrow then points to it); on Classic Era select it in the quest log. With Questie, focusing it in Questie's tracker works too, and Questie's database finds the items of old quests. No quest picked, or nothing to use for it: no bar, so it takes no room.
 
 ### Several docks
 
@@ -41,12 +42,12 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Add**: drag an item, a spell or a mount onto a dock, or use Add an item... in its menu.
 - **Remove**: Shift + right click. `/docks unhide` brings back what you took off.
 - **Order**: Shift + drag a button onto another of its kind; they swap places.
-- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode. Each character keeps its own places of the docks. Alt + right click opens the dock's menu.
+- **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode, where each dock and the quest bar have the game's own box: click it for Size and Reset Position. With Edit Mode's Snap on, a dock dropped near the screen's edges or middle, the grid or another frame's box lines up with it, as the game's bars do. Each character keeps its own places of the docks, and each Edit Mode layout its own. Alt + right click opens the dock's menu.
 - **Lock**: each dock has its own position lock in its menu.
 
 ### Look and keys
 
-- 14 looks, each from a WoW era's own art: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), the game's own action bar (its frame, dividers and button frames), Classic (the old dialog box), Classic gold, Classic tooltip, Wrath's achievement wood, Warlords' garrison, Legion's class hall stone, Battle for Azeroth's Horde and Alliance war tables, The War Within, Midnight, Bronze and Navy. Pick one in Settings > Look or in the dock's menu; Classic Era has the art of some of them. Size from 0.5 to 2. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
+- 23 looks, each from a WoW era's own art: Forever (WoW Forever's dark brown panel in a bronze-gold bevel, with the game's own slot frame), the game's own action bar (its frame, dividers and button frames), Classic (the old dialog box), Classic gold, Classic tooltip, the old main bar (each button in its socket) and the same with its gryphons, Wrath's achievement wood and its siege and natural vehicle bars, the pet battle bar of Mists of Pandaria, Warlords' garrison, Legion's class hall stone, Battle for Azeroth's Horde and Alliance war tables, Azerite and N'Zoth's corruption, the Maw, Plunderstorm, The War Within, Midnight, Bronze and Navy. The Horde look has the wyverns of WoW Forever's own action bar, the Alliance look its gryphons. The ornaments (wyverns, gryphons, the vehicles' end caps) can be hidden in Settings > Look; one that would leave the screen does not show. Pick one in Settings > Look or in the dock's menu; Classic Era has the art of some of them. Size: 50% to 100% of the game's action bar buttons, in steps of 5%, never bigger than them; the frame and the ornaments scale with it. Each dock and the quest bar have their own size (their box in the game's Edit Mode); Settings > General sets the main dock's. Group names over the shelves, cut to fit their buttons. The drawer arrow sits on the slot's corner, or, like the game's totem bar, a tab with an arrow shows on the slot's edge where its drawer opens while the mouse is on the slot (Settings: Drawer arrow).
 - Cooldowns on the buttons are the game's own, as on your action bars: its sweep (in combat too) and its countdown numbers while its "Show numbers for cooldowns" option is on. Buff times (Well Fed, a scroll's buff) show in the same numbers.
 - Keys: the Keys tab of Settings gives every drawer two keys, one for its slot on the dock and one that opens it (click, then press a key or a mouse button; right click clears). They are the game's own key bindings, also in Esc > Key Bindings > Docks Forever, together with keys for each trinket, quest item, scroll and frequent item.
 - English and Turkish. It follows the game's language; `/docks lang en` or `/docks lang tr` picks one.
@@ -76,7 +77,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks dikey` | `yatay`: vertical or horizontal
 - `/docks satir 1-4`: rows (columns when vertical)
 - `/docks tema <name>`: look (`forever`, `bar`, `klasik`, `horde`, `tww`...)
-- `/docks scale 1.2`: size, 0.5 to 2
+- `/docks scale 85`: the main dock's size, 50 to 100 (% of the action bar's buttons)
 - `/docks reset`: every dock of this character back to its first place
 - `/docks tus`: Settings > Keys
 - `/docks top`: your most used items
@@ -117,4 +118,6 @@ Docks Forever is free. If it helps you, you can support its development on [Buy 
 
 ## License
 
-MIT, see [LICENSE](LICENSE).
+Docks Forever is MIT, see [LICENSE](LICENSE).
+
+It bundles [LibEditMode](https://github.com/p3lim-wow/LibEditMode) by p3lim (in `DocksForever/libs/LibEditMode`), unmodified, for the game's Edit Mode. LibEditMode is not under MIT: it has its own license, see [its LICENSE.txt](DocksForever/libs/LibEditMode/LICENSE.txt).

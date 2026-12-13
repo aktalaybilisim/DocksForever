@@ -26,14 +26,18 @@ local function frameStub(name)
 		end end
 		if k == "RegisterEvent" then return function(self, ev) self._events = self._events or {}; self._events[ev] = true end end
 		if k == "UnregisterEvent" then return function(self, ev) if self._events then self._events[ev] = nil end end end
-		if k == "CreateTexture" or k == "CreateFontString" or k == "CreateAnimationGroup" then return function() return frameStub() end end
+		if k == "CreateTexture" then return function(_, _, layer, _, sub) local t = frameStub(); t._layer = { layer, sub }; return t end end
+		if k == "SetDrawLayer" then return function(self, layer, sub) self._layer = { layer, sub } end end
+		if k == "CreateMaskTexture" or k == "CreateFontString" or k == "CreateAnimationGroup" then return function() return frameStub() end end
 		if k == "SetText" then return function(self, s) self._text = s end end
 		if k == "GetText" then return function(self) return self._text end end
 		if k == "GetStringWidth" then return function(self) return #(self._text or "") * 5 end end -- 5 px a byte
 		if k == "SetTexture" then return function(self, t) self._tex = t end end
 		if k == "SetAtlas" then return function(self, a) self._atlas = a end end
+		if k == "SetTexCoord" then return function(self, ...) self._coords = { ... } end end
 		if k == "SetBackdrop" then return function(self, b) self._backdrop = b end end
 		if k == "SetScale" then return function(self, v) self._scale = v end end
+		if k == "GetScale" then return function(self) return self._scale or 1 end end
 		if k == "SetAttribute" then return function(self, a, v) self["@" .. a] = v end end
 		if k == "GetAttribute" then return function(self, a) return self["@" .. a] end end
 		if k == "SetPoint" then return function(self, p, rel, rp, x, y) self._pt = { p, rel, rp, x, y } end end
@@ -59,7 +63,13 @@ local function frameStub(name)
 		if k == "Disable" then return function(self) self._disabled = true end end
 		if k == "SetSize" then return function(self, w, h) self._w, self._h = w, h end end
 		if k == "EnableKeyboard" then return function(self, v) self._kb = v end end
-		if k == "StartMoving" then return function(self) self._moving = true end end
+		-- like the game: only a frame set movable moves
+		if k == "SetMovable" then return function(self, v) self._movable = v and true or false end end
+		if k == "IsMovable" then return function(self) return self._movable == true end end
+		if k == "StartMoving" then return function(self)
+			if not self._movable then error("StartMoving: " .. tostring(self._name) .. " is not movable") end
+			self._moving = true
+		end end
 		if k == "StopMovingOrSizing" then return function(self) self._moving = nil end end
 		if k == "Show" then return function(self)
 			if self._shown then return end
@@ -180,7 +190,19 @@ GetTime = function() return clock end
 cvars = {}
 GetCVar = function(k) return cvars[k] end
 time, date = os.time, os.date
-CreateFrame = function(_, name, parent) local f = frameStub(name); f._parent = parent; if name then _G[name] = f end; return f end
+CreateFrame = function(_, name, parent, template)
+	local f = frameStub(name)
+	f._parent = parent
+	if name then _G[name] = f end
+	-- Edit Mode's box over a frame: its OnLoad keeps the frame it is on (EditModeSystemSelectionBaseMixin)
+	-- (and it shows when highlighted or selected)
+	if type(template) == "string" and template:find("^EditModeSystemSelection") then
+		f.parent = parent
+		f.ShowHighlighted = function(self) self.isSelected = false; self:Show() end
+		f.ShowSelected = function(self) self.isSelected = true; self:Show() end
+	end
+	return f
+end
 CreateFont = function() return frameStub() end
 UIParent, GameTooltip = frameStub("UIParent"), frameStub("GameTooltip")
 GameTooltipTextRight1 = frameStub("GameTooltipTextRight1")
@@ -295,6 +317,64 @@ end
 function EventRegistry:TriggerEvent(event, ...)
 	for _, fn in ipairs(self._cb[event] or {}) do fn(...) end
 end
+EventRegistry.RegisterFrameEventAndCallback = EventRegistry.RegisterCallback -- the sim fires the event with TriggerEvent
+
+-- The game's Edit Mode, as LibEditMode (libs\LibEditMode) reads it at load and when a frame is added. Showing
+-- EditModeManagerFrame opens Edit Mode like the game (EditMode.Enter, then the library's OnShow hook). The layouts:
+-- editLayouts (none known until a scenario sets one: the game loads them after login).
+Mixin = function(o, ...)
+	for _, m in ipairs({ ... }) do for k, v in pairs(m) do o[k] = v end end
+	return o
+end
+CopyTable = function(t)
+	local c = {}
+	for k, v in pairs(t) do c[k] = type(v) == "table" and CopyTable(v) or v end
+	return c
+end
+securecallfunction = function(fn, ...) return fn(...) end
+GenerateClosure = function(fn, ...)
+	local bound = { ... }
+	return function(...) return fn(unpack(bound), ...) end
+end
+hooksecurefunc = function(t, k, fn)
+	if type(t) == "string" then t, k, fn = _G, t, k end
+	local old = t[k]
+	t[k] = function(...) local r = { old(...) } fn(...) return unpack(r) end
+end
+Enum = Enum or {}
+Enum.EditModeSettingDisplayType = { Dropdown = 0, Checkbox = 1, Slider = 2 }
+EDIT_MODE_MODERN_SYSTEM_MAP = {} -- one preset (fengari's next() does not walk the library's list of presets in order)
+HEADER_COLON, RESET_TO_DEFAULT, HUD_EDIT_MODE_RESET_POSITION = ":", "Reset To Default", "Reset Position"
+editLayouts = { layouts = {} } -- { activeLayout = index (1 Modern, 2... yours), layouts = { { layoutName } } }
+C_EditMode = { GetLayouts = function()
+	local l = {}
+	for i, x in ipairs(editLayouts.layouts) do l[i] = { layoutName = x.layoutName } end
+	return { activeLayout = editLayouts.activeLayout, layouts = l }
+end }
+local PoolMixin = {}
+function PoolMixin:Acquire()
+	local o = table.remove(self.free)
+	local new = o == nil
+	if new then o = self.create(self) end
+	self.active[#self.active + 1] = o
+	return o, new
+end
+function PoolMixin:ReleaseAll()
+	for _, o in ipairs(self.active) do
+		if self.reset then self.reset(self, o) end
+		self.free[#self.free + 1] = o
+	end
+	self.active = {}
+end
+CreateUnsecuredObjectPool = function(create, reset)
+	return setmetatable({ create = create, reset = reset, free = {}, active = {} }, { __index = PoolMixin })
+end
+EditModeManagerFrame = frameStub("EditModeManagerFrame")
+EditModeManagerFrame:SetScript("OnShow", function() EventRegistry:TriggerEvent("EditMode.Enter") end)
+EditModeManagerFrame:SetScript("OnHide", function() EventRegistry:TriggerEvent("EditMode.Exit") end)
+EditModeManagerFrame.snapEnabled = true -- Edit Mode's Snap option, on as the game's default
+function EditModeManagerFrame:IsSnapEnabled() return self.snapEnabled end
+EditModeSystemSettingsDialog = frameStub("EditModeSystemSettingsDialog")
 GetCursorInfo = function()
 	if cursor then return "item", cursor end
 	if cursorSpell then return "spell", 1, "spell", cursorSpell end
@@ -302,11 +382,21 @@ end
 ClearCursor = function() cursor, cursorSpell = nil, nil end
 -- the game's action bars: slot -> spell ID; the frame under the mouse; override bindings (key -> button name)
 local actionSlots, mouseFocus, overrides = {}, nil, {}
-GetActionInfo = function(slot) local id = actionSlots[slot]; if id then return "spell", id, "spell" end end
+GetActionInfo = function(slot)
+	local id = actionSlots[slot]
+	if type(id) == "table" then return "item", id.item end -- (an item: { item = ID })
+	if id then return "spell", id, "spell" end
+end
+PickupItem = function(id) -- from the bags
+	for _, bag in pairs(bags) do
+		for _, e in ipairs(bag) do if e.id == id and (e.n or 1) > 0 then cursor = id; return end end
+	end
+end
 GetMouseFoci = function() return { mouseFocus } end
 PickupSpell = function(id) if known[id] then cursorSpell = id end end
 PlaceAction = function(slot)
-	if cursorSpell then actionSlots[slot], cursorSpell = cursorSpell, actionSlots[slot] end
+	if cursorSpell then actionSlots[slot], cursorSpell = cursorSpell, actionSlots[slot]
+	elseif cursor then actionSlots[slot], cursor = { item = cursor }, nil end
 end
 SetOverrideBindingClick = function(_, _, key, button) overrides[key] = button end
 ClearOverrideBindings = function() for k in pairs(overrides) do overrides[k] = nil end end
@@ -394,6 +484,52 @@ click(DocksForeverTrinket14)
 expect(delays[#delays] == 1, "using a trinket closes the drawer a moment later")
 runTimers()
 expect(not DocksForeverTrinketPop:IsShown(), "closed after the use")
+
+print("-- trinkets from the bags in the drawer")
+local bagTrinket = DocksForeverTrinketBag1
+expect(bagTrinket:IsShown() and bagTrinket.itemID == 22954 and attr(bagTrinket, "type1") == nil and bagTrinket.count._text == "",
+	"the drawer holds the trinket in your bags too (Kiss of the Spider): no secure action, no count")
+local bagAt = { bagTrinket._pt[4], bagTrinket._pt[5] }
+local slotAt = { DocksForeverTrinket14._pt[4], DocksForeverTrinket14._pt[5] }
+expect(math.abs(slotAt[1]) + math.abs(slotAt[2]) < math.abs(bagAt[1]) + math.abs(bagAt[2]),
+	"the other equipped trinket nearest the dock, the bags' ones after it")
+click(DocksForeverTrinketDrawer)
+click(bagTrinket)
+expect(equips[#equips] == "22954>14" and DocksForeverTrinketPop:IsShown(),
+	"a click puts it on, in the drawer's slot (the dock keeps its own), and the drawer stays open")
+fire("PLAYER_EQUIPMENT_CHANGED")
+runTimers()
+expect(DocksForeverTrinket14._pt[4] == bagAt[1] and DocksForeverTrinket14._pt[5] == bagAt[2]
+	and bagTrinket.itemID == 11815 and bagTrinket._pt[4] == slotAt[1] and bagTrinket._pt[5] == slotAt[2],
+	"it stays where it was, now as slot 14 (the next click uses it); Hand of Justice went to the bags, in its own place")
+expect(attr(DocksForeverTrinketMain, "item1") == "13" and attr(DocksForeverTrinket14, "item1") == "14",
+	"the dock keeps its trinket")
+click(bagTrinket, "RightButton")
+expect(equips[#equips] == "11815>13", "right click: in place of the dock's one")
+fire("PLAYER_EQUIPMENT_CHANGED")
+runTimers()
+ns.Core.equip(21180, 13)
+ns.Core.equip(11815, 14)
+fire("PLAYER_EQUIPMENT_CHANGED")
+runTimers()
+expect(equipped[13] == 21180 and equipped[14] == 11815 and bagTrinket.itemID == 22954, "back as they were")
+for i = #equips, 1, -1 do equips[i] = nil end
+ns.Dock.heldTrinket = nil
+
+print("-- the trinket bar")
+local docksBefore = ns.Dock.dockCount()
+ns.Dock.setTrinketBar(true)
+expect(db.trinketBar and ns.Dock.dockCount() == docksBefore + 1 and ns.Dock.homeOf("trinket") == docksBefore + 1,
+	"Settings > Drawers, trinket bar: a dock of its own")
+local barDock = DocksForeverTrinket13:GetParent()
+expect(DocksForeverTrinket13:IsShown() and DocksForeverTrinket14:IsShown() and bagTrinket:IsShown()
+	and barDock ~= DocksForeverTrinketPop and DocksForeverTrinket14:GetParent() == barDock and bagTrinket:GetParent() == barDock
+	and not DocksForeverTrinketMain:IsShown() and not DocksForeverTrinketDrawer:IsShown(),
+	"all the trinkets side by side on it, no drawer")
+ns.Dock.setTrinketBar(false)
+expect(not db.trinketBar and ns.Dock.dockCount() == docksBefore and ns.Dock.homeOf("trinket") == 1
+	and DocksForeverTrinketMain:IsShown() and DocksForeverTrinket14:GetParent() == DocksForeverTrinketPop,
+	"off: back in their drawer on the main dock, their dock gone")
 local compareCleared
 TooltipComparisonManager = { Clear = function(_, tt) compareCleared = tt end }
 GameTooltip.suppressAutomaticCompareItem = nil
@@ -412,9 +548,14 @@ db.tipPos = "game"
 DocksForeverTrinketMain._OnEnter(DocksForeverTrinketMain)
 expect(GameTooltip._pt[4] == -13, "Settings: at the game's spot itself")
 db.tipPos = "button"
-GameTooltip.SetOwner = function(self, owner, anchor) self._owner = { owner, anchor } end
+GameTooltip.SetOwner = function(self, owner, anchor, x, y) self._owner = { owner, anchor, x, y } end
 DocksForeverTrinketMain._OnEnter(DocksForeverTrinketMain)
-expect(GameTooltip._owner and GameTooltip._owner[2] == "ANCHOR_TOPRIGHT", "or next to the button")
+expect(GameTooltip._owner and GameTooltip._owner[2] == "ANCHOR_TOPRIGHT" and GameTooltip._owner[4] == 0, "or next to the button")
+local trinketTab, dockAway = DocksForeverTrinketDrawer.edgeOn, DocksForeverDock.away
+DocksForeverTrinketDrawer.edgeOn, DocksForeverDock.away = true, "UP"
+DocksForeverTrinketMain._OnEnter(DocksForeverTrinketMain)
+expect(GameTooltip._owner[4] == 12, "above its drawer's tab (the totem bar's), not over it")
+DocksForeverTrinketDrawer.edgeOn, DocksForeverDock.away = trinketTab, dockAway
 db.tipPos = "left"
 GameTooltip_SetDefaultAnchor, GameTooltip.GetPoint, GameTooltip.SetOwner = nil, nil, nil
 DocksForeverTrinketMain._OnLeave(DocksForeverTrinketMain)
@@ -784,6 +925,7 @@ shift = false
 expect(db.hidden[5634] == true and attr(DocksForeverFav1, "item1") == nil, "Shift + right click takes it off the dock")
 DocksForeverDock._OnMouseUp(DocksForeverDock, "RightButton")
 expect(DocksForeverAddMenu ~= nil and DocksForeverAddMenu:IsShown(), "right click on the dock opens the add menu")
+expect(DocksForeverAddMenu.hint == nil, "no line of help under its buttons (it is in their tooltips): no empty strip")
 expect(DocksForeverAddItem1.itemID == 5634, "the most used item not on the dock comes first")
 local offered = {}
 for i = 1, 24 do
@@ -1108,12 +1250,22 @@ expect(not cover:IsShown(), "in combat Alt does nothing")
 setAlt(false)
 combat = false
 fire("PLAYER_REGEN_ENABLED")
+EditModeManagerFrame:Show()
+expect(not cover:IsShown() and ns.LibEditMode:IsInEditMode() and ns.LibEditMode.frameSelections[DocksForeverDock],
+	"Edit Mode: no cover, the game's own box is over the dock (LibEditMode)")
+setAlt(true)
+expect(not cover:IsShown(), "Edit Mode: not with Alt either")
+setAlt(false)
+EditModeManagerFrame:Hide()
+-- without the library (a client where it does not work): the cover does it
+DocksForeverDock.lem = nil
 EventRegistry:TriggerEvent("EditMode.Enter")
-expect(cover:IsShown() and cover.tint._shown and cover.name._shown, "Edit Mode: the cover shows, tinted, with the name")
+expect(cover:IsShown() and cover.tint._shown and cover.name._shown, "no LibEditMode: in Edit Mode the cover shows, tinted, with the name")
 cover._OnDragStart(cover)
 expect(DocksForeverDock._moving, "Edit Mode: drag without Alt")
 EventRegistry:TriggerEvent("EditMode.Exit")
 expect(not DocksForeverDock._moving and not cover:IsShown(), "Edit Mode closed: the drag ends, the cover goes")
+DocksForeverDock.lem = true
 print("-- each character keeps its own places")
 do
 	local mine, me = ns.Dock.posOf(1), ns.Core.charKey()
@@ -1144,6 +1296,163 @@ do
 end
 ns.Dock.setPos(1, nil)
 ns.Dock.place()
+
+print("-- the game's Edit Mode (LibEditMode): the bars move and size there, a place for each layout")
+do
+	local lem, D, Q = ns.LibEditMode, DocksForeverDock, DocksForeverQuestBar
+	local me = ns.Core.charKey()
+	local sel = lem.frameSelections[D]
+	expect(sel and sel.parent == D and D.lem and Q.lem and lem.frameSelections[Q], "the dock and the quest bar are in the game's Edit Mode")
+	expect(sel.system:GetSystemName() == "Docks Forever" and lem.frameSelections[Q].system:GetSystemName() == "Docks Forever · Görev",
+		"each with its name")
+	db.scale = 0.5
+	ns.Dock.relayout()
+	expect(D._scale == 0.5 and D._pt[1] == "BOTTOM" and D._pt[5] == 340,
+		"a smaller dock: its first place still 170 px over the bottom of the screen (offsets in UIParent's units)")
+	expect(D.lemDefault.point == "BOTTOM" and D.lemDefault.y == 340, "Edit Mode's Reset Position: the same place, in the dock's own units")
+	-- the game loads its layouts after login: Modern in use
+	editLayouts = { activeLayout = 1, layouts = { { layoutName = "Raid" } } }
+	EventRegistry:TriggerEvent("EDIT_MODE_LAYOUTS_UPDATED", C_EditMode.GetLayouts())
+	expect(ns.Dock.layoutName() == "Modern", "the layout in use: Modern")
+	local wasQuest = Q:IsShown()
+	EditModeManagerFrame:Show()
+	expect(Q:IsShown(), "in Edit Mode the quest bar shows, with no quest item too, to be moved")
+	-- the dock's box dragged: the game's code anchors it to the nearest corner, in the dock's own units
+	D.GetLeft, D.GetRight = function() return 200 end, function() return 300 end
+	D.GetBottom, D.GetTop = function() return 40 end, function() return 100 end
+	UIParent.GetSize = function() return 1000, 800 end
+	sel._OnDragStart(sel)
+	sel._OnDragStop(sel)
+	local P = db.places[me]
+	local p = P.layouts and P.layouts.Modern and P.layouts.Modern.pos
+	expect(p and p[1] == "BOTTOMLEFT" and p[3] == 100 and p[4] == 20 and P.pos == nil,
+		"dropped: saved for this character and layout, in UIParent's units")
+	local size = lem.frameSettings[D][1]
+	expect(size.kind == lem.SettingType.Slider and size.minValue == 50 and size.maxValue == 100 and size.valueStep == 5
+		and size.get("Modern") == 50 and size.formatter(85) == "%85", "Size in the dock's Edit Mode box: 50% to 100%, steps of 5")
+	expect(lem.frameButtons[D] and lem.frameButtons[D][1].text == "Docks Forever ayarlari", "and a button to the addon's settings")
+	size.set("Modern", 80)
+	expect(D._scale == 0.8 and D._pt[1] == "BOTTOMLEFT" and math.abs(D._pt[4] - 125) < 1e-9 and math.abs(D._pt[5] - 25) < 1e-9,
+		"a new size: the dock bigger, on the same spot of the screen")
+	expect(math.abs(D.lemDefault.y - 170 / 0.8) < 1e-9, "its first place too")
+	expect(Q._scale == 1 and ns.Dock.scale("quest") == 1, "the quest bar keeps its own size")
+	lem.frameSettings[Q][1].set("Modern", 60)
+	expect(Q._scale == 0.6 and db.questScale == 0.6 and D._scale == 0.8, "the quest bar's box sizes the quest bar only")
+	expect(lem.frameSettings[Q][1].get("Modern") == 60 and size.get("Modern") == 80, "each box shows its own bar's size")
+	combat = true
+	expect(size.disabled(), "in combat the size is greyed out")
+	size.set("Modern", 60)
+	expect(D._scale == 0.8, "and does not change")
+	combat = false
+	-- snapping, as the game's own frames do: the screen's edges and middle, the grid, other boxes (a corner first)
+	do
+		local selQ = lem.frameSelections[Q]
+		local function box(f, l, r, b, t)
+			f.GetLeft, f.GetRight = function() return l end, function() return r end
+			f.GetBottom, f.GetTop = function() return b end, function() return t end
+		end
+		local function snap() return ns.Dock.snapFind(D) end
+		box(selQ, 600, 700, 300, 344)
+		expect(selQ:IsVisible(), "the quest bar's box shows in Edit Mode: a box to snap to")
+		box(sel, 445, 553, 300, 340) -- its middle 1 px left of the screen's
+		local dx, dy, lines = snap()
+		expect(dx == 1 and dy == 0 and #lines == 1 and lines[1].x == 500, "near the screen's middle: lines up with it")
+		box(sel, 445, 553, 381, 421)
+		dx, dy, lines = snap()
+		expect(dx == 1 and dy == -1 and lines[1].x == 500 and lines[2].y == 400, "near its middle both ways: both")
+		box(sel, 300, 595, 305, 345) -- 5 px left of the quest bar, its top 1 px over the quest bar's
+		dx, dy, lines = snap()
+		expect(dx == 5 and dy == -1 and lines[1].x == 600 and lines[2].y == 344,
+			"beside another bar, a corner near its corner: corner to corner (side by side, the tops lined up)")
+		box(sel, 300, 595, 280, 330)
+		dx, dy, lines = snap()
+		expect(dx == 5 and dy == 0 and #lines == 1 and lines[1].x == 600, "beside it, no corner near: edge to edge")
+		box(sel, 100, 300, 500, 540)
+		expect(snap() == nil, "nothing within 8 px: it stays where it is dropped")
+		-- the game's own frames in Edit Mode, and its grid
+		local bags = CreateFrame("Frame")
+		bags.Selection = CreateFrame("Frame")
+		bags.Selection:Show()
+		box(bags.Selection, 600, 700, 400, 440)
+		EditModeMagnetismManager = { magneticFrames = { [bags] = true } }
+		box(sel, 300, 595, 360, 420)
+		dx, dy, lines = snap()
+		expect(dx == 5 and dy == 0 and lines[1].x == 600, "a frame of the game's (its Edit Mode box): edge to edge")
+		EditModeMagnetismManager.magneticGridLines = { vertical = { 597 }, horizontal = {} }
+		dx, dy, lines = snap()
+		expect(dx == 2 and lines[1].x == 597, "a nearer line of the game's grid wins")
+		EditModeMagnetismManager = nil
+		-- dragged: the red line; dropped: the snapped spot is the one saved
+		local gl, gr, gb, gt = D.GetLeft, D.GetRight, D.GetBottom, D.GetTop
+		D.GetLeft, D.GetBottom = function(self) return self._pt[4] end, function(self) return self._pt[5] end
+		D.GetRight, D.GetTop = function(self) return self._pt[4] + 100 end, function(self) return self._pt[5] + 60 end
+		box(sel, 445, 553, 300, 340)
+		D:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 125, 25) -- 100, 20 in UIParent's units (0.8)
+		sel._OnDragStart(sel)
+		local F = ns.Dock.snapLines
+		expect(F and F:IsShown() and F._strata == "DIALOG" and F.x:IsShown() and not F.y:IsShown() and F.x._pt[4] == 500,
+			"dragged near the screen's middle: the game's red line there")
+		sel._OnDragStop(sel)
+		local p = db.places[me].layouts.Modern.pos
+		expect(not F:IsShown() and p[1] == "BOTTOMLEFT" and math.abs(p[3] - 101) < 1e-9 and math.abs(p[4] - 20) < 1e-9,
+			"dropped: 1 px over, lined up, and saved there")
+		-- Edit Mode's Snap option off: no line, no snap
+		EditModeManagerFrame.snapEnabled = false
+		D:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", 125, 25)
+		sel._OnDragStart(sel)
+		expect(not F:IsShown(), "Snap off in Edit Mode: no line")
+		sel._OnDragStop(sel)
+		p = db.places[me].layouts.Modern.pos
+		expect(math.abs(p[3] - 100) < 1e-9, "and it stays where it is dropped")
+		EditModeManagerFrame.snapEnabled = true
+		D.GetLeft, D.GetRight, D.GetBottom, D.GetTop = gl, gr, gb, gt
+		sel.GetLeft, sel.GetRight, sel.GetBottom, sel.GetTop = nil, nil, nil, nil
+		selQ.GetLeft, selQ.GetRight, selQ.GetBottom, selQ.GetTop = nil, nil, nil, nil
+	end
+	sel.isSelected = true -- clicked in Edit Mode: the library leaves it unmovable when Edit Mode closes
+	EditModeManagerFrame:Hide()
+	expect(Q:IsShown() == wasQuest, "Edit Mode closed: the quest bar as before")
+	setAlt(true)
+	cover._OnDragStart(cover)
+	expect(D._moving, "after Edit Mode (the dock clicked there), Alt + drag still moves it")
+	cover._OnDragStop(cover)
+	setAlt(false)
+	expect(P.layouts.Modern.pos[1] == "CENTER" and P.pos == nil, "Alt + drag saves it for the layout in use too")
+	-- another layout: the dock where it is outside the layouts (here its first place)
+	editLayouts.activeLayout = 2
+	EventRegistry:TriggerEvent("EDIT_MODE_LAYOUTS_UPDATED", C_EditMode.GetLayouts())
+	expect(ns.Dock.layoutName() == "Raid" and D._pt[1] == "BOTTOM", "another layout in use: the dock at its place there")
+	editLayouts.activeLayout = 1
+	EventRegistry:TriggerEvent("EDIT_MODE_LAYOUTS_UPDATED", C_EditMode.GetLayouts())
+	expect(D._pt[1] == "CENTER", "back on Modern: where you put it there")
+	-- a layout made from Modern starts with its places; renamed it keeps them; deleted they go
+	EditModeManagerFrame:ShowNewLayoutDialog({ layoutName = "Modern" })
+	editLayouts.layouts[2] = { layoutName = "Healing" }
+	EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+	local h = P.layouts.Healing
+	expect(h and h.pos and h.pos[1] == "CENTER" and h.pos ~= P.layouts.Modern.pos, "a new layout from Modern: a copy of its places")
+	editLayouts.layouts[2] = { layoutName = "Heal" }
+	EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+	expect(P.layouts.Heal == h and P.layouts.Healing == nil, "renamed: its places go with it")
+	table.remove(editLayouts.layouts, 2)
+	EventRegistry:TriggerEvent("EditMode.SavedLayouts")
+	expect(P.layouts.Heal == nil and P.layouts.Modern, "deleted: its places go")
+	-- places saved before 0.2.7 (in the bars' own units): turned into UIParent's once, at the size in use
+	db.placeUnits, db.places[me] = nil, { pos = { "TOP", "TOP", 10, -20 } }
+	ns.Dock.convertPlaces()
+	local c = db.places[me].pos
+	expect(db.placeUnits == 2 and math.abs(c[3] - 8) < 1e-9 and math.abs(c[4] + 16) < 1e-9, "an old place: turned into UIParent's units")
+	ns.Dock.convertPlaces()
+	expect(math.abs(c[3] - 8) < 1e-9, "only once")
+	db.places[me] = P
+	SlashCmdList.DOCKSFOREVER("reset")
+	expect(db.places[me].layouts == nil and D._pt[1] == "BOTTOM", "/docks reset: the first place again, in every layout")
+	D.GetLeft, D.GetRight, D.GetBottom, D.GetTop, UIParent.GetSize = nil, nil, nil, nil, nil
+	db.scale, db.questScale = 1, 1
+	ns.Dock.relayout()
+	lem.activeLayout, editLayouts = nil, { layouts = {} } -- the next scenarios: no layout known
+	expect(D._scale == 1 and D._pt[5] == 170, "back to the first size")
+end
 
 print("-- rows: 1 to 4 lines of buttons")
 local oneW, oneH = DocksForeverDock._w, DocksForeverDock._h
@@ -1350,6 +1659,27 @@ do
 end
 
 print("-- quest item bar")
+-- the quest log (WoW Forever's): the focused quest (C_SuperTrack) picks what the bar holds
+local focus = 0
+local QUESTS = {
+	[201] = { idx = 1, title = "Seaforium Charges", text = "Place the Seaforium Booster on the cannon, then catch its soul in the Soul Gem.",
+		obj = "Destroy the cannon" },
+	[202] = { idx = 2, title = "Soul Catcher", text = "Bring me souls.", obj = "Souls captured: 0/3", special = "|cffffffff|Hitem:3912::::::::60:::::|h[Soul Gem]|h|r" },
+	[203] = { idx = 3, title = "Wolf Pelts", text = "Bring me 8 pelts.", obj = "Wolf Pelt: 0/8" },
+}
+local function questAt(i) for id, q in pairs(QUESTS) do if q.idx == i then return q, id end end end
+C_SuperTrack = { GetSuperTrackedQuestID = function() return focus end }
+C_QuestLog = {
+	GetLogIndexForQuestID = function(id) return QUESTS[id] and QUESTS[id].idx end,
+	GetTitleForQuestID = function(id) return QUESTS[id] and QUESTS[id].title end,
+}
+GetQuestLogQuestText = function(i) local q = questAt(i) if q then return q.text, q.obj end end
+GetQuestLogSpecialItemInfo = function(i) local q = questAt(i) if q then return q.special end end
+local function focusOn(id)
+	focus = id
+	fire("SUPER_TRACKING_CHANGED")
+	runTimers()
+end
 ITEMS[5862] = { name = "Seaforium Booster", q = 1, loc = "", spell = 6476, spellName = "Seaforium Booster", class = 12,
 	tip = "Quest Item Use: Place the booster on the cannon." }
 ITEMS[1307] = { name = "Gold Pickup Schedule", q = 1, loc = "", class = 12, tip = "This Item Begins a Quest" }
@@ -1369,6 +1699,13 @@ table.insert(bags[0], { id = 5862, n = 2 })
 table.insert(bags[0], { id = 3912, n = 1 })
 fire("BAG_UPDATE", 0)
 runTimers()
+expect(not bar:IsShown(), "quest items, but no quest focused: no quest bar (it takes no room)")
+focusOn(202)
+expect(bar:IsShown() and attr(DocksForeverQuest1, "item1") == "item:3912" and not DocksForeverQuest2:IsShown(),
+	"a quest focused: its item only (the one the game gives it, as its quest tracker does)")
+focusOn(203)
+expect(not bar:IsShown(), "a quest with nothing to use: no quest bar")
+focusOn(201)
 expect(bar and bar:IsShown() and bar._strata == "MEDIUM" and bar._level == 520 and DocksForeverQuestMain == nil,
 	"quest items: a bar of their own, away from the dock (not a drawer on it)")
 local questOn = {}
@@ -1395,9 +1732,10 @@ alt = false
 fire("MODIFIER_STATE_CHANGED", "LALT", 0)
 expect(not bar._moving and ns.Dock.posOf("quest") ~= nil and db.questPos == nil and not DocksForeverQuestMover:IsShown(),
 	"dropped: its own place is saved (for this character)")
-EventRegistry:TriggerEvent("EditMode.Enter")
-expect(DocksForeverQuestMover:IsShown() and DocksForeverQuestMover.tint._shown, "in Edit Mode it shows to be moved, like the dock")
-EventRegistry:TriggerEvent("EditMode.Exit")
+EditModeManagerFrame:Show()
+expect(not DocksForeverQuestMover:IsShown() and ns.LibEditMode.frameSelections[bar] and bar:IsShown(),
+	"in Edit Mode the game's box moves it, like the dock")
+EditModeManagerFrame:Hide()
 db.locked = wasLocked
 local q1, q2 = attr(DocksForeverQuest1, "item1"), attr(DocksForeverQuest2, "item1")
 dragOnto(DocksForeverQuest2, DocksForeverQuest1)
@@ -1408,6 +1746,85 @@ expect(not bar:IsShown(), "Settings: the quest bar off")
 db.showQuest = true
 SlashCmdList.DOCKSFOREVER("reset")
 expect(ns.Dock.posOf("quest") == nil, "/plus reset puts it back too")
+-- WoW Forever Classic quests (e.g. Dark Heart / Horn of Hatetalon): no GetQuestLogSpecialItemInfo,
+-- item name absent from objective text, and GetQuestLogQuestText reads C_QuestLog.GetSelectedQuest()!
+do
+	QUESTS[3062] = { idx = 4, title = "Dark Heart", text = "Blow the Horn of Hatetalon at the ruins.", obj = "0/1 Edana's Dark Heart" }
+	ITEMS[9530] = { name = "Horn of Hatetalon", q = 1, loc = "", spell = 12345, spellName = "Summon Edana Hatetalon", class = 12,
+		tip = "Quest Item Use: Summons Edana Hatetalon." }
+	table.insert(bags[0], { id = 9530, n = 1 })
+	fire("BAG_UPDATE", 0)
+	runTimers()
+
+	-- 1. Without Questie: GetQuestLogQuestText ignores idx and returns only C_QuestLog.GetSelectedQuest()'s text!
+	local origTextFn = GetQuestLogQuestText
+	local selQuest = 203
+	C_QuestLog.GetSelectedQuest = function() return selQuest end
+	C_QuestLog.SetSelectedQuest = function(qid) selQuest = qid end
+	GetQuestLogQuestText = function()
+		local q = QUESTS[selQuest]
+		if q then return q.text, q.obj end
+	end
+	focusOn(3062)
+	expect(bar:IsShown() and attr(DocksForeverQuest1, "item1") == "item:9530" and selQuest == 203,
+		"WoW Forever without Questie: reads focused quest text safely and restores prior Quest Log selection")
+
+	-- 2. With Questie DB (even if quest text is translated / empty): sourceItemId finds Horn of Hatetalon (9530), skips non-usable drops!
+	QUESTS[3062].text = "Harabelerde boynuzu cal." -- translated text without English item name
+	_G.QuestieLoader = {
+		ImportModule = function(_, name)
+			if name == "QuestieDB" then
+				return {
+					QueryQuestSingle = function(qid, field)
+						if qid == 3062 and field == "sourceItemId" then return 9530 end
+						if qid == 3062 and field == "requiredSourceItems" then return { 1931 } end -- non-usable claw must be skipped!
+					end,
+				}
+			end
+		end,
+	}
+	focusOn(203)
+	focusOn(3062)
+	expect(bar:IsShown() and attr(DocksForeverQuest1, "item1") == "item:9530" and not DocksForeverQuest2:IsShown(),
+		"With Questie DB: focused Dark Heart shows Horn of Hatetalon via sourceItemId and skips passive drops")
+
+	-- 3. Questie TrackerFocus fallback when C_SuperTrack is 0
+	_G.Questie = { db = { char = { TrackerFocus = 3062 } } }
+	focusOn(0)
+	expect(bar:IsShown() and attr(DocksForeverQuest1, "item1") == "item:9530",
+		"Questie TrackerFocus alone still surfaces the focused quest's usable item on the quest bar")
+	_G.Questie = nil
+	_G.QuestieLoader = nil
+	C_QuestLog.GetSelectedQuest = nil
+	C_QuestLog.SetSelectedQuest = nil
+	GetQuestLogQuestText = origTextFn
+	QUESTS[3062] = nil
+	for i = #bags[0], 1, -1 do
+		if bags[0][i].id == 9530 then table.remove(bags[0], i) end
+	end
+	fire("BAG_UPDATE", 0)
+	runTimers()
+end
+-- Classic Era: no focus there, the quest selected in the quest log picks
+C_SuperTrack, C_QuestLog = nil, nil
+local selected = 2
+GetQuestLogSelection = function() return selected end
+GetQuestLogTitle = function(i)
+	local q, id = questAt(i)
+	if q then return q.title, 60, nil, false, false, false, nil, id end
+end
+fire("QUEST_LOG_UPDATE")
+runTimers()
+expect(bar:IsShown() and attr(DocksForeverQuest1, "item1") == "item:3912" and not DocksForeverQuest2:IsShown(),
+	"Classic Era: the quest selected in the quest log")
+selected = 0
+fire("QUEST_LOG_UPDATE")
+runTimers()
+expect(not bar:IsShown(), "none selected: no quest bar")
+selected = 1
+fire("QUEST_LOG_UPDATE")
+runTimers()
+GetQuestLogSelection, GetQuestLogTitle, GetQuestLogQuestText, GetQuestLogSpecialItemInfo = nil, nil, nil, nil
 for i = #bags[0], 1, -1 do
 	local id = bags[0][i].id
 	if id == 5862 or id == 3912 or id == 1307 or id == 1931 or id == 226000 then table.remove(bags[0], i) end
@@ -1539,8 +1956,25 @@ end
 print("-- settings and commands")
 SlashCmdList.DOCKSFOREVER("lock")
 expect(db.locked == true, "/plus lock locks the dock")
-SlashCmdList.DOCKSFOREVER("scale 1.3")
-expect(db.scale == 1.3, "/plus scale sets the size")
+-- the game's action bar buttons: 45 px (WoW Forever's)
+ActionButton1 = CreateFrame("CheckButton", "ActionButton1")
+ActionButton1.GetWidth = function() return 45 end
+ActionButton1.GetEffectiveScale = function() return 1 end
+UIParent.GetEffectiveScale = function() return 1 end
+SlashCmdList.DOCKSFOREVER("scale 90")
+expect(math.abs(db.scale - 0.9 * 45 / 36) < 1e-9 and DocksForeverDock._scale == db.scale and ns.Dock.sizeName() == "Boyut: %90",
+	"/docks boyut 90: 90% of the action bar's buttons")
+SlashCmdList.DOCKSFOREVER("scale 130")
+expect(math.abs(db.scale - 45 / 36) < 1e-9, "never bigger than them: 100%")
+db.scale = 2
+ns.Dock.relayout()
+expect(DocksForeverDock._scale == 45 / 36, "a size saved bigger (before) shows as big as them")
+ns.Dock.setSize(0.3)
+expect(ns.Dock.sizeShare() == 0.5, "50% at the least")
+db.scale = 1
+ns.Dock.relayout()
+ActionButton1 = nil
+UIParent.GetEffectiveScale = nil
 SlashCmdList.DOCKSFOREVER("top")
 SlashCmdList.DOCKSFOREVER("")
 expect(DocksForeverOptions ~= nil and DocksForeverOptions:IsShown(), "/plus opens the settings window")
@@ -1556,6 +1990,17 @@ expect(autoCb and autoCb.sub == "showFavs" and autoCb._disabled, "\"add my most 
 db.showFavs = true
 DocksForeverOptions.refreshChecks()
 expect(not autoCb._disabled, "and on again with it")
+do
+	local questCb, lines = nil, {}
+	for _, cb in ipairs(DocksForeverOptions.checks) do if cb.key == "showQuest" then questCb = cb end end
+	local add = GameTooltip.AddLine
+	GameTooltip.AddLine = function(self, s) lines[#lines + 1] = s end
+	questCb._OnEnter(questCb)
+	GameTooltip.AddLine = add
+	expect(lines[1] and lines[1]:find("Focus", 1, true) and lines[1]:find("harita", 1, true),
+		"the quest item bar's box says how to pick a quest: Focus in the quest list, or on the map")
+	questCb._OnLeave(questCb)
+end
 expect(DocksForeverOptions.fedBefore._text:find("1 dk", 1, true) and DocksForeverOptions.fedRepeat._text:find("5 dk", 1, true),
 	"the Well Fed warning's two settings: 1 min before, a reminder every 5 min")
 DocksForeverOptions.fedBefore._OnClick(DocksForeverOptions.fedBefore)
@@ -1611,6 +2056,15 @@ do
 	-- WoW Forever: every expansion's art
 	local atlasInfo = C_Texture.GetAtlasInfo
 	C_Texture.GetAtlasInfo = function(n)
+		-- where two of them sit in their files (the pet battle bar is drawn from parts of them)
+		if n == "_BattleBar-Mid" then
+			return { file = 1001, width = 256, height = 124, leftTexCoord = 0, rightTexCoord = 1, topTexCoord = 0,
+				bottomTexCoord = 0.5, tilesHorizontally = true }
+		end
+		if n == "BattleBar-EndCap" then
+			return { file = 1002, width = 127, height = 125, leftTexCoord = 0.5, rightTexCoord = 0.75, topTexCoord = 0.25,
+				bottomTexCoord = 0.5 }
+		end
 		return { width = 64, height = 64, tilesHorizontally = n:sub(1, 1) == "_", tilesVertically = n:sub(1, 1) == "!" }
 	end
 	ns.Dock.refreshSkin()
@@ -1619,17 +2073,123 @@ do
 		and h.midnight and h.bar and h.legion and h.draenor, "WoW Forever: the looks of every expansion")
 	SlashCmdList.DOCKSFOREVER("tema horde")
 	art = D.skinArt
-	expect(db.theme == "horde" and art._scale == 0.16 and art.tex.tl._atlas == "HordeFrame-Corner-TopLeft" and art.tex.br._shown
-		and art.tex.bg._atlas == "UI-Frame-Horde-BackgroundTile" and art._backdrop == nil,
-		"Horde: Battle for Azeroth's war table frame, made small for the dock")
+	local k = 0.16
+	expect(db.theme == "horde" and math.abs(art._scale - k) < 1e-6 and art.tex.tl._atlas == "HordeFrame-Corner-TopLeft"
+		and art.tex.br._shown and art.tex.bg._atlas == "UI-Frame-Horde-BackgroundTile" and art._backdrop == nil,
+		"Horde: Battle for Azeroth's war table frame, made small for the dock, never larger than its own scale")
+	-- in WoW Forever's own box: its band (columns 4 to 26 of the art, the corners 6 px out) starting 3 px inside the
+	-- dock's edge (5 px before the buttons); in a drawer (6 px around its buttons) 1 px inside
+	expect(math.abs(art.out - ((4 - 6) * k - 3)) < 1e-6 and math.abs((-art.out + (4 - 6) * k) - 3) < 1e-6,
+		"in Forever's box: its band 3 px inside the dock's edge")
+	local popArt = DocksForeverTrinketPop.skinArt
+	expect(math.abs(popArt.out - ((4 - 6) * k - 1)) < 1e-6, "a drawer: the same band 1 px inside its edge (its buttons 6 px in)")
+	expect(art.tex.bg._pt[4] == -((4 + 26) / 2 - 6), "its background from the middle of the band")
 	local div
 	for _, d in pairs(D.dividers) do if d._shown then div = d end end
 	expect(div and div.art and div.art[2]._shown and div.art[2]._atlas:find("divider", 1, true) and div._alpha == 0,
 		"the action bars' own dividers between the groups")
-	expect(b.frame._atlas == "UI-HUD-ActionBar-IconFrame" and b.frame._w > b._w, "the action bars' icon frame around the icons")
+	-- the buttons as Forever's own: the frame as large as its slot frame (here the action bars' icon frame: 44 of its
+	-- 46 px drawn over the button), the icons masked as Forever's
+	local fk = ns.Dock.buttonFit(ns.Skins.BY.horde, ns.Skins.barButton())
+	expect(b.frame._atlas == "UI-HUD-ActionBar-IconFrame" and math.abs(b.frame._w * 44 / 46 - b._w * 44 / 46) < 1e-6
+		and fk < 1 and b.masked, "the action bars' icon frame around the icons, as large as Forever's")
+	SlashCmdList.DOCKSFOREVER("tema klasik")
+	local win = ns.Dock.ICON_WINDOW
+	expect(math.abs(b.frame._w * 39 / 64 - b._w * 44 / 46) < 1e-6 and math.abs(b.icon._w - b._w * win) < 1e-6
+		and math.abs(b.icon._coords[1] - (1 - win) / 2) < 1e-6 and not b.masked,
+		"the old quick slot frame as large as Forever's, its square icons cut to what Forever's mask shows")
+	local slotW = b.slotBg._w
+	SlashCmdList.DOCKSFOREVER("tema horde")
+	expect(slotW < b._w, "the slot under the smaller frame, not out of it")
 	SlashCmdList.DOCKSFOREVER("tema The War Within")
 	expect(db.theme == "tww" and art.tex.sliced._shown and art.tex.sliced._atlas == "ui-frame-thewarwithin-border-small"
 		and not art.tex.tl._shown, "The War Within: one frame that slices itself")
+	-- the bars made of a strip: the pet battle bar
+	SlashCmdList.DOCKSFOREVER("tema pet")
+	expect(db.theme == "petbattle" and art.tex.sbg._shown and art.tex.sbg._atlas == "_BattleBar-Mid" and not art.tex.tl._shown,
+		"/docks tema pet: the pet battle bar's leather strip behind the dock")
+	expect(not (art.tex.sbg2 and art.tex.sbg2._shown) and math.abs(art.tex.sbg._pt[5] + 7.5 * art:GetHeight() / 75) < 1e-6,
+		"as in a pet battle: the whole strip, not mirrored; its red stone lip closes it just under the dock")
+	expect(art.tex.cap1 and not art.tex.cap1._shown, "a panel as tall as it is wide: no end caps")
+	art.GetWidth = function() return 400 end
+	ns.Skins.layStrip(art)
+	expect(art.tex.cap1._shown and art.tex.cap2._shown and art.tex.cap2._atlas == "BattleBar-EndCap" and art.tex.cap1._w == art.tex.cap2._w
+		and not (art.tex.cap3 and art.tex.cap3._shown), "a long dock: the bar's tusked posts on both ends, whole, as in a pet battle")
+	expect(art.tex.cap1._pt[5] > 30, "the leather behind the buttons, the stone lip and the hooks above the dock")
+	expect(art.tex.band and art.tex.band._shown and art.tex.band._atlas == "_BattleBar-ButtonBGMid" and art.tex.bandL._shown
+		and art.tex.bandR._atlas == "BattleBar-ButtonBG-EndCap", "the buttons in the bar's dark band, as in a pet battle")
+	local keep = { art.GetLeft, art.GetEffectiveScale, GetScreenWidth, UIParent.GetEffectiveScale }
+	art.GetLeft = function() return 0 end
+	art.GetEffectiveScale = function() return 1 end
+	UIParent.GetEffectiveScale = function() return 1 end
+	GetScreenWidth = function() return 1000 end
+	ns.Skins.layStrip(art)
+	expect(art.tex.cap1._shown and art.tex.cap2._shown, "against the screen's edge the pet battle bar keeps its ends: they close the strip")
+	art.GetLeft, art.GetEffectiveScale, GetScreenWidth, UIParent.GetEffectiveScale = keep[1], keep[2], keep[3], keep[4]
+	db.decor = false
+	ns.Skins.layStrip(art)
+	expect(art.tex.cap1._shown and art.tex.cap2._shown, "and with the ornaments off")
+	db.decor = true
+	local popArt = DocksForeverTrinketPop.skinArt
+	expect(popArt._backdrop and popArt._backdrop.edgeFile:find("UI-Tooltip-Border", 1, true) and not popArt.tex.sbg,
+		"a drawer: a tooltip's frame in the look's colours, not a stretched strip")
+	art.GetWidth = nil
+	div = nil
+	for _, d in pairs(D.dividers) do if d._shown then div = d end end
+	expect(div and div.art[1]._shown and div.art[1]._atlas == "BattleBar-ButtonBG-Divider" and not div.art[2]._shown and div._alpha == 0,
+		"its own divider between the groups")
+	local len = D.len
+	D.len = 52 -- one button: shorter than its hooked ends
+	ns.Skins.paint(D, ns.Skins.BY.petbattle)
+	expect(art._backdrop and art._backdrop.edgeFile:find("UI-Tooltip-Border", 1, true) and not art.tex.sbg._shown,
+		"a one-button dock: the pet battle bar's plain frame, not its strip open at the sides")
+	D.len = len
+	ns.Skins.paint(D, ns.Skins.BY.petbattle)
+	expect(art.tex.sbg._shown and not art._backdrop, "a longer dock: its strip again")
+	SlashCmdList.DOCKSFOREVER("tema arac")
+	expect(db.theme == "vehicle" and art.tex.sbg._tex == "Interface\\Vehicles\\UI-Vehicles-Endcap" and art.tex.stop._shown
+		and art.tex.sbottom._shown and art.tex.side1._tex == art.tex.sbg._tex, "the siege vehicle bar: its steel strip, borders and riveted ends")
+	expect(art:GetWidth() < art:GetHeight() * 1.5 and art.tex.side1._shown and art.tex.side2._shown,
+		"a short dock keeps the riveted ends too: closed at its sides")
+	expect(b.frame._tex == "Interface\\Buttons\\UI-Quickslot2", "with the old button frames")
+	SlashCmdList.DOCKSFOREVER("tema eski bar")
+	expect(db.theme == "oldbar" and b.slotBg._tex == "Interface\\MainMenuBar\\UI-MainMenuBar-Dwarf" and b.slotBg._w > b._w
+		and b.frame._tex == "Interface\\Buttons\\UI-Quickslot2", "the old main bar: each button in its socket from the bar's art")
+	div = nil
+	for _, d in pairs(D.dividers) do if d._shown then div = d end end
+	expect(art.tex.sbg._shown and art.tex.sbg._tex == b.slotBg._tex and div.art[1]._tex == b.slotBg._tex
+		and div.art[1]._h > div._h, "on the bar's stone strip, its stone pillar between the groups")
+	SlashCmdList.DOCKSFOREVER("tema plunderstorm")
+	expect(db.theme == "plunderstorm" and b.frame._atlas == "plunderstorm-actionbar-slot-border" and b.slotBg._w > b._w,
+		"Plunderstorm: its slot border and background")
+	SlashCmdList.DOCKSFOREVER("tema azerite")
+	expect(db.theme == "azerite" and art.tex.tl._atlas == "tooltip-azerite-nineslice-CornerTopLeft" and art.tex.bg._shown,
+		"Azerite: the Azerite tooltip's frame")
+	expect(art._scale == 0.6 and math.abs(art.out - (3 * 0.6 - 3)) < 1e-6,
+		"a thin frame in Forever's box but at its own scale: not made heavy (and its small art coarse) to be as thick")
+	SlashCmdList.DOCKSFOREVER("tema legion")
+	expect(math.abs(art._scale - 6.5 / 24) < 1e-6, "a frame thicker than Forever's made smaller: as thick")
+	SlashCmdList.DOCKSFOREVER("tema maw")
+	expect(db.theme == "maw" and not art.tex.sbg._shown, "the Maw: and the strip is gone")
+	SlashCmdList.DOCKSFOREVER("tema grifon")
+	expect(db.theme == "gryphon" and art.tex.cap1._tex == "Interface\\MainMenuBar\\UI-MainMenuBar-EndCap-Dwarf"
+		and art.tex.cap2._tex == art.tex.cap1._tex, "/docks tema grifon: the old main bar with its gryphons")
+	SlashCmdList.DOCKSFOREVER("tema vehicle")
+	local vehicleCap = art.tex.cap1._layer[1]
+	SlashCmdList.DOCKSFOREVER("tema grifon")
+	expect(art.tex.cap1._layer[1] == "OVERLAY" and art.tex.side1._layer[1] == "BORDER",
+		"the gryphons over the bar's ends, after a look that drew its end caps elsewhere (" .. tostring(vehicleCap) .. ")")
+	SlashCmdList.DOCKSFOREVER("tema horde")
+	expect(art.tex.deco1._atlas == "ui-hud-actionbar-wyvern-left-c60" and art.tex.deco2._atlas == "ui-hud-actionbar-wyvern-right-c60"
+		and math.abs(art.tex.deco1._h - 1.6 * art:GetHeight()) < 0.01 and math.abs(art.tex.deco1._w - art.tex.deco1._h * 240 / 140) < 0.01
+		and art.tex.deco1._pt[1] == "BOTTOMRIGHT" and art.tex.deco1._pt[5] == 0 and art.tex.deco1._pt[4] > 0,
+		"the Horde's war table with WoW Forever's own wyverns from its action bar: 1.6 docks tall, on its bottom edge, over its frame's ends")
+	SlashCmdList.DOCKSFOREVER("tema alliance")
+	expect(art.tex.deco1._atlas == "ui-hud-actionbar-gryphon-left-c60" and art.tex.deco2._atlas == "ui-hud-actionbar-gryphon-right-c60",
+		"the Alliance's with its gryphons")
+	SlashCmdList.DOCKSFOREVER("tema bar")
+	expect(not art.tex.deco1._shown, "the action bar look: no ornaments")
+	SlashCmdList.DOCKSFOREVER("tema maw")
 	-- the dock's menu: a page of looks
 	if DocksForeverMenu and DocksForeverMenu:IsShown() then DocksForeverMenu:Hide() end
 	ns.Dock.toggleMenu(D)
@@ -1638,7 +2198,7 @@ do
 			if r._shown and r.text._text and r.text._text:find(s, 1, true) then return r end
 		end
 	end
-	click(row("Görünüm: The War Within"))
+	click(row("Görünüm: Maw"))
 	click(row(ns.T("Sınıf salonu")))
 	expect(db.theme == "legion" and DocksForeverMenu:IsShown() and row("Garnizon") and row("Venthyr"),
 		"the menu's Look page: every look, a click puts it on")
@@ -1649,8 +2209,12 @@ do
 	O.selectTab(O.LOOKS)
 	local page = O.pages[O.LOOKS]
 	local gold
-	for _, rb in ipairs(page.radios) do if rb.key == "gold" then gold = rb end end
-	expect(page:IsShown() and #page.radios >= 7 and gold, "Settings > Look: the looks in two columns")
+	local shown = 0
+	for _, rb in ipairs(page.radios) do
+		if rb._shown then shown = shown + 1 end
+		if rb.key == "gold" and rb._shown then gold = rb end
+	end
+	expect(page:IsShown() and shown >= 20 and gold, "Settings > Look: every look this client can draw, in two columns")
 	click(gold)
 	expect(db.theme == "gold", "a click on one puts it on")
 	O:Hide()
@@ -1669,7 +2233,7 @@ local function menuRow(s)
 	end
 end
 if DocksForeverMenu:IsShown() then DocksForeverMenu:Hide() end
-expect(ns.Dock.dockCount() == 1 and DocksForeverDock2 == nil, "one dock to start with")
+expect(ns.Dock.dockCount() == 1 and not (DocksForeverDock2 and DocksForeverDock2:IsShown()), "one dock to start with (the trinket bar's gone)")
 ns.Dock.toggleMenu()
 local addRow = menuRow("Yeni dock ekle")
 expect(addRow ~= nil and not menuRow("Raflar"), "the dock's menu: add a dock (no shelves page with one dock)")
@@ -1678,6 +2242,13 @@ click(addRow)
 expect(ns.Dock.dockCount() == 2 and DocksForeverDock2 ~= nil and DocksForeverDock2:IsShown(), "Dock 2 is added and shows")
 expect(DocksForeverDock2._pt[1] == "CENTER" and DocksForeverDock2._strata == "MEDIUM" and DocksForeverDock2._level == 520, "in the middle of the screen, over the action bars too")
 expect(DocksForeverDock2.empty:IsShown() and DocksForeverDock2.empty._parent == DocksForeverDock2, "empty: the addon icon on it")
+expect(db.extra[1].scale == db.scale and DocksForeverDock2._scale == ns.Dock.scale(DocksForeverDock2), "a new dock: the main dock's size")
+ns.Dock.setSize(0.5, DocksForeverDock2)
+expect(DocksForeverDock2._scale == 0.5 and db.extra[1].scale == 0.5 and DocksForeverDock._scale == ns.Dock.scale() and db.scale ~= 0.5,
+	"each dock its own size: Dock 2 smaller, the main dock as it was")
+ns.Dock.setSize(1)
+expect(DocksForeverDock2._scale == 0.5, "the main dock's size (Settings > General) leaves Dock 2's")
+ns.Dock.setSize(1, DocksForeverDock2)
 expect(DocksForeverMenu:IsShown() and DocksForeverMenu.page == "shelves" and DocksForeverMenu.dockAt == DocksForeverDock2,
 	"and its menu opens on the shelves")
 local mountRow = menuRow("Binek:")
@@ -1991,6 +2562,72 @@ do
 	fire("MODIFIER_STATE_CHANGED", "LALT", 0)
 	UIErrorsFrame, mouseFocus, actionSlots[1] = nil, nil, nil
 	known[116], known[205], known[837] = nil, nil, nil
+end
+
+print("-- the action bars kept up to date: new ranks, the best water and potions")
+do
+	SPELLS[116], SPELLS[205], SPELLS[837], SPELLS[7322] = "Frostbolt", "Frostbolt", "Frostbolt", "Frostbolt"
+	SPELL_SUBTEXT[116], SPELL_SUBTEXT[205], SPELL_SUBTEXT[837], SPELL_SUBTEXT[7322] = "Rank 1", "Rank 2", "Rank 3", "Rank 4"
+	known[116], known[205] = true, true
+	local said
+	local print0 = DEFAULT_CHAT_FRAME.AddMessage
+	DEFAULT_CHAT_FRAME.AddMessage = function(self, m, ...) said = m; return print0(self, m, ...) end
+	actionSlots[1], actionSlots[2] = 205, 116 -- Frostbolt at its highest rank, and the rank 1 you chose
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(actionSlots[1] == 205 and actionSlots[2] == 116, "nothing new learned: the bars stay")
+	known[837] = true -- Frostbolt (Rank 3) learned
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(actionSlots[1] == 837 and cursorSpell == nil, "a new rank: the action bar's Frostbolt moves up to it")
+	expect(actionSlots[2] == 116, "the lower rank you chose stays")
+	expect(said and said:find("Frostbolt (Rank 3)", 1, true), "and the chat says what changed")
+	combat = true
+	known[7322] = true -- rank 4, learned in combat
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(actionSlots[1] == 837, "in combat: no change")
+	combat = false
+	fire("PLAYER_REGEN_ENABLED")
+	runTimers()
+	expect(actionSlots[1] == 7322, "after combat: the new rank")
+	known[7322], db.autoRanks = nil, false
+	fire("SPELLS_CHANGED")
+	runTimers()
+	actionSlots[1] = 837
+	known[7322] = true
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(actionSlots[1] == 837, "the setting off: the bars keep their ranks")
+	db.autoRanks = true
+	-- water and potions
+	ITEMS[3928] = { name = "Superior Healing Potion", q = 1, loc = "", spell = 17534, spellName = "Healing Potion", lvl = 35,
+		tip = "Use: Restores 700 to 900 health." }
+	actionSlots[3] = { item = 8766 } -- Morning Glory Dew (level 45); the bags have Conjured Crystal Water (55)
+	actionSlots[4] = { item = 3928 } -- a healing potion you have no more of
+	actionSlots[5] = { item = 8932 } -- Alterac Swiss: as good as the Roasted Quail in the bags
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(actionSlots[3].item == 8079 and cursor == nil, "a better water in the bags: it goes on the action bar")
+	expect(actionSlots[4].item == 13446, "the potion ran out: the best one you have takes its place")
+	expect(actionSlots[5].item == 8932, "food no better than yours: yours stays")
+	db.autoWater = false
+	actionSlots[3] = { item = 8766 }
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(actionSlots[3].item == 8766, "the water setting off: your water stays")
+	db.autoWater = true
+	cursor = 8932 -- you are dragging something
+	fire("BAG_UPDATE", 0)
+	runTimers(1)
+	expect(actionSlots[3].item == 8766 and cursor == 8932, "something on the cursor: hands off")
+	cursor = nil
+	runTimers()
+	expect(actionSlots[3].item == 8079, "and once you let go, the bars are brought up to date")
+	DEFAULT_CHAT_FRAME.AddMessage = print0
+	for i = 1, 5 do actionSlots[i] = nil end
+	known[116], known[205], known[837], known[7322] = nil, nil, nil, nil
+	ITEMS[3928] = nil
 end
 
 print("-- mounts: only the ones your riding lets you ride")

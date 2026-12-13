@@ -499,6 +499,11 @@ function Core.isManaGem(id)
 	return Core.isManaPotion(id) and tipHas(id, ITEM_CONJURED, "conjured item")
 end
 
+-- An item a spell made ("Conjured Item"): a healthstone, a mana gem, conjured water and food.
+function Core.isConjured(id)
+	return tipHas(id, ITEM_CONJURED, "conjured item")
+end
+
 -- Engineering explosives: "Inflicts 300 to 500 Fire damage ... in a 3 yard radius", or a charge that "explodes".
 function Core.isExplosive(id)
 	if not usable(id) then return false end
@@ -782,6 +787,185 @@ function Core.bandages() return bagList(Core.isBandage, ns.MAX_BANDAGES) end
 
 -- The quest item bar: the quest items you use, most used first.
 function Core.questItems() return bagList(Core.isQuestItem, ns.MAX_DRAWER) end
+
+local function questLogIndexById(id)
+	if not id or id <= 0 then return nil end
+	local QL = C_QuestLog
+	if QL and QL.GetLogIndexForQuestID then
+		local okIdx, idx = pcall(QL.GetLogIndexForQuestID, id)
+		if okIdx and not secret(idx) and type(idx) == "number" and idx > 0 then return idx end
+		return nil
+	end
+	local numEntries = _G.GetNumQuestLogEntries
+	if type(numEntries) == "function" and GetQuestLogTitle then
+		local okN, n = pcall(numEntries)
+		if okN and not secret(n) and type(n) == "number" then
+			for i = 1, n do
+				local okT, _, _, _, isHeader, _, _, _, qid = pcall(GetQuestLogTitle, i)
+				if okT and not isHeader and qid == id then return i end
+			end
+		end
+	end
+	return nil
+end
+
+local function questieFocusedQuestId()
+	local q = _G.Questie
+	if type(q) == "table" and type(q.db) == "table" and type(q.db.char) == "table" then
+		local tf = q.db.char.TrackerFocus
+		if not secret(tf) and type(tf) == "number" and tf > 0 then return tf end
+	end
+	return nil
+end
+
+-- The quest you picked: on WoW Forever the focused one (the game's arrow points to it: C_SuperTrack, or Questie
+-- Tracker focus); on Classic Era, Questie Tracker focus else the one selected in the quest log.
+function Core.pickedQuest()
+	local ST = C_SuperTrack
+	local hasSuperTrack = ST and ST.GetSuperTrackedQuestID
+	if hasSuperTrack then
+		local ok, id = pcall(ST.GetSuperTrackedQuestID)
+		if ok and not secret(id) and type(id) == "number" and id > 0 then
+			local idx = questLogIndexById(id)
+			if idx then return idx, id end
+		end
+	end
+	local qf = questieFocusedQuestId()
+	if qf then
+		local idx = questLogIndexById(qf)
+		if idx then return idx, qf end
+	end
+	if hasSuperTrack then return end
+	local idx = GetQuestLogSelection and GetQuestLogSelection()
+	if secret(idx) or type(idx) ~= "number" or idx <= 0 or not GetQuestLogTitle then return end
+	local _, _, _, isHeader, _, _, _, id = GetQuestLogTitle(idx)
+	if isHeader then return end
+	return idx, id
+end
+
+-- What the quest log says about quest idx (id): its title, text and objectives, in lower case.
+local function questWords(idx, id)
+	local parts = {}
+	local function add(v) if type(v) == "string" and not secret(v) then parts[#parts + 1] = v end end
+	local QL = C_QuestLog
+	if GetQuestLogTitle then pcall(function() add((GetQuestLogTitle(idx))) end) end
+	if id and QL and QL.GetTitleForQuestID then pcall(function() add(QL.GetTitleForQuestID(id)) end) end
+	if GetQuestLogQuestText then
+		pcall(function()
+			local text, objectives
+			local wm = _G.WorldMapFrame
+			local mapOpen = wm and wm.IsShown and wm:IsShown()
+			if id and QL and QL.SetSelectedQuest and QL.GetSelectedQuest
+				and not (InCombatLockdown and InCombatLockdown()) and not mapOpen then
+				local prev = QL.GetSelectedQuest()
+				if prev ~= id then
+					QL.SetSelectedQuest(id)
+					text, objectives = GetQuestLogQuestText(idx)
+					if prev and prev > 0 then QL.SetSelectedQuest(prev) end
+				else
+					text, objectives = GetQuestLogQuestText(idx)
+				end
+			else
+				text, objectives = GetQuestLogQuestText(idx)
+			end
+			add(text)
+			add(objectives)
+		end)
+	end
+	if id and QL and QL.GetQuestObjectives then
+		pcall(function()
+			for _, o in ipairs(QL.GetQuestObjectives(id) or {}) do add(type(o) == "table" and o.text) end
+		end)
+	elseif GetNumQuestLeaderBoards and GetQuestLogLeaderBoard then
+		pcall(function()
+			for i = 1, GetNumQuestLeaderBoards(idx) or 0 do add((GetQuestLogLeaderBoard(i, idx))) end
+		end)
+	end
+	return table.concat(parts, "\n"):lower()
+end
+
+-- Usable (clickable Use:) item linked to a quest in Questie's database (never passive turn-in drops, gear, or quest starters).
+local function isUsableQuestDbItem(item)
+	if type(item) ~= "number" or item <= 0 or Core.count(item) <= 0 then return false end
+	if not Core.itemSpell(item) then return false end
+	local _, _, loc = Core.itemInfo(item)
+	if isGear(loc) then return false end
+	if tipHas(item, ITEM_STARTS_QUEST, "this item begins a quest", "craftsman's writ", "pending crafting order") then
+		return false
+	end
+	return true
+end
+
+-- Optional runtime interop with Questie DB (finds Classic/Vanilla quest items like Horn of Hatetalon that
+-- Blizzard's GetQuestLogSpecialItemInfo does not populate and whose name may not appear in objective lines).
+local function addQuestieDbQuestItems(id, add)
+	if not id or id <= 0 then return end
+	local loader = _G.QuestieLoader
+	if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return end
+	local okDB, QDB = pcall(loader.ImportModule, loader, "QuestieDB")
+	if not okDB or type(QDB) ~= "table" or type(QDB.QueryQuestSingle) ~= "function" then return end
+
+	local function tryItem(iid)
+		if isUsableQuestDbItem(iid) then add(iid) end
+	end
+
+	local okS, srcId = pcall(QDB.QueryQuestSingle, id, "sourceItemId")
+	if okS and type(srcId) == "number" then tryItem(srcId) end
+
+	local okR, reqItems = pcall(QDB.QueryQuestSingle, id, "requiredSourceItems")
+	if okR and type(reqItems) == "table" then
+		for _, iid in pairs(reqItems) do tryItem(iid) end
+	end
+
+	local okO, objs = pcall(QDB.QueryQuestSingle, id, "objectives")
+	if okO and type(objs) == "table" and type(objs[3]) == "table" then
+		for _, entry in ipairs(objs[3]) do
+			if type(entry) == "table" and type(entry[1]) == "number" then tryItem(entry[1]) end
+		end
+	end
+end
+
+-- The quest bar holds the items of the quest you picked (Core.pickedQuest): the one the game gives it (the button by
+-- it in the game's quest tracker: GetQuestLogSpecialItemInfo), optional Questie DB usable items (sourceItemId /
+-- requiredSourceItems), then the quest items in your bags whose name the quest's text gives. None picked: hides.
+function Core.pickedQuestItems()
+	local idx, id = Core.pickedQuest()
+	if not idx then return {} end
+	local out, seen = {}, {}
+	local function add(item)
+		if item and not seen[item] and Core.count(item) > 0 then
+			seen[item] = true
+			out[#out + 1] = item
+		end
+	end
+	if GetQuestLogSpecialItemInfo then
+		local ok, link = pcall(GetQuestLogSpecialItemInfo, idx)
+		if ok and type(link) == "string" and not secret(link) then add(tonumber(link:match("item:(%d+)"))) end
+	end
+	addQuestieDbQuestItems(id, add)
+	local words = questWords(idx, id)
+	if words ~= "" then
+		for _, item in ipairs(Core.questItems()) do
+			local name = Core.itemInfo(item)
+			if type(name) == "string" and name ~= "" and not secret(name) and words:find(name:lower(), 1, true) then add(item) end
+		end
+	end
+	return out
+end
+
+-- Another quest picked (or its items changed): the quest bar is laid out again, once, when what it holds changes.
+local pickedKey, pickQueued
+function Core.questPicked()
+	if pickQueued or not db then return end
+	pickQueued = true
+	C_Timer.After(0.1, function()
+		pickQueued = false
+		local key = table.concat(Core.pickedQuestItems(), ",")
+		if key == pickedKey then return end
+		pickedKey = key
+		ns.Dock.relayout()
+	end)
+end
 
 -- Items that pass test, the highest required level first (the best one), then bag order.
 local function bestFirst(test)
@@ -1210,6 +1394,14 @@ local pendingSwap = {} -- [slot] = itemID
 
 function Core.pending(slot) return pendingSwap[slot] end
 
+-- The slot a trinket from the bags waits for (to be put on after combat), or nil.
+function Core.pendingItem(id)
+	for slot, x in pairs(pendingSwap) do
+		if x == id then return slot end
+	end
+	return nil
+end
+
 function Core.equip(id, slot)
 	if not (id and slot) then return end
 	if InCombatLockdown() or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
@@ -1278,6 +1470,7 @@ local function queueScan()
 		Core.tipPending = false
 		Core.scan()
 		ns.Dock.relayout()
+		if ns.Ranks and ns.Ranks.queue then ns.Ranks.queue() end -- the game's action bars, up to date
 		if not Core.tipPending then
 			textRetries = 0
 		elseif textRetries < 10 then
@@ -1336,6 +1529,27 @@ local function start()
 	on("PLAYER_UNGHOST", Core.applyPending)
 	on("PLAYER_ALIVE", Core.applyPending)
 	on("UPDATE_BINDINGS", function() ns.Dock.updateKeys() end)
+	-- the quest bar: the picked quest's items (WoW Forever: focused; Classic Era: Questie focus / selected in log)
+	on("SUPER_TRACKING_CHANGED", Core.questPicked)
+	on("QUEST_LOG_UPDATE", Core.questPicked)
+	if hooksecurefunc and type(SelectQuestLogEntry) == "function" then hooksecurefunc("SelectQuestLogEntry", Core.questPicked) end
+	local questieFocusHooked
+	local function hookQuestieFocus()
+		if questieFocusHooked or not hooksecurefunc then return end
+		local loader = _G.QuestieLoader
+		if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return end
+		local okTU, TU = pcall(loader.ImportModule, loader, "TrackerUtils")
+		if not okTU or type(TU) ~= "table" then return end
+		questieFocusHooked = true
+		if type(TU.FocusQuest) == "function" then hooksecurefunc(TU, "FocusQuest", Core.questPicked) end
+		if type(TU.UnFocus) == "function" then hooksecurefunc(TU, "UnFocus", Core.questPicked) end
+	end
+	hookQuestieFocus()
+	-- Questie finishes loading its DB asynchronously after login: retry once so a quest already focused on /reload appears
+	C_Timer.After(1.5, function()
+		hookQuestieFocus()
+		Core.questPicked()
+	end)
 	local function blocked(event, addon, fn)
 		if addon ~= ADDON then return end
 		log("BLOCKED (" .. event .. "): " .. tostring(fn))
@@ -1394,13 +1608,10 @@ SlashCmdList.DOCKSFOREVER = function(input)
 		ns.Dock.setHidden(false)
 	elseif cmd == "hide" or cmd == "gizle" then
 		ns.Dock.setHidden(true)
-	elseif cmd == "scale" or cmd == "boyut" then
+	elseif cmd == "scale" or cmd == "boyut" then -- a share of the action bar's buttons: 85 or 0.85
 		local v = tonumber(rest)
-		if v then
-			db.scale = math.max(0.5, math.min(2, v))
-			ns.Dock.relayout()
-		end
-		Print(L("Boyut: ", "Size: ") .. db.scale)
+		if v then ns.Dock.setSize(v > 2 and v / 100 or v) end
+		Print(ns.Dock.sizeName())
 	elseif cmd == "reset" then
 		ns.Dock.resetPlaces()
 	elseif cmd == "top" or cmd == "liste" then

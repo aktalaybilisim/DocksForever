@@ -34,6 +34,8 @@ local Parser = ns.Parser
 local Core, db
 
 local SIZE, GAP, GROUP_GAP, PAD, LABEL_H = 36, 4, 12, 8, 14
+-- the buttons' middle from a dock's bottom edge, the padding and the buttons' size (Skins.lua: what it draws by them)
+ns.Skins.mid, ns.Skins.pad, ns.Skins.size = PAD + SIZE / 2, PAD, SIZE
 local CORNER = 16      -- the drawer button on a slot's corner
 local LINE_GAP = GAP   -- between two lines of buttons on the dock (rows; columns when vertical): an even grid
 local POP_PAD = 6      -- inside a popup, around its buttons
@@ -296,7 +298,9 @@ end
 local panels = {}
 local function paintPanel(f)
 	local c = theme()
-	-- an era's frame (Skins.lua) in a child frame under f: f's own backdrop, bevel and heavy frame hidden
+	-- an era's frame (Skins.lua) in a child frame under f: f's own backdrop, bevel and heavy frame hidden; framed like
+	-- WoW Forever's own frame where the game has it (Skins.FIT)
+	ns.Skins.fitOn = hasHeavy()
 	if ns.Skins.paint(f, c) then
 		if f.SetBackdropColor then f:SetBackdropColor(0, 0, 0, 0) end
 		if f.SetBackdropBorderColor then f:SetBackdropBorderColor(0, 0, 0, 0) end
@@ -715,11 +719,13 @@ local function trinketReady(slot)
 end
 
 -- The trinket on the dock: the slot you put there (Shift + drag), else the first with a Use:, else the first slot.
+-- One put on from the drawer does not take the dock's place (Dock.heldTrinket, until a reload): it stays where it was.
 local function mainTrinketSlot()
 	local withUse
+	local want = db.mainTrinket or Dock.heldTrinket
 	for _, slot in ipairs(ns.TRINKET_SLOTS) do
 		local id = Core.equippedTrinket(slot)
-		if id and slot == db.mainTrinket then return slot end
+		if id and slot == want then return slot end
 		if id and Core.itemSpell(id) then withUse = withUse or slot end
 	end
 	return withUse or ns.TRINKET_SLOTS[1]
@@ -769,7 +775,8 @@ local function copySlotFrame(name)
 	local cx, cy = src:GetCenter()
 	local tx, ty = tex:GetCenter()
 	if cx and tx then dx, dy = (tx - cx) / bw, (ty - cy) / bh end
-	return { atlas = atlas, w = w / bw, h = (h or w) / bh, dx = dx, dy = dy, source = name }
+	-- vis: how much of the art's width its frame fills (the bag slot's: 89 of 92 px)
+	return { atlas = atlas, w = w / bw, h = (h or w) / bh, dx = dx, dy = dy, source = name, vis = 89 / 92 }
 end
 
 -- The rest of the game's button (its action bars'): the slot art behind the icon, the hover light (also its "on"
@@ -781,7 +788,7 @@ local function findSkin()
 	if skin ~= nil then return skin or nil end
 	skin = copySlotFrame("CharacterBag0Slot") or copySlotFrame("MainMenuBarBackpackButton") or false
 	if not skin and atlasExists("UI-HUD-ActionBar-IconFrame") then
-		skin = { atlas = "UI-HUD-ActionBar-IconFrame", w = 1, h = 1, dx = 0, dy = 0, source = "ActionButton" }
+		skin = { atlas = "UI-HUD-ActionBar-IconFrame", w = 1, h = 1, dx = 0, dy = 0, source = "ActionButton", vis = 44 / 46 }
 	end
 	if skin then
 		for k, atlas in pairs(PARTS) do
@@ -796,7 +803,20 @@ function Dock.buttonSkin(c)
 	if c.button == "slot" then return findSkin() end
 	if c.button == "bar" then return ns.Skins.barButton() end
 	if c.button == "classic" then return ns.Skins.classicButton() end
+	if c.button == "socket" then return ns.Skins.socketButton() end
+	if c.button == "plunder" then return ns.Skins.plunderButton() end
 	return nil
+end
+
+-- A framed look's button as WoW Forever's own (Skins.FIT for the frames): its frame as large as Forever's bag slot
+-- frame, its icon showing as much as Forever's (masked, the middle ICON_WINDOW of the button shows). The factor for
+-- the look's frame; 1: its own size (Forever, the strips, a client without Forever's frame).
+Dock.ICON_WINDOW = 0.63 -- the action bars' icon mask stretched over the icon: its opening, 40 of its 64 px
+function Dock.buttonFit(c, s)
+	if not s or c.button == "slot" or not c.frame or c.frame.strip then return 1 end
+	local f = findSkin()
+	if not (f and f.w and s.w and s.w > 0) then return 1 end
+	return (f.w * (f.vis or 1)) / (s.w * (s.vis or 1))
 end
 
 -- The rim: bronze (lit from the top in the "forever" look), gold while the button is active (Auto Shot on...).
@@ -823,6 +843,8 @@ end
 local function paintButton(b)
 	local c = theme()
 	local s = Dock.buttonSkin(c)
+	local k = Dock.buttonFit(c, s)
+	local square = k ~= 1 and s and not s.mask -- square icons, cut to Forever's window
 	b.icon:ClearAllPoints()
 	b.slotBg:ClearAllPoints()
 	if s then
@@ -837,15 +859,32 @@ local function paintButton(b)
 		local w, h = b:GetSize()
 		w, h = w or SIZE, h or SIZE
 		b.frame:ClearAllPoints()
-		b.frame:SetPoint("CENTER", b, "CENTER", s.dx * w, s.dy * h)
-		b.frame:SetSize(s.w * w, s.h * h)
+		b.frame:SetPoint("CENTER", b, "CENTER", s.dx * w * k, s.dy * h * k)
+		b.frame:SetSize(s.w * w * k, s.h * h * k)
 		b.frame:Show()
 		b.edge:Hide()
 		b.rim:Hide()
 		-- like the game's buttons: the icon fills the slot under the frame, corners masked, the slot art behind it
-		b.icon:SetAllPoints(b)
-		b.slotBg:SetAllPoints(b)
-		if setAtlas(b.slotBg, s.slot) then
+		if square then
+			b.icon:SetPoint("CENTER", b, "CENTER", 0, 0)
+			b.icon:SetSize(w * Dock.ICON_WINDOW, h * Dock.ICON_WINDOW)
+		else
+			b.icon:SetAllPoints(b)
+		end
+		if s.slotW then -- a slot larger than the button (the old main bar's socket, Plunderstorm's)
+			b.slotBg:SetPoint("CENTER", b, "CENTER", (s.slotDx or 0) * w * k, (s.slotDy or 0) * h * k)
+			b.slotBg:SetSize(s.slotW * w * k, s.slotH * h * k)
+		elseif k ~= 1 then -- under the smaller frame
+			b.slotBg:SetPoint("CENTER", b, "CENTER", 0, 0)
+			b.slotBg:SetSize(w * k, h * k)
+		else
+			b.slotBg:SetAllPoints(b)
+		end
+		if s.slotFile then
+			b.slotBg:SetTexture(s.slotFile)
+			b.slotBg:SetTexCoord(s.slotCoords[1], s.slotCoords[2], s.slotCoords[3], s.slotCoords[4])
+			b.slotBg:SetVertexColor(1, 1, 1, 1)
+		elseif setAtlas(b.slotBg, s.slot) then
 			b.slotBg:SetVertexColor(1, 1, 1, 1)
 		else
 			b.slotBg:SetColorTexture(c.slot[1], c.slot[2], c.slot[3], 1)
@@ -890,7 +929,14 @@ local function paintButton(b)
 		b.activeTex:SetTexCoord(0, 1, 0, 1)
 	end
 	if not b.keepCoords then
-		if b.masked then b.icon:SetTexCoord(0, 1, 0, 1) else b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93) end
+		local cut = (1 - Dock.ICON_WINDOW) / 2
+		if b.masked then
+			b.icon:SetTexCoord(0, 1, 0, 1)
+		elseif square then -- the part of the icon Forever's mask shows
+			b.icon:SetTexCoord(cut, 1 - cut, cut, 1 - cut)
+		else
+			b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		end
 	end
 	b.skinned = s ~= nil
 	b.rimKey = nil
@@ -1015,6 +1061,8 @@ local function assign(b, e, opts)
 	if e.slot then
 		b:SetAttribute("type1", "item")
 		b:SetAttribute("item1", tostring(e.slot))
+	elseif e.bagTrinket then -- a trinket in the bags: nothing secure, a click puts it on (Dock.trinketClick)
+		return
 	elseif e.item and opts.feed then
 		b:SetAttribute("type1", "macro")
 		b:SetAttribute("macrotext1", "/cast " .. (Core.spellName(ns.FEED_PET) or "Feed Pet") .. "\n/use item:" .. e.item)
@@ -1121,7 +1169,7 @@ local function entryInfo(e)
 	elseif e.item then
 		local s, d, en
 		if Core.itemCooldown then s, d, en = Core.itemCooldown(e.item) end
-		return select(4, Core.itemInfo(e.item)), Core.count(e.item), s, d, en
+		return select(4, Core.itemInfo(e.item)), (not e.bagTrinket) and Core.count(e.item) or nil, s, d, en
 	elseif e.spell then
 		local s, d, en = Core.spellCooldown(e.spell)
 		return Core.spellIcon(e.spell), nil, s, d, en
@@ -1412,6 +1460,7 @@ end
 
 local function makePop(name)
 	local pop = CreateFrame("Frame", name, dock, BD)
+	pop.skinPad = POP_PAD
 	panel(pop)
 	pop:SetFrameStrata(STRATA)
 	pop:SetFrameLevel((dock:GetFrameLevel() or 1) + 10)
@@ -1591,7 +1640,8 @@ local function popClick(self, button, down)
 	if down then return end
 	if button == "RightButton" then
 		onRight(self, IsShiftKeyDown())
-	elseif button == "LeftButton" and self.group and self.group.autoClose and not IsShiftKeyDown() then
+	elseif button == "LeftButton" and self.group and self.group.autoClose and not IsShiftKeyDown()
+		and not (self.entry and self.entry.bagTrinket) then -- (one put on stays open: the next click uses it)
 		-- used: the drawer closes a moment later (in combat the game's 15 seconds close it)
 		if not InCombatLockdown() and self.drawerPop:IsShown() then closeLater(self.drawerPop, 1) end
 	end
@@ -1667,7 +1717,10 @@ end
 local function tipOwner(b)
 	local where = db and db.tipPos or "left"
 	if where == "button" or not GameTooltip_SetDefaultAnchor then
-		GameTooltip:SetOwner(b, "ANCHOR_TOPRIGHT")
+		-- over the button, clear of its drawer's tab (the totem bar's: on the slot's top edge while the mouse is on it)
+		local g, D = b.group, b.dockAt or dock
+		local tab = g and b.kind == "main" and g.toggle and g.toggle.edgeOn and D and D.away == "UP"
+		GameTooltip:SetOwner(b, "ANCHOR_TOPRIGHT", 0, tab and 12 or 0)
 		return
 	end
 	GameTooltip_SetDefaultAnchor(GameTooltip, b)
@@ -1704,6 +1757,10 @@ local function drawerTip(b, g)
 			local id = Core.equippedTrinket(slot)
 			local state, r, gg, bb = trinketState(slot)
 			GameTooltip:AddDoubleLine((id and Core.itemInfo(id)) or T(L("Yuva ", "Slot ") .. slot), T(state), 1, 1, 1, r, gg, bb)
+		end
+		if #Core.bagTrinkets() > 0 then
+			tipLine(L("Çantandaki trinketler de içinde: tıkla, takılsın; bir tık daha, kullanılsın.",
+				"Your bags' trinkets are in it too: a click puts one on, the next uses it."), 0.7, 0.7, 0.7)
 		end
 	elseif g.key == "food" then
 		tipLine(L("Buff veren yemek: ", "Buff food: ") .. total(g))
@@ -1786,6 +1843,9 @@ local function itemHints(b, g, e)
 		else
 			tipLine(L("Bütün scroll buff'ları üstünde.", "Every scroll buff is on you."), 0.4, 1, 0.4)
 		end
+	elseif key == "trinket" and e and e.bagTrinket then
+		Dock.bagTrinketTip(e)
+		orderHint()
 	elseif key == "trinket" then
 		tipLine(L("Sol tık: kullan", "Left click: use"))
 		if #Core.bagTrinkets() > 0 then
@@ -2028,7 +2088,14 @@ local function menuButton(name, parent, size, onClick, hint)
 	return b
 end
 
--- Lays menu buttons out in rows under the title; returns the menu's size.
+-- How wide a menu must be for its whole title (10 px each side), and never narrower than 120.
+function Dock.titleRoom(f)
+	local t, w = f.title, nil
+	if t.GetUnboundedStringWidth then w = t:GetUnboundedStringWidth() elseif t.GetStringWidth then w = t:GetStringWidth() end
+	return math.max(120, (type(w) == "number" and w or 0) + 20)
+end
+
+-- Lays menu buttons out in rows under the title; returns the menu's size (as wide as the title or the buttons need).
 local function menuGrid(f, list, buttons, make, per)
 	local size = 32
 	for i, id in ipairs(list) do
@@ -2051,7 +2118,7 @@ local function menuGrid(f, list, buttons, make, per)
 	for i = #list + 1, #buttons do buttons[i]:Hide() end
 	local cols = math.max(1, math.min(per, #list))
 	local rows = #list > 0 and math.ceil(#list / per) or 0
-	return math.max(220, 20 + cols * (size + 6) - 6), 40 + rows * (size + 6)
+	return math.max(Dock.titleRoom(f), 20 + cols * (size + 6) - 6), 40 + rows * (size + 6)
 end
 
 -- One of the dock's menus at a time (the trinket swap menu, the add menu, the dock's menu, the Settings window): they
@@ -2113,6 +2180,12 @@ end
 -- ---------------------------------------------------------------------------------------------
 -- Add menu (right click on the dock): the usable items in your bags that the dock does not reach yet
 
+-- what else adds to the dock and takes off it: in the tooltips (over the menu and its buttons), not a line in the menu
+function Dock.addHint()
+	return L("Eşya ya da büyü sürükleyip dock'a bırakmak da olur. Çıkarmak: Shift + sağ tık.",
+		"Dragging an item or a spell onto the dock works too. Remove: Shift + right click.")
+end
+
 local function refreshAddMenu()
 	if not addMenu then return end
 	local list = Core.addable(favIds)
@@ -2127,20 +2200,23 @@ local function refreshAddMenu()
 		end, function(self)
 			tipLine(L("Tıkla: dock'a ekle", "Click: add to the dock"), 1, 0.82, 0)
 			tipLine(L("Kullanım: ", "Used: ") .. (db.uses[self.itemID] or 0) .. L(" kez", " times"), 0.75, 0.75, 0.75)
+			tipLine(Dock.addHint(), 0.6, 0.6, 0.6)
 		end)
 	end, 6)
-	addMenu.hint:SetWidth(w - 20)
-	addMenu:SetSize(w, h + 30)
+	addMenu:SetSize(w, h)
 end
 
 -- owner: what was clicked (it opens next to that one's dock)
 function Dock.toggleAddMenu(owner)
 	if not addMenu then
 		addMenu = menuFrame("DocksForeverAddMenu")
-		addMenu.hint = text(addMenu, 10, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
-		addMenu.hint:SetPoint("BOTTOMLEFT", addMenu, "BOTTOMLEFT", 10, 8)
-		setText(addMenu.hint, L("Eşya ya da büyü sürükleyip bırakmak da olur. Çıkarmak: Shift + sağ tık.",
-			"Dragging an item or a spell onto the dock works too. Remove: Shift + right click."))
+		addMenu:EnableMouse(true)
+		addMenu:SetScript("OnEnter", function(self)
+			tipOwner(self)
+			tipLine(Dock.addHint(), 1, 0.82, 0)
+			GameTooltip:Show()
+		end)
+		addMenu:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
 	if addMenu:IsShown() then
 		addMenu:Hide()
@@ -2198,23 +2274,201 @@ end
 -- A popup group's buttons: the entries on them. Where they sit is set once the dock is laid out (layoutColumn).
 local function fillColumn(g, entries, opts)
 	wipe(g.list)
-	local want -- a static group (trinkets): each button keeps its slot; the ones whose slot is in entries show
-	if g.static then
-		want = {}
-		for _, e in ipairs(entries) do want[e.slot] = true end
-	end
 	for i, b in ipairs(g.buttons) do
 		b:Hide()
-		if not want then assign(b, entries[i], opts) end
-		local on
-		if want then on = b.entry ~= nil and want[b.entry.slot] else on = entries[i] ~= nil end
-		if on then
+		assign(b, entries[i], opts)
+		if entries[i] ~= nil then
 			b:Show()
 			shown[#shown + 1] = b
 			g.list[#g.list + 1] = b
 		end
 	end
 	g.count = #g.list
+end
+
+-- ---------------------------------------------------------------------------------------------
+-- Trinkets: the drawer holds the other equipped trinket and the ones in your bags. A click on one from the bags puts
+-- it on; it stays where it is (each trinket has its place: db.trinketOrder), so the next click on it uses it. The
+-- trinket bar (Settings > Drawers): all of them side by side on a dock of their own.
+
+-- The trinkets in the drawer, in their order: the equipped ones but skip (the one on the dock; false: all), then the
+-- ones in the bags. An empty slot shows only when the bags have none to put in it.
+function Dock.trinketEntries(skip)
+	local list, bags = {}, Core.bagTrinkets()
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do
+		if slot ~= skip and (Core.equippedTrinket(slot) or #bags == 0) then list[#list + 1] = { slot = slot } end
+	end
+	for i, id in ipairs(bags) do
+		if i <= ns.MAX_BAG_TRINKETS then list[#list + 1] = { item = id, bagTrinket = true } end
+	end
+	if type(db.trinketOrder) ~= "table" then db.trinketOrder = {} end
+	local order, pos, have = db.trinketOrder, {}, {}
+	for i, id in ipairs(order) do pos[id] = pos[id] or i end
+	for i, e in ipairs(list) do -- a new one goes after the others
+		local id = e.slot and Core.equippedTrinket(e.slot) or e.item
+		e.n = i
+		if id then
+			have[id] = true
+			if not pos[id] then
+				order[#order + 1] = id
+				pos[id] = #order
+			end
+		end
+		e.at = id and pos[id] or math.huge
+	end
+	table.sort(list, function(a, b)
+		if a.at ~= b.at then return a.at < b.at end
+		return a.n < b.n
+	end)
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do
+		local id = Core.equippedTrinket(slot)
+		if id then have[id] = true end
+	end
+	-- the list stays short: the oldest ones you no longer have go
+	local i = 1
+	while #order > 40 and i <= #order do
+		if have[order[i]] then i = i + 1 else table.remove(order, i) end
+	end
+	return list
+end
+
+-- The trinket buttons for entries: a slot's on its own button (its key binding), one from the bags on the next free one.
+function Dock.fillTrinkets(g, entries)
+	wipe(g.list)
+	local nSlots, bagN = #ns.TRINKET_SLOTS, 0
+	for _, b in ipairs(g.buttons) do
+		b:Hide()
+		-- in the drawer (back from the trinket bar, where they sat on the dock)
+		if not g.inline and b:GetParent() ~= g.pop then b:SetParent(g.pop) end
+	end
+	for _, e in ipairs(entries) do
+		local b
+		if e.slot then
+			for i = 1, nSlots do
+				if g.buttons[i].entry and g.buttons[i].entry.slot == e.slot then b = g.buttons[i] end
+			end
+		else
+			bagN = bagN + 1
+			b = g.buttons[nSlots + bagN]
+			if b then assign(b, e) end
+		end
+		if b then
+			if not g.inline then
+				b:Show()
+				shown[#shown + 1] = b
+			end
+			g.list[#g.list + 1] = b
+		end
+	end
+	for i = nSlots + bagN + 1, #g.buttons do assign(g.buttons[i], nil) end
+	g.count = #g.list
+end
+
+-- The trinket bar: on (Settings > Drawers) and its dock not minimized (the toolbox has the slot with its drawer).
+function Dock.trinketBarOn()
+	if not db.trinketBar then return false end
+	local D = docks[Dock.homeOf("trinket")]
+	return not (D and D.cfg and D.cfg.collapsed)
+end
+
+-- Where a trinket from the bags goes: an empty slot; else the one not on the dock (right: the one on the dock).
+function Dock.trinketTarget(right)
+	local main = mainTrinketSlot()
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do
+		if not Core.equippedTrinket(slot) then return slot end
+	end
+	if right then return main end
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do
+		if slot ~= main then return slot end
+	end
+	return main
+end
+
+-- A click on a trinket from the bags: put on (in combat: after it). The one on the dock stays there.
+function Dock.trinketClick(b, button, down)
+	if down or IsShiftKeyDown() or not (b.entry and b.entry.bagTrinket) then return end
+	if button ~= "LeftButton" and button ~= "RightButton" then return end
+	local slot = Dock.trinketTarget(button == "RightButton")
+	if not slot then return end
+	Dock.heldTrinket = mainTrinketSlot()
+	Core.equip(b.entry.item, slot)
+	if GameTooltip:IsOwned(b) then showTip(b) end
+end
+
+function Dock.bagTrinketTip(e)
+	local function slotName(slot)
+		local id = Core.equippedTrinket(slot)
+		return id and (Core.itemInfo(id) or ("item " .. id))
+	end
+	local left, right = Dock.trinketTarget(false), Dock.trinketTarget(true)
+	local was = slotName(left)
+	tipLine(was and L("Sol tık: tak (yerine: ", "Left click: put it on (in place of ") .. was .. ")"
+		or L("Sol tık: boş yuvaya tak", "Left click: put it in the empty slot"), 1, 0.82, 0)
+	if right ~= left and slotName(right) then
+		tipLine(L("Sağ tık: tak (yerine: ", "Right click: put it on (in place of ") .. slotName(right) .. ")", 1, 0.82, 0)
+	end
+	if Core.itemSpell(e.item) then
+		tipLine(L("Takılınca bir tık daha: kullan", "Once it is on, click it again to use it"), 0.7, 0.7, 0.7)
+	end
+	local p = Core.pendingItem(e.item)
+	if p then
+		tipLine(L("Savaş bitince takılacak: yuva ", "Equips after combat: slot ") .. p, 1, 0.6, 0.2)
+	elseif InCombatLockdown() then
+		tipLine(L("Savaştasın: savaş bitince takılır.", "In combat: equips after combat."), 1, 0.6, 0.2)
+	end
+end
+
+-- Shift + drag in the trinket drawer: each keeps its new place. Onto the slot on the dock: that one goes on the dock
+-- (one from the bags is put on there).
+function Dock.saveTrinketOrder(list)
+	local first = list[1] and list[1].entry
+	if not G.trinket.inline and first then
+		if first.slot then
+			db.mainTrinket = first.slot
+		elseif first.bagTrinket then
+			Core.equip(first.item, mainTrinketSlot())
+		end
+	end
+	local ids, seen = {}, {}
+	for _, x in ipairs(list) do
+		local e = x.entry
+		local id = e and (e.slot and Core.equippedTrinket(e.slot) or e.item)
+		if id and not seen[id] then ids[#ids + 1], seen[id] = id, true end
+	end
+	for _, id in ipairs(type(db.trinketOrder) == "table" and db.trinketOrder or {}) do
+		if not seen[id] then ids[#ids + 1], seen[id] = id, true end
+	end
+	db.trinketOrder = ids
+end
+
+-- Settings > Drawers: the trinket bar. On: the trinkets go to a dock of their own (a new one, in the middle of the
+-- screen) and sit side by side; off: back in their drawer on the main dock (their dock goes when nothing else is on it).
+function Dock.setTrinketBar(on)
+	if InCombatLockdown() then
+		sayOnScreen(L("Savaştayken olmaz", "Not in combat"))
+		return
+	end
+	db.trinketBar = on and true or false
+	local at = Dock.homeOf("trinket")
+	if on and at == 1 and Dock.dockCount() < Dock.MAX_DOCKS then
+		if type(db.extra) ~= "table" then db.extra = {} end
+		db.extra[#db.extra + 1] = {}
+		if type(db.home) ~= "table" then db.home = {} end
+		db.home.trinket = Dock.dockCount()
+		Dock.place()
+		Core.Print(L("Trinket barı ekranın ortasında: Alt + sürükle ile yerine taşı.", "The trinket bar is in the middle of the screen: Alt + drag it where you want it."))
+	elseif not on and at > 1 then
+		local alone = true
+		for _, key in ipairs(Dock.SHELVES) do
+			if key ~= "trinket" and Dock.homeOf(key) == at then alone = false end
+		end
+		if alone then
+			Dock.removeDock(at)
+			return
+		end
+		db.home.trinket = nil
+	end
+	Dock.relayout()
 end
 
 -- A drawer's buttons away from the dock, in lines of PER_LINE. Returns how many.
@@ -2371,6 +2625,7 @@ function Dock.syncDocks()
 	dock.cfg = db
 	for n = 2, math.max(#docks, 1 + #extra) do
 		local C = type(extra[n - 1]) == "table" and extra[n - 1] or nil
+		if C and C.scale == nil then C.scale = db.scale or 1 end -- its own size from now on: the main dock's
 		if C and not docks[n] then Dock.makeDock(n) end
 		if docks[n] then docks[n].cfg = C end
 	end
@@ -2383,10 +2638,36 @@ function Dock.showDocks()
 end
 
 -- Each character's own places of the bars (db.places[character]): pos (the main dock), questPos (the quest bar) and
--- extra[n - 1] (dock n). A character seen for the first time starts where the bars were before 0.2.4, when every
--- character shared one place (db.pos, db.questPos, db.extra[n - 1].pos).
+-- extra[n - 1] (dock n), and layouts[name] the same for one of the game's Edit Mode layouts (a bar never moved while
+-- that layout was in use sits at its place outside of it). A character seen for the first time starts where the bars
+-- were before 0.2.4, when every character shared one place (db.pos, db.questPos, db.extra[n - 1].pos).
+-- A place is { point, relativePoint, x, y } with x and y in UIParent's units, so a bar stays on the same spot of the
+-- screen at every size (db.placeUnits = 2). Before 0.2.7 they were in the bar's own (scaled) units: Dock.convertPlaces.
 function Dock.copyPos(p)
 	if type(p) == "table" and p[1] then return { p[1], p[2], p[3], p[4] } end
+end
+
+-- The old places, in the bars' own units at the size of that time, turned once into UIParent's (at the size now: the
+-- one they sit at on the screen).
+function Dock.convertPlaces()
+	if db.placeUnits == 2 then return end
+	local s = Dock.scale()
+	local function conv(p)
+		if type(p) == "table" and p[1] then p[3], p[4] = (tonumber(p[3]) or 0) * s, (tonumber(p[4]) or 0) * s end
+	end
+	conv(db.pos)
+	conv(db.questPos)
+	for _, C in ipairs(type(db.extra) == "table" and db.extra or {}) do
+		if type(C) == "table" then conv(C.pos) end
+	end
+	for _, P in pairs(type(db.places) == "table" and db.places or {}) do
+		if type(P) == "table" then
+			conv(P.pos)
+			conv(P.questPos)
+			for _, p in pairs(type(P.extra) == "table" and P.extra or {}) do conv(p) end
+		end
+	end
+	db.placeUnits = 2
 end
 
 function Dock.places()
@@ -2404,16 +2685,90 @@ function Dock.places()
 	return P
 end
 
--- n: a dock's number, or "quest" (the quest bar)
-function Dock.posOf(n)
-	local P = Dock.places()
-	if n == "quest" then return P.questPos elseif n == 1 then return P.pos end
-	return P.extra[n - 1]
+-- n: a dock's number, or "quest" (the quest bar); T: a character's places or one layout's of them
+function Dock.posIn(T, n)
+	if type(T) ~= "table" then return end
+	if n == "quest" then return T.questPos elseif n == 1 then return T.pos end
+	return type(T.extra) == "table" and T.extra[n - 1] or nil
 end
 
-function Dock.setPos(n, p)
+-- The game's Edit Mode layout in use (LibEditMode has its name once the game has loaded the layouts), or nil.
+function Dock.layoutName()
+	local lem = ns.LibEditMode
+	if not (lem and lem.GetActiveLayoutName) then return end
+	local ok, name = pcall(lem.GetActiveLayoutName, lem)
+	if ok and type(name) == "string" and name ~= "" then return name end
+end
+
+-- layout: an Edit Mode layout's name (when not given: the one in use)
+function Dock.posOf(n, layout)
 	local P = Dock.places()
-	if n == "quest" then P.questPos = p elseif n == 1 then P.pos = p else P.extra[n - 1] = p end
+	layout = layout or Dock.layoutName()
+	local p = layout and type(P.layouts) == "table" and Dock.posIn(P.layouts[layout], n)
+	return p or Dock.posIn(P, n)
+end
+
+function Dock.setPos(n, p, layout)
+	local P = Dock.places()
+	layout = layout or Dock.layoutName()
+	local T = P
+	if layout then
+		if type(P.layouts) ~= "table" then P.layouts = {} end
+		if type(P.layouts[layout]) ~= "table" then P.layouts[layout] = {} end
+		T = P.layouts[layout]
+	end
+	if n == "quest" then
+		T.questPos = p
+	elseif n == 1 then
+		T.pos = p
+	else
+		if type(T.extra) ~= "table" then T.extra = {} end
+		T.extra[n - 1] = p
+	end
+end
+
+-- Every character's places in layout from (an Edit Mode layout made, renamed or deleted): copied to layout to (copy),
+-- or moved there (to nil: dropped).
+function Dock.layoutPlaces(from, to, copy)
+	if type(from) ~= "string" or type(db.places) ~= "table" then return end
+	for _, P in pairs(db.places) do
+		local T = type(P) == "table" and type(P.layouts) == "table" and P.layouts[from]
+		if type(T) == "table" then
+			if copy then
+				local C = { pos = Dock.copyPos(T.pos), questPos = Dock.copyPos(T.questPos), extra = {} }
+				for i, p in pairs(type(T.extra) == "table" and T.extra or {}) do C.extra[i] = Dock.copyPos(p) end
+				if to then P.layouts[to] = C end
+			else
+				P.layouts[from] = nil
+				if to then P.layouts[to] = T end
+			end
+		end
+	end
+end
+
+-- A bar's first place (until you move it): point and offsets in UIParent's units
+function Dock.firstPlace(n)
+	if n == "quest" then return "BOTTOM", 0, 240 elseif n == 1 then return "BOTTOM", 0, 170 end
+	return "CENTER", 0, 100 - 60 * n -- a new dock: in the middle, the next under it
+end
+
+-- bar (dock n, or the quest bar: "quest") at its place, at scale s. Edit Mode's Reset Position puts it back at its
+-- first place, which the game sets in the bar's own units (bar.lemDefault: the table given to LibEditMode).
+function Dock.setPlace(bar, n, s)
+	local p = Dock.posOf(n)
+	bar:ClearAllPoints()
+	if type(p) == "table" and p[1] then
+		bar:SetPoint(p[1], UIParent, p[2] or p[1], (tonumber(p[3]) or 0) / s, (tonumber(p[4]) or 0) / s)
+	else
+		local point, x, y = Dock.firstPlace(n)
+		bar:SetPoint(point, UIParent, point, x / s, y / s)
+	end
+	local d = bar.lemDefault
+	if d then
+		local point, x, y = Dock.firstPlace(n)
+		d.point, d.x, d.y = point, x / s, y / s
+	end
+	bar.placedAt = s -- a new size places it again (Dock.relayout)
 end
 
 function Dock.place()
@@ -2421,25 +2776,16 @@ function Dock.place()
 	if InCombatLockdown() then dirty = true return end
 	Dock.syncDocks()
 	for n, D in ipairs(docks) do
-		if D.cfg then
-			D:ClearAllPoints()
-			local p = Dock.posOf(n)
-			if type(p) == "table" and p[1] then
-				D:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
-			elseif n == 1 then
-				D:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 170)
-			else
-				D:SetPoint("CENTER", UIParent, "CENTER", 0, 100 - 60 * n) -- a new dock: in the middle, the next under it
-			end
-		end
+		if D.cfg then Dock.setPlace(D, n, Dock.scale(D)) end
 	end
 	if Dock.placeQuest then Dock.placeQuest() end
 end
 
--- Puts every bar of this character back in its first place (the other characters' stay where they are).
+-- Puts every bar of this character back in its first place, in every Edit Mode layout (the other characters' stay
+-- where they are).
 function Dock.resetPlaces()
 	local P = Dock.places()
-	P.pos, P.questPos, P.extra = nil, nil, {}
+	P.pos, P.questPos, P.extra, P.layouts = nil, nil, {}, nil
 	Dock.place()
 end
 
@@ -2454,6 +2800,48 @@ function Dock.homeOf(key)
 	return math.floor(at)
 end
 
+-- A bar's size: a share of the game's action bar buttons, 50% to 100% in steps of 5%, never bigger than them. The whole
+-- dock scales, its frame and ornaments with it, as the game's UI scale does. Each bar has its own (its Edit Mode box;
+-- Settings > General and /docks scale: the main dock's), the scale itself (1: 36 px buttons): db.scale the main dock's,
+-- db.extra[n - 1].scale dock n's, db.questScale the quest bar's. A dock added later, or one from before each had its
+-- own, starts at the main dock's size (Dock.syncDocks), the quest bar too (Dock.build). The biggest is the action bar
+-- buttons' size on the screen (their own scale and the bar's included).
+function Dock.maxScale()
+	local b, ui = _G.ActionButton1, UIParent
+	if b and b.GetWidth and b.GetEffectiveScale and ui and ui.GetEffectiveScale then
+		local ok, w, es, us = pcall(function() return b:GetWidth(), b:GetEffectiveScale(), ui:GetEffectiveScale() end)
+		if ok and type(w) == "number" and type(es) == "number" and type(us) == "number" and w > 0 and es > 0 and us > 0 then
+			return w * es / us / SIZE
+		end
+	end
+	return 1
+end
+
+-- bar: a dock (its frame), "quest" (the quest bar, or its frame), or nil (the main dock). The settings holding its size.
+function Dock.sizeHolder(bar)
+	if bar == "quest" or (bar ~= nil and bar == Dock.questBar) then return nil, "questScale" end
+	return type(bar) == "table" and bar.cfg or db, "scale"
+end
+
+function Dock.scale(bar)
+	local C, key = Dock.sizeHolder(bar)
+	return math.min(tonumber(C and C[key] or db[key]) or tonumber(db.scale) or 1, Dock.maxScale())
+end
+
+function Dock.sizeShare(bar) return math.floor(Dock.scale(bar) / Dock.maxScale() * 20 + 0.5) / 20 end
+
+function Dock.setSize(share, bar)
+	if InCombatLockdown() then return end
+	share = math.max(0.5, math.min(1, math.floor(share * 20 + 0.5) / 20))
+	local C, key = Dock.sizeHolder(bar)
+	;(C or db)[key] = share * Dock.maxScale()
+	Dock.relayout()
+end
+
+function Dock.sizeName(bar)
+	return L("Boyut: %", "Size: ") .. math.floor(Dock.sizeShare(bar) * 100 + 0.5) .. L("", "%")
+end
+
 function Dock.relayout()
 	if not dock then return end
 	if InCombatLockdown() then
@@ -2464,8 +2852,14 @@ function Dock.relayout()
 	dirty = false
 	readBuffs()
 	Dock.syncDocks()
+	-- a new size: the bars' offsets are in UIParent's units, so they are set again (the same spots on the screen)
+	local moved = Dock.questBar and Dock.questBar.placedAt ~= Dock.scale("quest")
 	for _, D in ipairs(docks) do
-		D:SetScale(db.scale or 1)
+		if D.cfg and D.placedAt ~= Dock.scale(D) then moved = true end
+	end
+	if moved then Dock.place() end
+	for _, D in ipairs(docks) do
+		D:SetScale(Dock.scale(D))
 		D.away, D.screenGrow = computeDirs(D)
 		for _, l in pairs(D.labels) do l:Hide() end
 		for _, d in pairs(D.dividers) do
@@ -2584,14 +2978,13 @@ function Dock.relayout()
 	drawer(G.petfood, db.showPetFood and Core.isHunter(), Core.petFoods(), { feed = true })
 	drawer(G.weapon, db.showWeapon, Core.weaponBuffs(), Dock.WEAPON_SLOTS)
 
-	-- trinkets: one on the dock, the other in the drawer
+	-- trinkets: one on the dock, the other and the ones in your bags in the drawer; on the trinket bar all of them side
+	-- by side (Dock.trinketEntries)
 	local tslot = mainTrinketSlot()
 	assign(G.trinket.main, { slot = tslot })
-	G.trinket.current = {}
-	for _, slot in ipairs(ns.TRINKET_SLOTS) do
-		if slot ~= tslot then G.trinket.current[#G.trinket.current + 1] = { slot = slot } end
-	end
-	fillColumn(G.trinket, G.trinket.current)
+	G.trinket.inline = Dock.trinketBarOn()
+	G.trinket.current = Dock.trinketEntries(not G.trinket.inline and tslot)
+	Dock.fillTrinkets(G.trinket, G.trinket.current)
 
 	local mounts = db.showMounts and Core.mounts() or {}
 	local mainMount = Core.mainMount(mounts)
@@ -2652,6 +3045,8 @@ function Dock.relayout()
 							if favs[i] then list[#list + 1] = b end
 						end
 						group(di, key, list)
+					elseif key == "trinket" and G.trinket.inline then -- the trinket bar: all of them side by side
+						group(di, key, db.showTrinkets and G.trinket.list or {})
 					else
 						group(di, key, shelf(G[key], not SHOW[key] or db[SHOW[key]], key == "scroll", key == "mount"))
 					end
@@ -2787,7 +3182,7 @@ function Dock.relayout()
 		local beyond = (slot.at or 0) + SIZE / 2 > (D.len or 0) / 2
 		if D.vert then g.grow = beyond and "UP" or "DOWN" else g.grow = beyond and "LEFT" or "RIGHT" end
 		grow = g.grow
-		local n = (g == G.scroll) and layoutScrollRow(g) or layoutColumn(g)
+		local n = (g == G.scroll) and layoutScrollRow(g) or (g.inline and 0) or layoutColumn(g)
 		anchorPop(g.pop, slot, edgeGap(slot) + 3, POP_PAD)
 		if not g.allowed or n == 0 then g.pop:Hide() end
 	end
@@ -2918,10 +3313,16 @@ function Dock.removeDock(n)
 	if not outOfCombat() then return end
 	if not (n and n >= 2 and type(db.extra) == "table" and db.extra[n - 1]) then return end
 	table.remove(db.extra, n - 1)
-	if type(db.places) == "table" then -- every character's places of the docks after it move up one too
+	if type(db.places) == "table" then -- every character's places of the docks after it move up one too (and in every layout)
+		local function shift(T)
+			if type(T) == "table" and type(T.extra) == "table" then
+				for i = n - 1, Dock.MAX_DOCKS - 1 do T.extra[i] = T.extra[i + 1] end
+			end
+		end
 		for _, P in pairs(db.places) do
-			if type(P) == "table" and type(P.extra) == "table" then
-				for i = n - 1, Dock.MAX_DOCKS - 1 do P.extra[i] = P.extra[i + 1] end
+			shift(P)
+			if type(P) == "table" and type(P.layouts) == "table" then
+				for _, T in pairs(P.layouts) do shift(T) end
 			end
 		end
 	end
@@ -3302,7 +3703,7 @@ local function refreshMenu()
 	if gearMenu.page == "mini" then name = L("Simgede görünenler (en fazla 3)", "When minimized (up to 3)") end
 	if gearMenu.page == "looks" then name = L("Görünüm · tıkla: uygula", "Look · click: put it on") end
 	setText(gearMenu.title, name)
-	local w = 176
+	local w = 108 -- the rows' width: the longest one's (the menu: 12 px more)
 	for i, it in ipairs(list) do
 		local r = gearMenu.rows[i]
 		if not r then
@@ -3329,6 +3730,7 @@ local function refreshMenu()
 		if type(tw) == "number" then w = math.max(w, tw + 16) end
 	end
 	for i = #list + 1, #gearMenu.rows do gearMenu.rows[i]:Hide() end
+	w = math.max(w, Dock.titleRoom(gearMenu) - 12)
 	for i = 1, #list do gearMenu.rows[i]:SetWidth(w) end
 	gearMenu:SetSize(w + 12, 41 + #list * 20)
 end
@@ -3391,43 +3793,69 @@ end
 function Dock.buildLooksPage(f)
 	local head = text(f, 12, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormal)
 	head:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -2)
-	head:SetWidth(540)
+	head:SetWidth(330)
 	setText(head, L("Görünüm: oyunun kendi çizimleri, her dönemden", "Look: the game's own art, from every era"))
-	local ROW, COL = 32, 280
-	local list = ns.Skins.available()
-	local half = math.ceil(#list / 2)
-	f.radios = {}
-	for i, s in ipairs(list) do
-		local col, row = i > half and 1 or 0, (i > half and i - half or i) - 1
-		local ok, rb = pcall(CreateFrame, "CheckButton", nil, f, "UIRadioButtonTemplate")
-		if not ok or not rb then rb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate") end
-		rb:SetSize(18, 18)
-		rb:SetPoint("TOPLEFT", f, "TOPLEFT", col * COL + 4, -24 - row * ROW)
-		local name = text(f, 12, 1, 1, 1, nil, "LEFT", FONT, GameFontHighlight)
-		name:SetPoint("TOPLEFT", rb, "TOPRIGHT", 4, 1)
-		name:SetWidth(COL - 30)
-		setText(name, themeName(s))
-		local from = text(f, 10, 0.62, 0.62, 0.62, nil, "LEFT", FONT, GameFontDisableSmall)
-		from:SetPoint("TOPLEFT", name, "BOTTOMLEFT", 0, -2)
-		from:SetWidth(COL - 30)
-		if from.SetWordWrap then from:SetWordWrap(false) end
-		setText(from, L(s.from[1], s.from[2]))
-		rb.key, rb.name = s.key, name
-		rb:SetScript("OnClick", function(self)
-			Dock.setTheme(self.key)
-			f.refresh()
-		end)
-		f.radios[#f.radios + 1] = rb
-	end
+	-- the ornaments (end caps, gryphons): on the header's line
+	local decor = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate")
+	decor:SetSize(24, 24)
+	decor:SetPoint("TOPLEFT", f, "TOPLEFT", 340, 3)
+	local decorName = text(f, 12, 1, 1, 1, nil, "LEFT", FONT, GameFontHighlight)
+	decorName:SetPoint("LEFT", decor, "RIGHT", 2, 1)
+	setText(decorName, L("Süslemeler: uçlar, grifonlar", "Ornaments: end caps, gryphons"))
+	decor:SetScript("OnClick", function(self)
+		db.decor = self:GetChecked() and true or false
+		Dock.refreshSkin()
+	end)
+	f.decor = decor
+	local ROW, COL = 30, 280
 	local hint = text(f, 11, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
-	hint:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -28 - half * ROW)
 	hint:SetWidth(540)
 	setText(hint, L("Çizimi bu oyunda olmayan görünümler listede yok. Dock'un menüsünden de seçilir: Alt + sağ tık > Görünüm.",
 		"Looks whose art this client lacks are not listed. Also in the dock's menu: Alt + right click > Look."))
+	f.radios = {}
+	-- a row for each look this client can draw (made again when that list changes: art the game gave late)
+	local function fill(list)
+		for _, rb in ipairs(f.radios) do rb:Hide(); rb.name:Hide(); rb.from:Hide() end
+		local half = math.ceil(#list / 2)
+		for i, s in ipairs(list) do
+			local rb = f.radios[i]
+			if not rb then
+				local ok
+				ok, rb = pcall(CreateFrame, "CheckButton", nil, f, "UIRadioButtonTemplate")
+				if not ok or not rb then rb = CreateFrame("CheckButton", nil, f, "UICheckButtonTemplate") end
+				rb:SetSize(18, 18)
+				rb.name = text(f, 12, 1, 1, 1, nil, "LEFT", FONT, GameFontHighlight)
+				rb.name:SetPoint("TOPLEFT", rb, "TOPRIGHT", 4, 1)
+				rb.name:SetWidth(COL - 30)
+				rb.from = text(f, 10, 0.62, 0.62, 0.62, nil, "LEFT", FONT, GameFontDisableSmall)
+				rb.from:SetPoint("TOPLEFT", rb.name, "BOTTOMLEFT", 0, -2)
+				rb.from:SetWidth(COL - 30)
+				if rb.from.SetWordWrap then rb.from:SetWordWrap(false) end
+				rb:SetScript("OnClick", function(self)
+					Dock.setTheme(self.key)
+					f.refresh()
+				end)
+				f.radios[i] = rb
+			end
+			local col, row = i > half and 1 or 0, (i > half and i - half or i) - 1
+			rb:ClearAllPoints()
+			rb:SetPoint("TOPLEFT", f, "TOPLEFT", col * COL + 4, -24 - row * ROW)
+			setText(rb.name, themeName(s))
+			setText(rb.from, L(s.from[1], s.from[2]))
+			rb.key = s.key
+			rb:Show(); rb.name:Show(); rb.from:Show()
+		end
+		hint:ClearAllPoints()
+		hint:SetPoint("TOPLEFT", f, "TOPLEFT", 4, -28 - half * ROW)
+		f.count = #list
+	end
 	f.refresh = function()
+		local list = ns.Skins.available()
+		if #list ~= f.count then fill(list) end
 		local cur = theme().key
-		for _, rb in ipairs(f.radios) do
-			rb:SetChecked(rb.key == cur)
+		f.decor:SetChecked(db.decor ~= false)
+		for i, rb in ipairs(f.radios) do
+			rb:SetChecked(i <= f.count and rb.key == cur)
 			if rb.name.SetTextColor then
 				if rb.key == cur then rb.name:SetTextColor(1, 0.82, 0) else rb.name:SetTextColor(1, 1, 1) end
 			end
@@ -3556,7 +3984,7 @@ end
 -- template is missing). Tabs: General, Drawers, Minimized, Warnings, Keys.
 
 local function buildOptions()
-	local W, H = 610, 520 -- wide enough for the six tabs
+	local W, H = 610, 540 -- wide enough for the six tabs, tall enough for every look
 	local INSET_X, INSET_TOP, INSET_BOTTOM, PAD = 12, 86, 14, 10
 	options = CreateFrame("Frame", "DocksForeverOptions", UIParent)
 	options:SetSize(W, H)
@@ -3672,12 +4100,26 @@ local function buildOptions()
 		lab:SetPoint("LEFT", cb, "RIGHT", 2, 1)
 		setText(lab, c[2])
 		cb.key, cb.sub, cb.label = c[1], c.sub, lab
+		if c.tip then -- what it needs from you, under its name
+			cb:SetScript("OnEnter", function(self)
+				GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+				GameTooltip:SetText(T(c[2]), 1, 0.82, 0)
+				GameTooltip:AddLine(T(c.tip), 1, 1, 1, true)
+				GameTooltip:Show()
+			end)
+			cb:SetScript("OnLeave", function() GameTooltip:Hide() end)
+		end
 		cb:SetScript("OnClick", function(self)
 			local on = self:GetChecked() and true or false
 			if self.key == "vertical" then
 				Dock.setVertical(on)
 			elseif self.key == "collapsed" then
 				Dock.setCollapsed(on)
+			elseif self.key == "trinketBar" then
+				Dock.setTrinketBar(on)
+			elseif self.key:find("^auto") then
+				db[self.key] = on
+				if on and ns.Ranks then ns.Ranks.queue() end -- the action bars: brought up to date at once
 			else
 				db[self.key] = on
 				if self.key ~= "locked" and self.key ~= "fedWarn" and self.key ~= "restWarn" then Dock.relayout() end
@@ -3736,17 +4178,38 @@ local function buildOptions()
 		{ "rankWheel", L("Alt + tekerlek: büyü rütbesi", "Alt + wheel: spell rank") },
 	}
 	for i, c in ipairs(general) do makeCheck(g, c, 0, -(i - 1) * 24) end
+	-- the game's action bars kept up to date (Ranks.lua), in a second column
+	local barsHead = text(g, 12, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormal)
+	barsHead:SetPoint("TOPLEFT", g, "TOPLEFT", 296, -4)
+	setText(barsHead, L("Aksiyon barlarında kendiliğinden:", "On the action bars, by itself:"))
+	local bars = {
+		{ "autoRanks", L("Yeni büyü rütbesi", "A new spell rank") },
+		{ "autoFood", L("En iyi yemek", "The best food") },
+		{ "autoWater", L("En iyi su", "The best water") },
+		{ "autoHeal", L("En iyi heal pot", "The best healing potion") },
+		{ "autoMana", L("En iyi mana pot", "The best mana potion") },
+	}
+	for i, c in ipairs(bars) do makeCheck(g, c, 290, -18 - (i - 1) * 22) end
 	local y = -#general * 24 - 14
 	local sizeLabel = text(g, 12, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormal)
 	sizeLabel:SetPoint("TOPLEFT", g, "TOPLEFT", 4, y - 5)
-	for i, s in ipairs({ { "-", -0.1 }, { "+", 0.1 } }) do
+	-- 5% steps of the game's action bar buttons, up to their size
+	for i, s in ipairs({ { "-", -0.05 }, { "+", 0.05 } }) do
 		local b = plainButton(g, 70 + i * 32, y, 28, function()
-			if InCombatLockdown() then return end
-			db.scale = math.max(0.5, math.min(2, math.floor(((db.scale or 1) + s[2]) * 10 + 0.5) / 10))
-			setText(sizeLabel, L("Boyut: ", "Size: ") .. db.scale)
-			Dock.relayout()
+			Dock.setSize(Dock.sizeShare() + s[2])
+			setText(sizeLabel, Dock.sizeName())
 		end)
 		b:SetText(s[1])
+		b:SetScript("OnEnter", function()
+			GameTooltip:SetOwner(b, "ANCHOR_TOPRIGHT")
+			GameTooltip:AddLine(T(Dock.sizeName()), 1, 0.82, 0)
+			tipLine(L("Ana dock'un boyutu, oyunun aksiyon barı butonlarına göre: en büyük %100, onlar kadar. Çerçeve ve süsler de birlikte küçülür.",
+				"The main dock's size, of the game's action bar buttons: at most 100%, as big as them. The frame and the ornaments scale with it."), 1, 1, 1)
+			tipLine(L("Her dock'un ve görev barının kendi boyutu: oyunun Düzen Modu'nda kutusuna tıkla.",
+				"Each dock and the quest bar have their own size: click its box in the game's Edit Mode."), 0.7, 0.7, 0.7)
+			GameTooltip:Show()
+		end)
+		b:SetScript("OnLeave", function() GameTooltip:Hide() end)
 	end
 	options.themeButton = plainButton(g, 172, y, 150, function() options.selectTab(options.LOOKS) end)
 	local reset = plainButton(g, 330, y, 150, function()
@@ -3800,6 +4263,7 @@ local function buildOptions()
 	local columns = {
 		{
 			{ "showTrinkets", L("Trinket çekmecesi", "Trinket drawer") },
+			{ "trinketBar", L("Ayrı dock: trinket barı", "A dock of its own: a trinket bar"), sub = "showTrinkets" },
 			{ "showFavs", L("Sık kullanılanlar rafı", "Frequent items shelf") },
 			-- under the shelf it belongs to: the shelf also takes the items you use most by itself (else only yours)
 			{ "autoLearn", L("Çok kullandıklarımı da ekle", "Also add my most used"), sub = "showFavs" },
@@ -3807,7 +4271,13 @@ local function buildOptions()
 			{ "showMounts", L("Binek rafı", "Mount shelf") },
 			{ "showCompanions", L("Süs peti rafı", "Companion pet shelf") },
 			{ "scrollsOpen", L("Bütün scroll'lar açık", "All scrolls open") },
-			{ "showQuest", L("Görev eşyası barı (ayrı)", "Quest item bar (its own)") },
+			{ "showQuest", L("Görev eşyası barı (ayrı)", "Quest item bar (its own)"),
+				tip = L("Seçtiğin görevin kullanılan eşyaları. Görevi seç: WoW Forever'da görev listesinde göreve sağ tıklayıp "
+					.. "Focus'u seç ya da haritada göreve tıkla; Classic Era'da görev defterinde seç (Questie varsa onun listesinde "
+					.. "odaklamak da olur). Görev seçili değilse bar görünmez.",
+					"The usable items of the quest you pick. Pick the quest: on WoW Forever right click it in the quest tracker "
+					.. "and choose Focus, or click it on the map; on Classic Era select it in the quest log (with Questie, "
+					.. "focusing it in Questie's tracker works too). No quest picked: no bar.") },
 		},
 		{
 			{ "showHeal", L("Heal çekmecesi (pot, Healthstone)", "Heal drawer (potions, healthstones)") },
@@ -3927,7 +4397,7 @@ local function buildOptions()
 		options.tipButton.refresh()
 		options.langButton.refresh()
 		options.arrowButton.refresh()
-		setText(sizeLabel, L("Boyut: ", "Size: ") .. (db.scale or 1))
+		setText(sizeLabel, Dock.sizeName())
 		options.themeButton:SetText(T(L("Görünüm: ", "Look: ") .. themeName()))
 		options.rowsButton:SetText(T(rowsName()))
 		pages[5].refresh()
@@ -4001,15 +4471,17 @@ function DocksForever_OnAddonCompartmentClick() Dock.toggleOptions() end
 
 -- Moving leaves nothing on screen (the dock, and the quest bar the same way). Hold Alt and a cover over the whole dock takes the mouse (the buttons under it get
 -- no clicks while Alt is down): drag it to move the dock, right click it for the menu. It follows the dock's size, so
--- the minimized dock moves the same way. In the game's Edit Mode the cover shows, tinted with the addon's name, and
--- drags without Alt. Never in combat: the dock holds secure buttons, so the game does not let it move then. Locked,
--- the dock does not move (Alt + right click still opens the menu; Edit Mode still moves it).
+-- the minimized dock moves the same way. In the game's Edit Mode the game's own box moves it (LibEditMode: below);
+-- without the library the cover shows there, tinted with the addon's name, and drags without Alt. Never in combat:
+-- the dock holds secure buttons, so the game does not let it move then. Locked, the dock does not move (Alt + right
+-- click still opens the menu; Edit Mode still moves it).
 
 local covers = {} -- one per bar that moves: the dock's (cover) and the quest bar's
 
 -- bar: a dock or the quest bar; its place is saved for this character (Dock.setPos)
 local function startMove(bar)
 	if InCombatLockdown() or ((bar.cfg or db).locked and not editMode) then return end -- its own lock (a dock's)
+	bar:SetMovable(true) -- Edit Mode (LibEditMode) leaves a bar it had selected unmovable when it closes
 	bar:StartMoving()
 	bar.moving = true
 end
@@ -4020,7 +4492,8 @@ local function stopMove(bar)
 	bar:StopMovingOrSizing()
 	if bar.SetUserPlaced then bar:SetUserPlaced(false) end -- the place lives in the saved variables, not the game's layout file
 	local p, _, rel, x, y = bar:GetPoint()
-	Dock.setPos(bar.dockNo or "quest", { p, rel, x, y })
+	local s = bar:GetScale() or 1 -- under UIParent: its offsets times its scale are UIParent's units
+	Dock.setPos(bar.dockNo or "quest", { p, rel, (x or 0) * s, (y or 0) * s })
 	Dock.relayout() -- the popups may open the other way now
 	Dock.updateCover()
 end
@@ -4033,12 +4506,13 @@ local function draggable(f, bar)
 end
 
 -- Out of combat: in Edit Mode, or while Alt is down. Also while its bar moves (letting go of Alt mid-drag must not
--- drop the drag).
+-- drop the drag). In Edit Mode a bar the game's Edit Mode box moves (LibEditMode: bar.lem) has no cover.
 function Dock.updateCover()
 	for _, c in ipairs(covers) do
-		local on = c.bar.moving or (not InCombatLockdown() and (editMode or IsAltKeyDown()))
-		c.tint:SetShown(editMode and true or false)
-		c.name:SetShown(editMode and true or false)
+		local own = editMode and not c.bar.lem
+		local on = c.bar.moving or (not (editMode and c.bar.lem) and not InCombatLockdown() and (editMode or IsAltKeyDown()))
+		c.tint:SetShown(own and true or false)
+		c.name:SetShown(own and true or false)
 		if on then c:Show() else c:Hide() end
 	end
 end
@@ -4119,13 +4593,309 @@ local function watchMoves(c)
 		EventRegistry:RegisterCallback("EditMode.Enter", function()
 			editMode = true
 			Dock.updateCover()
+			Dock.editModeChanged()
 		end, c)
 		EventRegistry:RegisterCallback("EditMode.Exit", function()
 			editMode = false
 			for _, o in ipairs(covers) do stopMove(o.bar) end
 			Dock.updateCover()
+			Dock.editModeChanged()
 		end, c)
 	end
+end
+
+-- The game's Edit Mode, through LibEditMode (libs\LibEditMode, its own license): each bar shows there in the game's
+-- blue box with its name, like the game's bars. Drag it to move it (saved for this character and that layout:
+-- Dock.onEditMoved); click it for a box with its own size, Reset Position and the addon's settings. Never in
+-- combat (the library refuses, the size waits). Without the library (or on a client where it fails) the cover does it.
+function Dock.editModeAdd(bar, n, name)
+	local lem = ns.LibEditMode
+	if bar.lem or not (lem and lem.AddFrame and lem.SettingType and EditModeManagerFrame) then return end
+	local point, x, y = Dock.firstPlace(n)
+	local s = Dock.scale(n == "quest" and "quest" or bar)
+	bar.lemDefault = { point = point, x = x / s, y = y / s } -- kept at the scale in use (Dock.setPlace)
+	local ok, err = pcall(function()
+		lem:AddFrame(bar, Dock.onEditMoved, bar.lemDefault, T(name))
+		bar.lem = true
+		lem:AddFrameSettings(bar, Dock.editSettings(n == "quest" and "quest" or bar))
+		lem:AddFrameSettingsButtons(bar, { {
+			text = T(L("Docks Forever ayarları", "Docks Forever settings")),
+			click = function() Dock.toggleOptions() end,
+		} })
+		Dock.snapWire(bar)
+	end)
+	if not ok and Core and Core.report then Core.report("Edit Mode", err) end
+end
+
+-- Moved in Edit Mode (also by Reset Position): point, x and y are in the bar's own units, as the game sets them.
+function Dock.onEditMoved(bar, layout, point, x, y)
+	if type(point) ~= "string" then return end
+	local s = bar:GetScale() or 1
+	Dock.setPos(bar.dockNo or "quest", { point, point, (x or 0) * s, (y or 0) * s }, layout)
+	Dock.relayout() -- the popups may open the other way now
+end
+
+-- Snapping in Edit Mode, as the game's own frames snap (EditModeMagnetismManager; LibEditMode has none): with Edit
+-- Mode's Snap option on, a bar dropped within 8 px of the screen's edges or middle, a line of the game's grid, or the
+-- box of another frame (the game's, the other docks', another addon's) lines up with it: a corner to a corner first,
+-- then edge to edge. While it is dragged the game's red line shows where. Only read from the game's frames and
+-- tables, never written (Edit Mode stays free of taint), so the game's frames do not snap to the docks.
+Dock.SNAP_RANGE = 8 -- screen pixels, the game's
+
+-- A frame's box in UIParent's units: left, right, bottom, top; nil while it has no size.
+function Dock.snapRect(f)
+	local ok, l, r, b, t = pcall(function()
+		local e, u = f:GetEffectiveScale(), UIParent:GetEffectiveScale()
+		local s = (type(e) == "number" and type(u) == "number" and u > 0) and e / u or f:GetScale() or 1
+		local l, r, b, t = f:GetLeft(), f:GetRight(), f:GetBottom(), f:GetTop()
+		if not (l and r and b and t) or r - l <= 0 or t - b <= 0 then return end
+		return l * s, r * s, b * s, t * s
+	end)
+	if ok and l then return l, r, b, t end
+end
+
+-- Edit Mode's Snap option (on where the game has none).
+function Dock.snapOn()
+	local E = EditModeManagerFrame
+	if not (E and E.IsSnapEnabled) then return true end
+	local ok, on = pcall(E.IsSnapEnabled, E)
+	return not ok or on == true
+end
+
+-- The boxes a bar snaps to: the ones the game snaps its own frames to, and every LibEditMode box on screen (the other
+-- docks, the quest bar, another addon's).
+function Dock.snapTargets(bar)
+	local list, seen = {}, { [bar] = true }
+	local function add(f, box)
+		if type(f) ~= "table" or type(box) ~= "table" or seen[f] then return end
+		seen[f] = true
+		local ok, shown = pcall(box.IsVisible, box)
+		if ok and shown then list[#list + 1] = box end
+	end
+	local MM = EditModeMagnetismManager
+	if type(MM) == "table" and type(MM.magneticFrames) == "table" then
+		for f in pairs(MM.magneticFrames) do add(f, type(f) == "table" and f.Selection or f) end
+	end
+	local libs = { ns.LibEditMode }
+	if LibStub then
+		local ok, shared = pcall(LibStub, "LibEditMode", true)
+		if ok and type(shared) == "table" and shared ~= libs[1] then libs[2] = shared end
+	end
+	for _, lib in ipairs(libs) do
+		if type(lib.frameSelections) == "table" then
+			for f, box in pairs(lib.frameSelections) do add(f, box) end
+		end
+	end
+	return list
+end
+
+-- Where bar snaps to from where it is now: the move (x, y, in UIParent's units) and the lines that show it
+-- ({ x = } a line up and down, { y = } across), or nil. The game's rules (EditModeMagnetismManager:GetMagneticFrameInfos).
+function Dock.snapFind(bar)
+	local lem = ns.LibEditMode
+	local L, R, B, T = Dock.snapRect(lem and lem.frameSelections and lem.frameSelections[bar] or bar)
+	if not L then return end
+	local u = tonumber((UIParent:GetEffectiveScale())) or 1
+	local range = Dock.SNAP_RANGE / (u > 0 and u or 1)
+	local CX, CY = (L + R) / 2, (B + T) / 2
+	local W, H = UIParent:GetSize()
+	if not (W and H) then return end
+	local function near(best, d, at, frame)
+		if math.abs(d) <= range and (not best or math.abs(d) < best.d) then
+			return { d = math.abs(d), move = d, at = at, frame = frame }
+		end
+		return best
+	end
+	local h, v, hFrame, vFrame -- the nearest across (x) and up or down (y): the screen or the grid, then a frame's box
+	for _, c in ipairs({ { L, 0 }, { R, W }, { CX, W / 2 }, { L, W / 2 }, { R, W / 2 } }) do h = near(h, c[2] - c[1], c[2]) end
+	for _, c in ipairs({ { B, 0 }, { T, H }, { CY, H / 2 }, { B, H / 2 }, { T, H / 2 } }) do v = near(v, c[2] - c[1], c[2]) end
+	local grid = type(EditModeMagnetismManager) == "table" and EditModeMagnetismManager.magneticGridLines
+	if type(grid) == "table" then -- the game's grid, while it shows
+		for _, x in pairs(type(grid.vertical) == "table" and grid.vertical or {}) do
+			if type(x) == "number" then for _, s in ipairs({ L, R, CX }) do h = near(h, x - s, x) end end
+		end
+		for _, y in pairs(type(grid.horizontal) == "table" and grid.horizontal or {}) do
+			if type(y) == "number" then for _, s in ipairs({ B, T, CY }) do v = near(v, y - s, y) end end
+		end
+	end
+	for _, f in ipairs(Dock.snapTargets(bar)) do
+		local l, r, b, t = Dock.snapRect(f)
+		if l then
+			if T >= b and B <= t then -- level with it: beside it
+				if R < l then hFrame = near(hFrame, l - R, l, f) elseif L > r then hFrame = near(hFrame, r - L, r, f) end
+			end
+			if R >= l and L <= r then -- in line with it: over or under it
+				if B > t then vFrame = near(vFrame, t - B, t, f) elseif T < b then vFrame = near(vFrame, b - T, b, f) end
+			end
+		end
+	end
+	-- a corner on a corner of the nearest box (not the opposite corner)
+	local function corner(c)
+		local l, r, b, t = Dock.snapRect(c.frame)
+		if not l then return end
+		local mine = { TOPLEFT = { L, T }, TOPRIGHT = { R, T }, BOTTOMLEFT = { L, B }, BOTTOMRIGHT = { R, B } }
+		local theirs = { TOPLEFT = { l, t }, TOPRIGHT = { r, t }, BOTTOMLEFT = { l, b }, BOTTOMRIGHT = { r, b } }
+		local opposite = { TOPLEFT = "BOTTOMRIGHT", TOPRIGHT = "BOTTOMLEFT", BOTTOMLEFT = "TOPRIGHT", BOTTOMRIGHT = "TOPLEFT" }
+		local best
+		for a, p in pairs(mine) do
+			for z, q in pairs(theirs) do
+				local dx, dy = q[1] - p[1], q[2] - p[2]
+				local d = dx * dx + dy * dy
+				if opposite[a] ~= z and d <= 2 * range * range and (not best or d < best.d) then
+					best = { d = d, x = dx, y = dy, at = q }
+				end
+			end
+		end
+		return best
+	end
+	local c1, c2 = hFrame and corner(hFrame), vFrame and corner(vFrame)
+	local c = c1 and (not c2 or c1.d < c2.d) and c1 or c2
+	if c then return c.x, c.y, { { x = c.at[1] }, { y = c.at[2] } } end
+	local hb = hFrame and (not h or hFrame.d < h.d) and hFrame or h
+	local vb = vFrame and (not v or vFrame.d < v.d) and vFrame or v
+	if hb and vb and not hb.frame and not vb.frame then -- the screen or the grid both ways: both
+		return hb.move, vb.move, { { x = hb.at }, { y = vb.at } }
+	end
+	if hb and (not vb or hb.d < vb.d) then return hb.move, 0, { { x = hb.at } } end
+	if vb then return 0, vb.move, { { y = vb.at } } end
+end
+
+-- Dropped: the bar moves onto the spot it snaps to (out of combat, with Snap on).
+function Dock.snapDrop(bar)
+	if InCombatLockdown() or not Dock.snapOn() then return end
+	local dx, dy = Dock.snapFind(bar)
+	if not dx or (dx == 0 and dy == 0) then return end
+	local l, b = bar:GetLeft(), bar:GetBottom()
+	if not (l and b) then return end
+	local e, u = bar:GetEffectiveScale(), UIParent:GetEffectiveScale()
+	local s = (type(e) == "number" and type(u) == "number" and u > 0) and e / u or bar:GetScale() or 1
+	bar:ClearAllPoints()
+	bar:SetPoint("BOTTOMLEFT", UIParent, "BOTTOMLEFT", l + dx / s, b + dy / s)
+end
+
+-- The red lines while a bar is dragged (bar), as the game's (MagnetismPreviewLineTemplate); nil hides them.
+function Dock.snapPreview(bar)
+	local F = Dock.snapLines
+	Dock.snapDragging = bar
+	if not bar then
+		if F then F:Hide() end
+		return
+	end
+	if not Dock.snapOn() then return end
+	if not F then
+		F = CreateFrame("Frame", nil, UIParent)
+		F:SetAllPoints(UIParent)
+		F:SetFrameStrata("DIALOG")
+		F:EnableMouse(false)
+		for _, k in ipairs({ "x", "y" }) do
+			F[k] = F:CreateTexture(nil, "OVERLAY")
+			F[k]:SetColorTexture(1, 0, 0, 1)
+		end
+		F:SetScript("OnUpdate", Dock.snapTick)
+		Dock.snapLines = F
+	end
+	F:Show()
+	Dock.snapTick(F)
+end
+
+function Dock.snapTick(F)
+	local bar = Dock.snapDragging
+	if not bar or InCombatLockdown() or (IsMouseButtonDown and not IsMouseButtonDown("LeftButton")) then
+		Dock.snapPreview(nil)
+		return
+	end
+	local _, _, lines = Dock.snapFind(bar)
+	local u = tonumber((UIParent:GetEffectiveScale())) or 1
+	local th = 1.5 / (u > 0 and u or 1) -- the game's: 1.5 screen pixels
+	F.x:Hide()
+	F.y:Hide()
+	for _, line in ipairs(lines or {}) do
+		local tex = line.x and F.x or F.y
+		tex:ClearAllPoints()
+		if line.x then
+			tex:SetPoint("TOP", F, "TOPLEFT", line.x, 0)
+			tex:SetPoint("BOTTOM", F, "BOTTOMLEFT", line.x, 0)
+			tex:SetWidth(th)
+		else
+			tex:SetPoint("LEFT", F, "BOTTOMLEFT", 0, line.y)
+			tex:SetPoint("RIGHT", F, "BOTTOMRIGHT", 0, line.y)
+			tex:SetHeight(th)
+		end
+		tex:Show()
+	end
+end
+
+-- The bar's Edit Mode box: the lines while it is dragged, the snap when it is dropped (before LibEditMode saves the
+-- place: its own drop handler then reads the snapped spot).
+function Dock.snapWire(bar)
+	local sel = ns.LibEditMode.frameSelections[bar]
+	if not sel or sel.dfSnap then return end
+	sel.dfSnap = true
+	local start, stop = sel:GetScript("OnDragStart"), sel:GetScript("OnDragStop")
+	sel:SetScript("OnDragStart", function(self, ...)
+		if start then start(self, ...) end
+		if not InCombatLockdown() then Dock.snapPreview(bar) end
+	end)
+	sel:SetScript("OnDragStop", function(self, ...)
+		Dock.snapPreview(nil)
+		if not InCombatLockdown() then
+			bar:StopMovingOrSizing()
+			Dock.snapDrop(bar)
+		end
+		if stop then return stop(self, ...) end
+	end)
+	sel:HookScript("OnEvent", function() Dock.snapPreview(nil) end) -- combat: the library stops the drag
+end
+
+-- The settings in a bar's Edit Mode box: its own size (bar: a dock's frame, or "quest").
+function Dock.editSettings(bar)
+	local first = math.max(50, math.min(100, math.floor(1 / Dock.maxScale() * 20 + 0.5) * 5)) -- 36 px buttons
+	return { {
+		kind = ns.LibEditMode.SettingType.Slider,
+		name = T(L("Boyut", "Size")),
+		desc = T(bar == "quest" and L("Görev barının boyutu, oyunun aksiyon barı butonlarına göre",
+			"The quest bar's size, as a share of the game's action bar buttons")
+			or L("Bu dock'un boyutu, oyunun aksiyon barı butonlarına göre (diğerleri kendi boyutunda kalır)",
+			"This dock's size, as a share of the game's action bar buttons (the others keep theirs)")),
+		default = first,
+		minValue = 50,
+		maxValue = 100,
+		valueStep = 5,
+		formatter = function(v)
+			v = math.floor((tonumber(v) or 0) + 0.5)
+			return L("%" .. v, v .. "%")
+		end,
+		get = function() return math.floor(Dock.sizeShare(bar) * 100 + 0.5) end,
+		set = function(_, v) Dock.setSize((tonumber(v) or 100) / 100, bar) end,
+		disabled = function() return InCombatLockdown() end,
+	} }
+end
+
+-- Once, at login: a new Edit Mode layout in use puts the bars at their places in it; one made from another (or from
+-- a preset) starts with that one's places, a renamed one keeps them, a deleted one's go.
+function Dock.editModeHooks()
+	local lem = ns.LibEditMode
+	if Dock.lemHooked or not (lem and lem.RegisterCallback and EditModeManagerFrame) then return end
+	Dock.lemHooked = true
+	local ok, err = pcall(function()
+		lem:RegisterCallback("layout", function() Dock.place() end)
+		lem:RegisterCallback("create", function(name, _, source)
+			Dock.layoutPlaces(source, name, true)
+			Dock.place() -- it may be in use already
+		end)
+		lem:RegisterCallback("rename", function(old, new) Dock.layoutPlaces(old, new) end)
+		lem:RegisterCallback("delete", function(name) Dock.layoutPlaces(name, nil) end)
+	end)
+	if not ok and Core and Core.report then Core.report("Edit Mode", err) end
+end
+
+-- Edit Mode opened or closed: the drawers close (as with Esc), and the quest bar shows there even with no quest item,
+-- to be moved (Dock.layoutQuest).
+function Dock.editModeChanged()
+	if not editMode then Dock.snapPreview(nil) end
+	if InCombatLockdown() then return end
+	if editMode and escFrame and escFrame:IsShown() then escFrame:Hide() end
+	if Dock.questBar and Dock.questBar.lem then Dock.relayout() end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -4149,7 +4919,8 @@ local orderable = (function()
 			end
 		else
 			local g = G[kind]
-			if kind ~= "scroll" and g.main.entry then out[#out + 1] = g.main end -- the scroll list holds the dock's scroll too
+			-- (the scroll list holds the dock's scroll too; the trinket bar has no slot apart)
+			if kind ~= "scroll" and g.main.entry and not g.inline then out[#out + 1] = g.main end
 			for _, b in ipairs(g.list) do out[#out + 1] = b end
 		end
 		return out
@@ -4194,7 +4965,7 @@ local orderable = (function()
 			end
 			Core.setSpellDrawer(a.reorder, ids)
 		elseif a.reorder == "trinket" then
-			db.mainTrinket = list[1].entry and list[1].entry.slot
+			Dock.saveTrinketOrder(list)
 		elseif a.reorder == "scroll" then
 			local kinds = {}
 			for _, x in ipairs(list) do
@@ -4283,8 +5054,9 @@ end)()
 
 -- ---------------------------------------------------------------------------------------------
 -- The quest item bar: away from the dock, where you put it (Alt + drag or Edit Mode, like the dock; locked with it).
--- The quest items you use, side by side, each used with one click (they are hard to find in the bags). It shows only
--- while you have one. Laid out with the dock (relayout), out of combat.
+-- The items of the quest you picked (WoW Forever: the focused one; Classic Era: the one selected in the quest log:
+-- Core.pickedQuestItems), side by side, each used with one click. It shows only while that quest has one, so it takes
+-- no room otherwise. Laid out with the dock (relayout), out of combat: a quest picked in combat waits for its end.
 
 ;(function()
 	local MAX = 12
@@ -4292,18 +5064,14 @@ end)()
 
 	function Dock.placeQuest()
 		if not bar or InCombatLockdown() then return end
-		bar:ClearAllPoints()
-		local p = Dock.posOf("quest")
-		if type(p) == "table" and p[1] then
-			bar:SetPoint(p[1], UIParent, p[2] or p[1], p[3] or 0, p[4] or 0)
-		else
-			bar:SetPoint("BOTTOM", UIParent, "BOTTOM", 0, 240) -- over the dock's first place
-		end
+		local s = Dock.scale("quest")
+		bar:SetScale(s)
+		Dock.setPlace(bar, "quest", s) -- first: over the dock's first place
 	end
 
 	function Dock.layoutQuest()
 		if not bar then return end
-		local list = db.showQuest and items(fixedOrder("quest", Core.questItems())) or {}
+		local list = db.showQuest and items(fixedOrder("quest", Core.pickedQuestItems())) or {}
 		local lh = db.labels and LABEL_H or 0
 		for i, b in ipairs(bar.buttons) do
 			local e = list[i]
@@ -4317,12 +5085,12 @@ end)()
 			end
 		end
 		local n = math.min(#list, MAX)
-		if n == 0 then
+		if n == 0 and not (editMode and bar.lem) then -- in Edit Mode it shows empty, to be moved
 			bar:Hide()
 			return
 		end
-		bar:SetScale(db.scale or 1)
-		bar:SetSize(PAD * 2 + n * (SIZE + GAP) - GAP, PAD * 2 + lh + SIZE)
+		bar:SetScale(Dock.scale("quest"))
+		bar:SetSize(PAD * 2 + math.max(n, 1) * (SIZE + GAP) - GAP, PAD * 2 + lh + SIZE)
 		label:SetShown(lh > 0)
 		bar:Show()
 	end
@@ -4335,6 +5103,7 @@ end)()
 		bar:SetClampedToScreen(true)
 		if bar.SetDontSavePosition then bar:SetDontSavePosition(true) end
 		bar:EnableMouse(true)
+		bar.skinPad = PAD
 		panel(bar)
 		label = text(bar, 10, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormalSmall)
 		label:SetPoint("TOPLEFT", bar, "TOPLEFT", PAD, -(PAD - 1))
@@ -4346,9 +5115,10 @@ end)()
 			orderable(b, "quest")
 			bar.buttons[i] = b
 		end
-		Dock.questButtons = bar.buttons
+		Dock.questButtons, Dock.questBar = bar.buttons, bar
 		buildCover(bar, "DocksForeverQuestMover", L("Docks Forever · Görev", "Docks Forever · Quest"),
 			L("Sürükle: görev barını taşı", "Drag: move the quest bar"))
+		Dock.editModeAdd(bar, "quest", L("Docks Forever · Görev", "Docks Forever · Quest"))
 		bar:Hide()
 		Dock.placeQuest()
 	end
@@ -4373,11 +5143,12 @@ function Dock.makeDock(n)
 			Dock.toggleAddMenu(self)
 		end
 	end)
-	D.brackets = true
+	D.brackets, D.skinPad = true, PAD
 	D.labels, D.dividers = n == 1 and labels or {}, n == 1 and dividers or {}
 	panel(D)
 	D.cover = buildCover(D, n == 1 and "DocksForeverMover" or ("DocksForeverMover" .. n),
 		n == 1 and "Docks Forever" or ("Docks Forever · Dock " .. n), L("Sürükle: dock'u taşı", "Drag: move the dock"))
+	Dock.editModeAdd(D, n, n == 1 and "Docks Forever" or ("Docks Forever · Dock " .. n))
 	if n > 1 then
 		-- nothing on it: the addon icon; a click opens its menu on the shelves, to move one here (minimized: restores it)
 		local e = makeButton(nil, D, nil)
@@ -4403,6 +5174,8 @@ end
 
 function Dock.build(savedDb)
 	db, Core = savedDb, ns.Core
+	Dock.convertPlaces()
+	if db.questScale == nil then db.questScale = db.scale or 1 end -- the quest bar's own size: the main dock's at first
 	dock = Dock.makeDock(1)
 	cover = dock.cover
 	watchMoves(cover)
@@ -4441,10 +5214,12 @@ function Dock.build(savedDb)
 	end)
 	tinsert(UISpecialFrames, "DocksForeverEsc")
 
-	-- trinkets: a drawer with both trinkets (each button uses whatever trinket is in its slot)
-	local tg = makeGroup("trinket", "Trinket", "drawer", true, #ns.TRINKET_SLOTS,
-		function(i) return "DocksForeverTrinket" .. ns.TRINKET_SLOTS[i] end)
-	tg.static = true
+	-- trinkets: a drawer with the other trinket (each slot's button uses whatever trinket is in its slot) and the ones in
+	-- your bags (a click puts one on: Dock.trinketClick)
+	local nSlots = #ns.TRINKET_SLOTS
+	local tg = makeGroup("trinket", "Trinket", "drawer", true, nSlots + ns.MAX_BAG_TRINKETS, function(i)
+		return i <= nSlots and ("DocksForeverTrinket" .. ns.TRINKET_SLOTS[i]) or ("DocksForeverTrinketBag" .. (i - nSlots))
+	end)
 	tg.main.emptyIcon = EMPTY_TRINKET
 	tg.main.glows = function(e) return e ~= nil and trinketReady(e.slot) == true end
 	tg.main.pending = function(e) return e and Core.pending(e.slot) end
@@ -4457,6 +5232,12 @@ function Dock.build(savedDb)
 		b.glows = function(e) return trinketReady(e.slot) == true end
 		b.pending = function(e) return Core.pending(e.slot) end
 		orderable(b, "trinket")
+	end
+	for i = nSlots + 1, #tg.buttons do
+		local b = tg.buttons[i]
+		b.pending = function(e) return e and e.bagTrinket and Core.pendingItem(e.item) end
+		orderable(b, "trinket")
+		b:HookScript("OnClick", Dock.trinketClick)
 	end
 
 	-- frequent items. One that gives a buff shows its time: buff food Well Fed's, an elixir or a scroll its own.
@@ -4611,6 +5392,7 @@ function Dock.build(savedDb)
 	Dock.wrapUnpeek()
 	Dock.place()
 	Dock.relayout()
+	Dock.editModeHooks()
 	C_Timer.NewTicker(0.25, function()
 		local ok, err = pcall(tick)
 		if not ok then Core.report("tick", err) end

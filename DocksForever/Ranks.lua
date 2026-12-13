@@ -1,5 +1,8 @@
 local ADDON, ns = ...
 
+-- The game's action bars: spell ranks with Alt + mouse wheel, and the bars kept up to date (new ranks, the best
+-- food, water and potions; below).
+--
 -- Spell ranks on the game's action bars: with the mouse over an action button that holds a spell, Alt + mouse wheel
 -- puts a lower rank of it there (wheel down) or a higher one (wheel up): a cheaper Frostbolt when mana runs low, rank 1
 -- to stack a slow. Every class. Out of combat only (the game lets an addon change an action slot only then).
@@ -172,6 +175,123 @@ function Ranks.step(dir)
 	end
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- The game's action bars kept up to date (Settings > General, each on by default):
+--   a spell you keep at its highest rank moves up when you learn a new rank (a lower rank you chose stays);
+--   the food, water, healing potion and mana potion on them become the best one in your bags, when it is better than
+--   yours (a higher required level; buff food: the better one for your class) or when yours ran out.
+-- A healthstone stays a healthstone and a mana gem a gem (their cooldowns are their own), buff food stays buff food.
+-- Out of combat only (a change in combat waits for its end), and not while something is on the cursor.
+
+Ranks.SLOTS = 180 -- the action slots looked at (WoW Forever's bars reach 180)
+local tops = {}   -- [spell name] = the highest rank you knew at the last look
+local pending, waiting = false, false
+
+local function actionAt(slot)
+	local info = GetActionInfo or (C_ActionBar and C_ActionBar.GetActionInfo)
+	if not info then return nil end
+	local ok, kind, id = pcall(info, slot)
+	if ok and type(id) == "number" then return kind, id end
+end
+
+-- What a consumable on a bar is, and the setting that keeps it up to date (nil: not one of them).
+function Ranks.itemKind(id)
+	local C = ns.Core
+	if C.isWater(id) then return "water", "autoWater" end
+	if C.isHealPotion(id) then return C.isConjured(id) and "stone" or "heal", "autoHeal" end
+	if C.isManaPotion(id) then return C.isManaGem(id) and "gem" or "mana", "autoMana" end
+	if C.isBuffFood(id) then return "buff", "autoFood" end
+	if C.isPetFood(id) then return "food", "autoFood" end -- (plain food: its Use: is Food, no buff)
+end
+
+local function worth(kind, id)
+	if kind == "buff" then return ns.Core.foodRank(id) end
+	return ns.Core.itemMinLevel(id)
+end
+
+-- The best item of a kind in the bags, and how good it is.
+local function bestOf(kind)
+	local best, bw
+	for _, id in ipairs(ns.bagOrder or {}) do
+		if ns.Core.count(id) > 0 and Ranks.itemKind(id) == kind then
+			local w = worth(kind, id)
+			if not best or w > bw then best, bw = id, w end
+		end
+	end
+	return best, bw
+end
+
+-- what (a spell or an item, picked up by pick) onto an action slot; what was there is let go.
+local function put(slot, pick, what)
+	local place = PlaceAction or (C_ActionBar and C_ActionBar.PlaceAction)
+	if not (pick and place) then return false end
+	ClearCursor()
+	pcall(pick, what)
+	if not (GetCursorInfo and GetCursorInfo()) then return false end
+	place(slot)
+	ClearCursor()
+	return true
+end
+
+-- One look over the action bars (after the bags or the spellbook changed: Core's scan calls it).
+function Ranks.keepUp()
+	if InCombatLockdown() then pending = true return end
+	local d = db()
+	local pickSpell = (C_Spell and C_Spell.PickupSpell) or PickupSpell
+	local pickItem = (C_Item and C_Item.PickupItem) or PickupItem
+	local done, said, bests, seen = {}, {}, {}, {}
+	local function note(s)
+		if s and not said[s] then said[s] = true; done[#done + 1] = s end
+	end
+	for slot = 1, Ranks.SLOTS do
+		local kind, id = actionAt(slot)
+		if kind == "spell" then
+			local name = ns.Core.spellName(id)
+			local top = name and Ranks.topRank(name)
+			if top then
+				local was = tops[name]
+				if d.autoRanks ~= false and was and top ~= was and id == was then
+					local new, old = Ranks.rankOf(top), Ranks.rankOf(was)
+					if new and old and new > old and put(slot, pickSpell, top) then
+						local s = subtext(top)
+						note(name .. (s and (" (" .. s .. ")") or ""))
+					end
+				end
+				seen[name] = top
+			end
+		elseif kind == "item" then
+			local k, key = Ranks.itemKind(id)
+			if k and d[key] ~= false then
+				if not bests[k] then bests[k] = { bestOf(k) } end
+				local best, bw = bests[k][1], bests[k][2]
+				if best and best ~= id and (ns.Core.count(id) == 0 or bw > worth(k, id)) and put(slot, pickItem, best) then
+					note((ns.Core.itemInfo(best)) or tostring(best))
+				end
+			end
+		end
+	end
+	for name, top in pairs(seen) do tops[name] = top end
+	if #done > 0 and ns.Core.Print then
+		ns.Core.Print(L("Aksiyon barı güncellendi: ", "Action bars updated: ") .. table.concat(done, ", "))
+	end
+end
+
+-- Look now, or once combat ends, or a moment after the cursor is let go.
+function Ranks.queue()
+	if waiting then return end
+	if InCombatLockdown() then pending = true return end
+	if GetCursorInfo and GetCursorInfo() then
+		waiting = true
+		C_Timer.After(1, function()
+			waiting = false
+			Ranks.queue()
+		end)
+		return
+	end
+	pending = false
+	Ranks.keepUp()
+end
+
 -- The binding side: the wheel clicks these (plain buttons, run by an override binding).
 local owner = CreateFrame("Frame", "DocksForeverRanks")
 local up = CreateFrame("Button", "DocksForeverRankUp", owner)
@@ -208,10 +328,14 @@ end
 
 owner:RegisterEvent("MODIFIER_STATE_CHANGED")
 owner:RegisterEvent("PLAYER_REGEN_DISABLED")
-owner:RegisterEvent("LEARNED_SPELL_IN_TAB")
+owner:RegisterEvent("PLAYER_REGEN_ENABLED")
+pcall(owner.RegisterEvent, owner, "LEARNED_SPELL_IN_TAB") -- (WoW Forever: LEARNED_SPELL_IN_SKILL_LINE)
+pcall(owner.RegisterEvent, owner, "LEARNED_SPELL_IN_SKILL_LINE")
 owner:RegisterEvent("SPELLS_CHANGED")
 owner:SetScript("OnEvent", function(_, event, key)
-	if event == "MODIFIER_STATE_CHANGED" then
+	if event == "PLAYER_REGEN_ENABLED" then
+		if pending then Ranks.queue() end -- the action bars, after combat
+	elseif event == "MODIFIER_STATE_CHANGED" then
 		if key == "LALT" or key == "RALT" then
 			Ranks.check()
 			if IsAltKeyDown() and db().rankWheel ~= false then
