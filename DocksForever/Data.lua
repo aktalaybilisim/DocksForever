@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.7"
+ns.VERSION = "0.2.8"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/docks harf) keeps them.
@@ -214,7 +214,7 @@ ns.KEY_ROWS = {
 	{ "food", "Food", "Yemek", "Food", "Drawer", "Dock'taki buff yemeği", "The buff food on the dock" },
 	{ "water", "Water", "Su", "Water", "Drawer", "Dock'taki su", "The water on the dock" },
 	{ "petfood", "PetFood", "Pet yemeği", "Pet food", "Drawer", "Dock'taki pet yemeği", "The pet food on the dock" },
-	{ "weapon", "Weapon", "Zehir / silah", "Poison / weapon", "Drawer", "Dock'taki zehir / taş (sağ el)", "The poison / stone on the dock (main hand)" },
+	{ "weapon", "Weapon", "Zehir / silah", "Poison / weapon", "Drawer", "Dock'taki zehir / taş (sol tık)", "The poison / stone on the dock (left click)" },
 	{ "bomb", "Bomb", "Bomba", "Explosives", "Drawer", "Dock'taki bomba", "The explosive on the dock" },
 	{ "mount", "Mount", "Binek", "Mount", "Toggle", "Sabit binek", "Fixed mount" },
 	{ "companion", "Companion", "Süs peti", "Companion pet", "Toggle", "Sabit süs peti", "Fixed companion pet" },

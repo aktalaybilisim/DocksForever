@@ -520,6 +520,15 @@ function Core.isWeaponBuff(id)
 	return usable(id) and not Core.isScroll(id) and not Core.isBuffFood(id) and tipHas(id, WEAPON, "weapon")
 end
 
+-- A weapon in the off hand: you fight with two (rogues; warriors and hunters too, from level 20), so a poison or a stone
+-- goes on either. Not a shield or an off hand item (a book, an orb): nothing goes on those.
+function Core.offHandWeapon()
+	local id = GetInventoryItemID and GetInventoryItemID("player", 17)
+	if secret(id) or not id then return false end
+	local _, _, loc = Core.itemInfo(id)
+	return loc == "INVTYPE_WEAPON" or loc == "INVTYPE_WEAPONOFFHAND"
+end
+
 -- Quest items you click to use in a quest: a quest item (the item class Quest, or "Quest Item" in its text) with a
 -- Use:. Not the ones you only hand in, not an item that begins a quest, not a Craftsman's Writ (a crafting order).
 -- Not gear.

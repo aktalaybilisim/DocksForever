@@ -34,9 +34,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Pet food** (hunters): a click feeds your pet; food it refuses leaves the drawer.
 
   *Pet yemeği (hunter): bir tık petini besler; petin yemediği yemek çekmeceden çıkar.*
-- **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone.
+- **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone. A click puts it straight on your weapon; with a weapon in each hand, a left click on the off hand and a right click on the main hand.
 
-  *Zehir ve silah buff'ları: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar.*
+  *Zehir ve silah buff'ları: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar. Tık doğrudan silahına sürer; iki elinde silah varsa sol tık sol el silahına, sağ tık sağ el silahına.*
 - **Bandages and explosives**: a bandage goes on you with a left click, on your target with a right click; its slot sits next to the heal slot.
 
   *Bandajlar ve patlayıcılar: bandaj sol tıkla sana, sağ tıkla hedefine sarılır; yuvası heal yuvasının yanında durur.*

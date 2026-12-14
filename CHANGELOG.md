@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.2.8
+
+- Poisons (stones and oils for the other classes) go on the hand your mouse button says: with a weapon in each hand (rogues; warriors and hunters too), a left click puts it on the left hand's weapon (the off hand) and a right click on the right hand's (the main hand), in the drawer and on the dock alike; weapon buff scrolls too. With one weapon, or a shield or an off hand item in the off hand, every click puts it straight on your weapon (before, a right click went to the off hand, where nothing could take it). The tooltip says which click goes where. A key bound to the poison slot clicks it as a left click.
+
 ## 0.2.7
 
 - The game's action bars keep up by themselves (Settings > General, each one on by default and each can be turned off): when you learn a new rank, a spell you keep at its highest rank on your action bars moves up to it (a lower rank you chose stays); the food, water, healing potion and mana potion on your bars become the best one in your bags, when it is better than yours or when yours ran out. A healthstone stays a healthstone and a mana gem a gem. Out of combat only: a change waits for combat to end. The chat says what changed.

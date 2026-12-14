@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Version 0.2.7 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Version 0.2.8 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
 
@@ -17,7 +17,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers.
 - **Potions and food**: healing potions and a warlock's healthstones, mana potions and a mage's mana gems, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
 - **Pet food** (hunters): a click feeds your pet; food it refuses leaves the drawer.
-- **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone.
+- **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone. A click puts it straight on your weapon; with a weapon in each hand, a left click on the off hand and a right click on the main hand.
 - **Bandages and explosives**: a bandage goes on you with a left click, on your target with a right click; its slot sits next to the heal slot.
 - **Mounts and companion pets**: your chosen mount on the dock, the others in its drawer. Drag mounts in from the spellbook or your bags. Only the mounts your riding skill lets you ride show; with no riding skill the mount slot stays off (class mounts need none).
 - **Action bars that keep up**: learn a new rank and the spell you keep at its highest rank on your action bars moves up to it (a lower rank you chose stays); the food, water, healing potion and mana potion on your bars become the best one in your bags, when it is better than yours or when yours ran out. A healthstone stays a healthstone, a mana gem a gem. Out of combat; each one can be turned off in Settings > General.

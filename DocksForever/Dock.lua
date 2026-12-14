@@ -1867,7 +1867,7 @@ local function itemHints(b, g, e)
 			tipLine(Dock.arrowName() .. L(": bütün scroll'ları aç / kapat", ": open / close all scrolls"), 0.7, 0.7, 0.7)
 		end
 		if e and e.item and Core.scrollKind(e.item) == 2 then -- a weapon buff: straight onto the weapon
-			tipLine(L("Sol tık: sağ el silahına · Sağ tık: sol el silahına", "Left click: main hand weapon · Right click: off hand weapon"))
+			Dock.weaponHint()
 		else
 			tipLine(L("Sol tık: kendine · Sağ tık: hedefine", "Left click: yourself · Right click: your target"))
 		end
@@ -1949,8 +1949,7 @@ local function itemHints(b, g, e)
 		tipLine(L("Sol tık: petine yedir (Feed Pet)", "Left click: feed it to your pet (Feed Pet)"))
 		tipLine(L("Petin yemezse bu yemek çekmeceden çıkar.", "If your pet refuses it, it leaves the drawer."), 0.7, 0.7, 0.7)
 	elseif key == "weapon" then
-		tipLine(L("Sol tık: sağ el silahına", "Left click: main hand weapon"))
-		tipLine(L("Sağ tık: sol el silahına", "Right click: off hand weapon"))
+		Dock.weaponHint()
 	elseif key == "bandage" then
 		tipLine(L("Sol tık: kendine · Sağ tık: hedefine", "Left click: yourself · Right click: your target"))
 	elseif key == "prof" then
@@ -2261,10 +2260,21 @@ local function getDivider(D, i)
 end
 
 local SCROLL_UNITS = { unit1 = "player", unit2 = "target" }
-Dock.WEAPON_SLOTS = { slot1 = 16, slot2 = 17 } -- left click: the main hand weapon; right click: the off hand
+-- A poison, stone or oil goes straight onto the weapon. A weapon in each hand: a left click on the left hand's (the off
+-- hand), a right click on the right hand's (the main hand). One weapon (or a shield, an off hand item): every click on it.
+Dock.WEAPON_TWO = { slot1 = 17, slot2 = 16 }
+Dock.WEAPON_ONE = { slot1 = 16, slot2 = 16 }
+function Dock.weaponSlots() return Core.offHandWeapon() and Dock.WEAPON_TWO or Dock.WEAPON_ONE end
+function Dock.weaponHint()
+	if Core.offHandWeapon() then
+		tipLine(L("Sol tık: sol el silahına · Sağ tık: sağ el silahına", "Left click: off hand weapon · Right click: main hand weapon"))
+	else
+		tipLine(L("Tık: silahına", "Click: onto your weapon"))
+	end
+end
 -- A scroll's clicks: a weapon buff (Imbue...) goes straight onto the weapon, as an oil from the weapon drawer does (no
 -- cursor to pick the weapon with); the others on you (left) or your target (right).
-function Dock.scrollOpts(s) return (s and s.kind == 2) and Dock.WEAPON_SLOTS or SCROLL_UNITS end
+function Dock.scrollOpts(s) return (s and s.kind == 2) and Dock.weaponSlots() or SCROLL_UNITS end
 
 local function updateNext()
 	local s = nextScroll()
@@ -2976,7 +2986,7 @@ function Dock.relayout()
 	conjureKeys(G.water, cWater, cFood)
 	conjureKeys(G.mana, cGem, nil)
 	drawer(G.petfood, db.showPetFood and Core.isHunter(), Core.petFoods(), { feed = true })
-	drawer(G.weapon, db.showWeapon, Core.weaponBuffs(), Dock.WEAPON_SLOTS)
+	drawer(G.weapon, db.showWeapon, Core.weaponBuffs(), Dock.weaponSlots())
 
 	-- trinkets: one on the dock, the other and the ones in your bags in the drawer; on the trinket bar all of them side
 	-- by side (Dock.trinketEntries)
@@ -4286,7 +4296,9 @@ local function buildOptions()
 			{ "showFood", L("Yemek çekmecesi", "Food drawer") },
 			{ "showWater", L("Su / yemek çekmecesi", "Water / food drawer") },
 			{ "showPetFood", L("Pet yemeği (hunter)", "Pet food (hunters)") },
-			{ "showWeapon", isRogue() and L("Zehir çekmecesi", "Poison drawer") or L("Silah çekmecesi (taş, yağ)", "Weapon drawer (stones, oils)") },
+			{ "showWeapon", isRogue() and L("Zehir çekmecesi", "Poison drawer") or L("Silah çekmecesi (taş, yağ)", "Weapon drawer (stones, oils)"),
+				tip = L("Doğrudan silahına sürülür. İki elinde silah varsa sol tık sol el silahına, sağ tık sağ el silahına.",
+					"Straight onto your weapon. With a weapon in each hand, a left click puts it on the off hand, a right click on the main hand.") },
 			{ "showBombs", L("Bomba çekmecesi", "Explosives drawer") },
 			{ "showProfs", L("Meslek çekmecesi", "Professions drawer") },
 		},

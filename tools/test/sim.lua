@@ -766,11 +766,38 @@ shift = true
 DocksForeverWeaponMain._OnEnter(DocksForeverWeaponMain)
 shift = false
 expect(not DocksForeverWeaponPop:IsShown(), "and Shift + hover opens no empty drawer")
-expect(attr(DocksForeverWeaponMain, "target-slot1") == 16 and attr(DocksForeverWeaponMain, "target-slot2") == 17
-	and attr(DocksForeverWeaponMain, "type2") == "item", "left click: main hand, right click: off hand")
+expect(attr(DocksForeverWeaponMain, "target-slot1") == 16 and attr(DocksForeverWeaponMain, "target-slot2") == 16
+	and attr(DocksForeverWeaponMain, "type2") == "item", "one weapon: every click puts it straight on it")
 mainHandEnchant = 1200000
 fire("UNIT_INVENTORY_CHANGED", "player")
 expect(DocksForeverWeaponMain.buffEnd ~= nil, "the slot shows the main hand poison's time")
+do
+	-- a weapon in each hand: the mouse button says which hand
+	ITEMS[5267] = { name = "Scarlet Kris", q = 3, loc = "INVTYPE_WEAPON" }
+	ITEMS[1203] = { name = "Aegis of Stormwind", q = 3, loc = "INVTYPE_SHIELD" }
+	equipped[16], equipped[17] = 5267, 5267
+	fire("PLAYER_EQUIPMENT_CHANGED")
+	runTimers()
+	local M = DocksForeverWeaponMain
+	expect(attr(M, "item1") == "item:8928" and attr(M, "target-slot1") == 17 and attr(M, "target-slot2") == 16
+		and attr(M, "type2") == "item" and attr(M, "item2") == "item:8928",
+		"a weapon in each hand: left click on the left hand's (off hand), right click on the right hand's (main hand)")
+	local lines, add = {}, GameTooltip.AddLine
+	GameTooltip.AddLine = function(_, t) lines[#lines + 1] = t end
+	M._OnEnter(M)
+	GameTooltip.AddLine = add
+	local want = ns.T(ns.L("Sol tık: sol el silahına · Sağ tık: sağ el silahına", "Left click: off hand weapon · Right click: main hand weapon"))
+	local said = false
+	for _, t in ipairs(lines) do if t == want then said = true end end
+	expect(said, "its tooltip says so")
+	equipped[17] = 1203
+	fire("PLAYER_EQUIPMENT_CHANGED")
+	runTimers()
+	expect(attr(M, "target-slot1") == 16 and attr(M, "target-slot2") == 16, "a shield in the off hand: every click on the weapon again")
+	equipped[16], equipped[17] = nil, nil
+	fire("PLAYER_EQUIPMENT_CHANGED")
+	runTimers()
+end
 
 print("-- bandage drawer: its own, next to the heal drawer")
 expect(attr(DocksForeverBandageMain, "item1") == "item:14530" and attr(DocksForeverBandageMain, "unit1") == "player"
@@ -2410,8 +2437,8 @@ do
 	expect(row[1] == 90020 and row[2] == 217495, "attack and crowd control first, the most used of them first")
 	expect(row[3] == 277497, "then the weapon buffs")
 	local imbue, agility = scrollButton(277497), scrollButton(10309)
-	expect(imbue and attr(imbue, "target-slot1") == 16 and attr(imbue, "target-slot2") == 17 and attr(imbue, "unit1") == nil,
-		"a weapon buff scroll goes straight onto the weapon: left click the main hand, right click the off hand")
+	expect(imbue and attr(imbue, "target-slot1") == 16 and attr(imbue, "target-slot2") == 16 and attr(imbue, "unit1") == nil,
+		"a weapon buff scroll goes straight onto the weapon (one weapon: every click on it)")
 	expect(agility and attr(agility, "unit1") == "player" and attr(agility, "target-slot1") == nil,
 		"a buff scroll: on you (left click), your target (right click)")
 	expect(row[#row] == 213548 and #row >= 6, "the rest after them, teleports last")

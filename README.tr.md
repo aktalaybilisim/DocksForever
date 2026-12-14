@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Sürüm 0.2.7 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Sürüm 0.2.8 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında.** WoW Forever (1.60) ve WoW Classic Era (1.15) için.
 
@@ -17,7 +17,7 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 - **Atak, saldırı ve koruma**: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde.
 - **İksir ve yemek**: heal pot ve warlock'un Healthstone'ları, mana pot ve büyücünün mana taşları, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.
 - **Pet yemeği (hunter)**: bir tık petini besler; petin yemediği yemek çekmeceden çıkar.
-- **Zehir ve silah buff'ları**: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar.
+- **Zehir ve silah buff'ları**: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar. Tık doğrudan silahına sürer; iki elinde silah varsa sol tık sol el silahına, sağ tık sağ el silahına.
 - **Bandajlar ve patlayıcılar**: bandaj sol tıkla sana, sağ tıkla hedefine sarılır; yuvası heal yuvasının yanında durur.
 - **Binekler ve süs petleri**: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).
 - **Kendini güncelleyen action bar'lar**: yeni bir rütbe öğrenince action bar'da en yüksek rütbesiyle duran büyü ona geçer (seçtiğin alt rütbe yerinde kalır); bar'daki yemek, su, heal pot ve mana pot çantandaki en iyisiyle değişir: seninkinden iyiyse ya da seninki bittiyse. Healthstone healthstone, mana taşı mana taşı olarak kalır. Savaş dışında; her biri Ayarlar > Genel'den kapatılabilir.
