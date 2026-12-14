@@ -453,7 +453,7 @@ runTimers()
 -- ---------------------------------------------------------------------------------------------
 -- Scenarios (one block per feature)
 
-local db = DocksForeverDB
+local db = ns.db
 local function attr(b, a) return b:GetAttribute(a) end
 local function click(b, button) b._OnClick(b, button or "LeftButton", false) end
 
@@ -841,7 +841,8 @@ DocksForeverSpellMain._over = nil
 expect(DocksForeverSpellPop:IsShown(), "Shift pressed with the mouse already on it: the drawer opens too")
 DocksForeverSpellPop:Hide()
 expect(attr(DocksForeverSpellMain, "shift-type1") == "", "Shift + click does not use it (Shift is for moving it)")
-expect(not DocksForeverStrikeMain:IsShown() and not DocksForeverGuardMain:IsShown(), "no spell drawers before you drag a spell in")
+expect(not DocksForeverStrikeMain:IsShown() and DocksForeverGuardMain:IsShown() and attr(DocksForeverGuardMain, "spell1") == "Evasion",
+	"a rogue's own spell it knows (Evasion) is in the protection drawer by itself; no offense drawer before a damage spell")
 cursorSpell = 1752
 ns.Dock.dropCursor()
 expect(DocksForeverStrikeMain:IsShown() and attr(DocksForeverStrikeMain, "spell1") == "Sinister Strike",
@@ -1232,6 +1233,120 @@ playerClass = "ROGUE"
 known[10138], known[10140], known[28612], known[3552], known[10054] = nil, nil, nil, nil, nil
 fire("BAG_UPDATE", 0)
 runTimers()
+
+print("-- a warlock: its own spells, buffs and items")
+do
+	local realName = UnitName
+	UnitName = function(u) if u == "player" then return "Lock" end end
+	playerClass = "WARLOCK"
+	SPELLS[687], SPELLS[706], SPELLS[11735], SPELLS[6229] = "Demon Skin", "Demon Armor", "Demon Armor", "Shadow Ward"
+	SPELLS[686], SPELLS[1454] = "Shadow Bolt", "Life Tap"
+	SPELLS[20757], SPELLS[17728], SPELLS[11730] = "Create Soulstone (Major)", "Create Spellstone (Major)", "Create Healthstone (Major)"
+	SPELL_SUBTEXT[706], SPELL_SUBTEXT[11735] = "Rank 1", "Rank 5"
+	SPELL_TIPS[686] = "Sends a shadowy bolt at the enemy, causing 13 to 18 Shadow damage."
+	SPELL_TIPS[1454] = "Converts 20 health into 20 mana."
+	for _, id in ipairs({ 687, 706, 6229, 686, 1454, 20757, 17728, 11730 }) do known[id] = true end
+	ITEMS[6265] = { name = "Soul Shard", q = 1, loc = "" }
+	ITEMS[16896] = { name = "Major Soulstone", q = 1, loc = "", spell = 20765, spellName = "Soulstone Resurrection",
+		tip = "Use: Stores the friendly target's soul. If the target dies while his soul is stored, he will be able to resurrect." }
+	table.insert(bags[0], { id = 6265, n = 12 })
+	table.insert(bags[0], { id = 16896, n = 1 })
+	-- the spellbook: General, then a class tab (Classic Era's API)
+	local book = { 6603, 686, 1454, 706, 687 }
+	GetNumSpellTabs = function() return 2 end
+	GetSpellTabInfo = function(tab) if tab == 1 then return "General", nil, 0, 1 end return "Destruction", nil, 1, 4 end
+	GetSpellBookItemInfo = function(i) if book[i] then return "SPELL", book[i] end end
+	fire("SPELLS_CHANGED")
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	local guard, strike = ns.Core.spellDrawer("guard"), ns.Core.spellDrawer("strike")
+	local function has(list, id) for _, x in ipairs(list) do if x == id then return true end end return false end
+	expect(has(guard, 706) and has(guard, 6229) and not has(guard, 687),
+		"its protection spells come by themselves: Demon Armor (not Demon Skin as well), Shadow Ward")
+	expect(has(strike, 686) and not has(strike, 1454) and not has(strike, 6603) and not has(guard, 1454),
+		"its damage spells from the spellbook into the offense drawer: Shadow Bolt; not Life Tap, not Attack")
+	-- Demon Armor is not on: the protection slot shows it and glows
+	ns.Core.setSpellDrawer("guard", { 6229, 706 })
+	ns.Dock.relayout()
+	expect(attr(DocksForeverGuardMain, "spell1") == "Demon Armor" and DocksForeverGuardMain.glowOn == true
+		and attr(DocksForeverGuard1, "spell1") == "Shadow Ward",
+		"Demon Armor is not on you: the protection slot shows it, glowing")
+	auras[1] = { name = "Demon Armor", id = 706, exp = clock + 1800 }
+	fire("UNIT_AURA", "player")
+	expect(attr(DocksForeverGuardMain, "spell1") == "Shadow Ward" and not DocksForeverGuardMain.glowOn,
+		"cast it: the slot is Shadow Ward again (your first), no glow")
+	auras[1] = nil
+	combat = true
+	fire("UNIT_AURA", "player")
+	expect(attr(DocksForeverGuardMain, "spell1") == "Shadow Ward", "in combat: nothing changes on the dock")
+	combat = false
+	fire("PLAYER_REGEN_ENABLED")
+	fire("UNIT_AURA", "player")
+	expect(attr(DocksForeverGuardMain, "spell1") == "Demon Armor", "out of combat, still missing: on the slot again")
+	-- a new rank: the addon's Demon Armor goes up to it
+	known[11735] = true
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(has(ns.Core.spellDrawer("guard"), 11735) and not has(ns.Core.spellDrawer("guard"), 706),
+		"a new rank of Demon Armor: the drawer's goes up to it")
+	-- taken out: it stays out
+	shift = true
+	click(DocksForeverGuard1, "RightButton")
+	shift = false
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(not has(ns.Core.spellDrawer("guard"), 6229), "Shadow Ward taken out (Shift + right click): it does not come back")
+	db.autoSpells = false
+	ns.Core.setSpellDrawer("strike", {})
+	fire("SPELLS_CHANGED")
+	runTimers()
+	expect(#ns.Core.spellDrawer("strike") == 0, "the setting off: nothing comes by itself")
+	db.autoSpells = true
+	-- the class drawer: the Soulstone on the slot with the Soul Shards' count; the Spellstone's create spell; the shards
+	expect(DocksForeverClassMain:IsShown() and attr(DocksForeverClassMain, "item1") == "item:16896",
+		"a warlock's class drawer: the Soulstone on the dock")
+	expect(tostring(DocksForeverClassMain.extra._text) == "12", "and the Soul Shards' count on it")
+	expect(attr(DocksForeverClassMain, "ctrl-type1") == "spell" and attr(DocksForeverClassMain, "ctrl-spell1") == "Create Soulstone (Major)",
+		"Ctrl + click on the Soulstone makes a new one")
+	local spellstone, shard
+	for i = 1, 13 do
+		local b = _G["DocksForeverClass" .. i]
+		if b and b:IsShown() and attr(b, "spell1") == "Create Spellstone (Major)" then spellstone = b end
+		if b and b:IsShown() and b.itemID == 6265 then shard = b end
+	end
+	expect(spellstone and spellstone.icon._alpha == 0.45, "no Spellstone in the bags: Create Spellstone in the drawer, faded")
+	expect(shard and attr(shard, "type1") == nil, "the Soul Shards in the drawer: their count only (a click does nothing)")
+	local fav = false
+	for i = 1, 12 do local b = _G["DocksForeverFav" .. i]; if b and b.itemID == 6265 then fav = true end end
+	expect(not fav, "not among the frequent items")
+	-- the heal drawer: Create Healthstone while no healthstone is in the bags
+	expect(attr(DocksForeverHealMain, "ctrl-spell1") == "Create Healthstone (Major)" and attr(DocksForeverHeal1, "item1") == "item:19013",
+		"the heal drawer: its healthstone, and Ctrl + click makes a new one")
+	local hs
+	for _, e in ipairs(bags[0]) do if e.id == 19013 then hs = e; e.id = 0 end end
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	local stone = attr(DocksForeverHealMain, "spell1") == "Create Healthstone (Major)"
+	for i = 1, 13 do
+		local b = _G["DocksForeverHeal" .. i]
+		if b and b:IsShown() and attr(b, "spell1") == "Create Healthstone (Major)" then stone = true end
+	end
+	expect(stone and attr(DocksForeverHealMain, "ctrl-spell1") == "Create Healthstone (Major)",
+		"no healthstone in the bags: Create Healthstone in the heal drawer (a click makes one)")
+	hs.id = 19013
+	for i = #bags[0], 1, -1 do
+		if bags[0][i].id == 6265 or bags[0][i].id == 16896 then table.remove(bags[0], i) end
+	end
+	for _, id in ipairs({ 687, 706, 11735, 6229, 686, 1454, 20757, 17728, 11730 }) do known[id] = nil end
+	GetNumSpellTabs, GetSpellTabInfo, GetSpellBookItemInfo = nil, nil, nil
+	ns.Core.setSpellDrawer("guard", {})
+	ns.Core.setSpellDrawer("strike", {})
+	UnitName = realName
+	playerClass = "ROGUE"
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(not DocksForeverClassMain:IsShown(), "a rogue with no class items in the bags: no class drawer")
+end
 expect(attr(DocksForeverFav1, "item1") ~= nil and not DocksForeverWaterMain:IsShown(), "a rogue again")
 
 print("-- moving: Alt + drag, Edit Mode")
@@ -1293,6 +1408,26 @@ expect(DocksForeverDock._moving, "Edit Mode: drag without Alt")
 EventRegistry:TriggerEvent("EditMode.Exit")
 expect(not DocksForeverDock._moving and not cover:IsShown(), "Edit Mode closed: the drag ends, the cover goes")
 DocksForeverDock.lem = true
+print("-- each character its own settings")
+do
+	expect(DocksForeverDB.chars and DocksForeverDB.chars[ns.Core.charKey()] == db and rawget(db, "lang") == nil,
+		"the settings are this character's (DocksForeverDB.chars), the language is the account's")
+	-- the settings from before (one set for everyone): the first character to log in keeps them
+	local root = { theme = "navy", rows = 2, lang = "en", spellDrawers = { ["Mage-R"] = { guard = { 10 } }, ["Lock-R"] = { strike = { 20 } } },
+		places = { ["Lock-R"] = { pos = { "TOP", "TOP", 0, 0 } } } }
+	local mage = ns.Core.profile(root, "Mage-R")
+	expect(mage.theme == "navy" and mage.rows == 2 and mage.lang == "en" and root.lang == "en" and rawget(mage, "lang") == nil,
+		"the first character keeps the old settings; the language stays the account's")
+	local lock = ns.Core.profile(root, "Lock-R")
+	expect(lock.theme == nil and lock.rows == nil and lock.lang == "en", "another character: the defaults (and the account's language)")
+	expect(lock.spellDrawers["Lock-R"].strike[1] == 20 and lock.places["Lock-R"].pos[1] == "TOP"
+		and mage.spellDrawers["Lock-R"] == nil and mage.spellDrawers["Mage-R"].guard[1] == 10,
+		"but what was already its own comes with it: its spells in the drawers, its bars' places")
+	lock.theme, lock.lang = "bar", "tr"
+	expect(mage.theme == "navy" and mage.lang == "tr", "a setting changed on one character stays its own; the language is everyone's")
+	expect(ns.Core.profile(root, "Mage-R") == mage or ns.Core.profile(root, "Mage-R").theme == "navy", "logging in again: the same settings")
+end
+
 print("-- each character keeps its own places")
 do
 	local mine, me = ns.Dock.posOf(1), ns.Core.charKey()
@@ -1881,7 +2016,7 @@ do
 	auras[1] = { name = "Well Fed", id = 19709, exp = clock + 300 }
 	fire("UNIT_AURA", "player")
 	ns.Dock.checkFed()
-	expect(#warned == 0 and ns.Dock.buffReport()[#ns.Dock.buffReport() - 1]:find("5:00", 1, true),
+	expect(#warned == 0 and ns.Dock.buffReport()[#ns.Dock.buffReport()]:find("5:00", 1, true),
 		"Well Fed for 5 more minutes: no warning")
 	clock = clock + 250
 	ns.Dock.checkFed()
@@ -1922,8 +2057,24 @@ do
 	db.fedWarn, db.fedRepeat = true, 5
 
 	print("-- sleeping bag warning")
+	local itemCooldown = ns.Core.itemCooldown
 	local w0 = #warned
 	db.restWarn, db.restRepeat = true, 5
+	-- a character with no sleeping bag: nothing about it, not even when the buff ends
+	auras[1] = { name = "Well-Rested", id = 429959, exp = clock + 100 }
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkRested()
+	clock = clock + 200
+	auras[1] = nil
+	fire("UNIT_AURA", "player")
+	ns.Dock.checkRested()
+	clock = clock + 900
+	ns.Dock.checkRested()
+	local said = false
+	for _, l in ipairs(ns.Dock.buffReport()) do if l:find("Uyku tulumu", 1, true) then said = true end end
+	expect(#warned == w0 and not said, "no sleeping bag in the bags: no sleeping bag warning, no line for it in /docks buff")
+	table.insert(bags[0], { id = 211527, n = 1 })
+	ns.Core.itemCooldown = function() return clock - 10, 3600, 1 end -- (just slept on it)
 	auras[1] = { name = "Well-Rested", id = 429959, exp = clock + 600 }
 	fire("UNIT_AURA", "player")
 	ns.Dock.checkRested()
@@ -1938,23 +2089,18 @@ do
 	auras[1] = nil
 	fire("UNIT_AURA", "player")
 	ns.Dock.checkRested()
-	expect(#warned == w0 + 2 and warned[#warned] == "Uyku tulumu buff'in bitti!",
-		"it ends: a warning (no sleeping bag in the bags: one line)")
-	clock = clock + 600
+	expect(#warned == w0 + 2 and warned[#warned]:find("^Uyku tulumu buff'in bitti!\nKullan: "),
+		"it ends: a warning naming the bag on a second line")
+	clock = clock + 300
 	ns.Dock.checkRested()
-	expect(#warned == w0 + 2, "missing, but no sleeping bag in the bags: no reminder")
-	table.insert(bags[0], { id = 211527, n = 1 })
+	expect(#warned == w0 + 2, "missing, the bag still on its cooldown: no reminder")
+	ns.Core.itemCooldown = nil
 	clock = clock + 600
 	ns.Dock.checkRested()
 	expect(#warned == w0 + 3 and warned[#warned]:find("^Uyku tulumu buff'in yok!\nKullan: "),
 		"missing, the bag in the bags and ready: a reminder naming it on a second line")
 	ns.Dock.checkRested()
 	expect(#warned == w0 + 3, "not again before 5 minutes")
-	local itemCooldown = ns.Core.itemCooldown
-	ns.Core.itemCooldown = function() return clock - 10, 3600, 1 end
-	clock = clock + 300
-	ns.Dock.checkRested()
-	expect(#warned == w0 + 3, "the bag on its cooldown: no reminder (it cannot be used yet)")
 	ns.Core.itemCooldown = itemCooldown
 	UnitLevel, GetMaxPlayerLevel = function() return 60 end, function() return 60 end
 	clock = clock + 300

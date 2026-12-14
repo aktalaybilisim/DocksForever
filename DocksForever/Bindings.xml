@@ -21,6 +21,8 @@
 	<Binding name="CLICK DocksForeverPetFoodDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverWeaponMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverWeaponDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverClassMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverClassDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverBombMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverBombDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverMountMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>

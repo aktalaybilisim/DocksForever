@@ -767,6 +767,59 @@ function Core.itemMinLevel(id)
 	return ok and type(minLevel) == "number" and minLevel or 0
 end
 
+-- Is an item of a list in the bags (or worn: a Firestone, a Spellstone in the off hand)?
+function Core.haveAny(list)
+	for _, id in ipairs(list or {}) do
+		if Core.count(id) > 0 then return true end
+		if IsEquippedItem then
+			local ok, on = pcall(IsEquippedItem, id)
+			if ok and on == true then return true end
+		end
+	end
+	return false
+end
+
+-- An item of your class's own (ns.CLASS_ITEMS): "use" or "reagent"; nil for any other.
+function Core.classItemKind(id)
+	local c = ns.CLASS_ITEMS[Core.playerClass() or ""]
+	if not c then return nil end
+	for _, x in ipairs(c.use or {}) do if x == id then return "use" end end
+	for _, x in ipairs(c.reagents or {}) do if x == id then return "reagent" end end
+	return nil
+end
+
+-- The class drawer: your class's items in the bags that you use, the create spells (their highest rank you know) of
+-- what is not in the bags, and the reagents in the bags; and the reagent whose count the slot shows, when you have it.
+function Core.classItems()
+	local c = ns.CLASS_ITEMS[Core.playerClass() or ""]
+	local use, make, reagents = {}, {}, {}
+	if not c then return use, make, reagents, nil end
+	for _, id in ipairs(c.use or {}) do
+		if Core.count(id) > 0 then use[#use + 1] = id end
+	end
+	for _, m in ipairs(c.make or {}) do
+		local spell = Core.bestConjure(m.spells)
+		if spell and not Core.haveAny(m.items) then make[#make + 1] = spell end
+	end
+	for _, id in ipairs(c.reagents or {}) do
+		if Core.count(id) > 0 then reagents[#reagents + 1] = id end
+	end
+	return use, make, reagents, (c.count and Core.count(c.count) > 0) and c.count or nil
+end
+
+-- The create spell (the highest rank you know) of a class item: Ctrl + click on it makes a new one. Healthstones too.
+function Core.makerOf(id)
+	local c = ns.CLASS_ITEMS[Core.playerClass() or ""]
+	local lists = { ns.HEALTHSTONE }
+	for _, m in ipairs(c and c.make or {}) do lists[#lists + 1] = m end
+	for _, m in ipairs(lists) do
+		for _, x in ipairs(m.items) do
+			if x == id then return Core.bestConjure(m.spells) end
+		end
+	end
+	return nil
+end
+
 -- In a drawer (so not among the frequent items and not offered in the add menu).
 function Core.inDrawer(id)
 	return (db.showQuest and Core.isQuestItem(id)) or (db.showFood and Core.isBuffFood(id)) or (db.showWeapon and Core.isWeaponBuff(id))
@@ -775,7 +828,8 @@ function Core.inDrawer(id)
 		or (db.showHeal and Core.isHealPotion(id)) or (db.showMana and Core.usesMana() and Core.isManaPotion(id))
 		or (db.showBombs and Core.isExplosive(id))
 		or (db.showWater and Core.usesMana() and (Core.isWater(id) or Core.isConjuredFood(id)))
-		or (db.showPetFood and Core.isHunter() and Core.isPetFood(id)) or false
+		or (db.showPetFood and Core.isHunter() and Core.isPetFood(id))
+		or (db.showClass and Core.classItemKind(id) ~= nil) or false
 end
 
 local function bagList(test, max)
@@ -1279,6 +1333,8 @@ function Core.addToSpellDrawer(kind, id, quiet)
 	end
 	local list = Core.spellDrawer(kind)
 	list[#list + 1] = id
+	local name = Core.spellName(id)
+	if name and type(db.spellsSeen) == "table" then db.spellsSeen[name] = true end -- (the addon does not put it in again)
 	db.showSpells = true
 	log("spell add " .. kind .. " " .. id)
 	if not quiet then
@@ -1303,6 +1359,147 @@ function Core.firstInSpellDrawer(kind, id)
 		if list[i] == id then table.remove(list, i) end
 	end
 	table.insert(list, 1, id)
+end
+
+-- Is a spell passive (a talent's bonus, a stance's effect): nothing to cast.
+local function passiveSpell(index, id, book)
+	if C_Spell and C_Spell.IsSpellPassive and id then
+		local ok, p = pcall(C_Spell.IsSpellPassive, id)
+		if ok and not secret(p) and p ~= nil then return p == true end
+	end
+	if IsPassiveSpell and index then
+		local ok, p = pcall(IsPassiveSpell, index, book)
+		if ok and not secret(p) then return p == true or p == 1 end
+	end
+	return false
+end
+
+-- The spells of your class in the spellbook (not the General tab, not passive): each name once, at its highest rank you
+-- know, in the spellbook's order. WoW Forever's spellbook (C_SpellBook), else Classic Era's.
+function Core.bookSpells()
+	local out, seen = {}, {}
+	local function add(id)
+		if type(id) ~= "number" or secret(id) then return end
+		local name = Core.spellName(id)
+		if not name or seen[name] then return end
+		seen[name] = true
+		local top = ns.Ranks.topRank(name) or id
+		if Core.spellKnown(top) then out[#out + 1] = top end
+	end
+	local B = C_SpellBook
+	if B and B.GetNumSpellBookSkillLines and B.GetSpellBookSkillLineInfo and B.GetSpellBookItemInfo then
+		local bank = Enum and Enum.SpellBookSpellBank and Enum.SpellBookSpellBank.Player or 0
+		local spellType = Enum and Enum.SpellBookItemType and Enum.SpellBookItemType.Spell or 1
+		local okN, n = pcall(B.GetNumSpellBookSkillLines)
+		for line = 2, (okN and type(n) == "number") and n or 0 do -- (1: General)
+			local ok, info = pcall(B.GetSpellBookSkillLineInfo, line)
+			if ok and type(info) == "table" and not info.shouldHide and not info.isGuild and not info.offSpecID then
+				local off, num = tonumber(info.itemIndexOffset) or 0, tonumber(info.numSpellBookItems) or 0
+				for i = off + 1, off + num do
+					local ok2, item = pcall(B.GetSpellBookItemInfo, i, bank)
+					local id = ok2 and type(item) == "table" and (item.spellID or item.actionID) or nil
+					if id and item.itemType == spellType and not item.isPassive and not item.isOffSpec
+						and not passiveSpell(nil, id) then
+						add(id)
+					end
+				end
+			end
+		end
+		if #out > 0 then return out end
+	end
+	if GetNumSpellTabs and GetSpellTabInfo and GetSpellBookItemInfo then
+		local book = BOOKTYPE_SPELL or "spell"
+		local okN, n = pcall(GetNumSpellTabs)
+		for tab = 2, (okN and type(n) == "number") and n or 0 do
+			local ok, _, _, off, num = pcall(GetSpellTabInfo, tab)
+			if ok and type(off) == "number" and type(num) == "number" then
+				for i = off + 1, off + num do
+					local ok2, kind, id = pcall(GetSpellBookItemInfo, i, book)
+					if ok2 and kind == "SPELL" and not passiveSpell(i, id, book) then add(id) end
+				end
+			end
+		end
+	end
+	return out
+end
+
+-- Your class's spells come into the drawers by themselves (on login and when you learn one): the protection and buff
+-- spells of ns.CLASS_GUARD into the protection drawer, the damage spells of your spellbook into the offense drawer;
+-- each name once (db.spellsSeen): one you take out (Shift + right click) stays out. The ones the addon put there go
+-- up to the new rank you learn (db.spellsAuto); one you dragged in keeps its rank. A drawer shows ns.MAX_DRAWER + 1
+-- spells: once it is full, nothing more comes (until you take one out).
+local notStrike = {}  -- [spell name] = true: its text says no damage (not asked again this session)
+function Core.autoSpells()
+	if not db or not db.showSpells or not db.autoSpells then return end
+	if type(db.spellsSeen) ~= "table" then db.spellsSeen = {} end
+	if type(db.spellsAuto) ~= "table" then db.spellsAuto = {} end
+	local seen, auto = db.spellsSeen, db.spellsAuto
+	local inDrawer = {}
+	for _, kind in ipairs({ "guard", "strike" }) do
+		local list = Core.spellDrawer(kind)
+		for i, id in ipairs(list) do
+			local name = Core.spellName(id)
+			if name then
+				inDrawer[name] = true
+				if auto[name] == id then -- the addon's: up to the new rank (one you dragged in keeps its rank)
+					local top = ns.Ranks.topRank(name)
+					if top and top ~= id and Core.spellKnown(top) then list[i], auto[name] = top, top end
+				end
+			end
+		end
+	end
+	local function put(kind, id, name)
+		local list = Core.spellDrawer(kind)
+		if #list > ns.MAX_DRAWER then return end
+		list[#list + 1] = id
+		seen[name], auto[name], inDrawer[name] = true, id, true
+		log("spell auto " .. kind .. " " .. id)
+	end
+	local guardNames = {}
+	for _, s in ipairs(ns.CLASS_GUARD[Core.playerClass() or ""] or {}) do
+		local family = type(s) == "table" and s or { s }
+		local pick
+		for _, first in ipairs(family) do
+			local name = Core.spellName(first)
+			if name then
+				guardNames[name] = true
+				local top = ns.Ranks.topRank(name)
+				if top and Core.spellKnown(top) then pick = { id = top, name = name } end -- (the newest known wins)
+			end
+		end
+		if pick and not seen[pick.name] and not inDrawer[pick.name] then
+			local older = false -- (Demon Skin in the drawer already: Demon Armor takes its place)
+			for _, first in ipairs(family) do
+				local name = Core.spellName(first)
+				if name and name ~= pick.name and inDrawer[name] and auto[name] then older = auto[name] end
+			end
+			if older then
+				for _, kind in ipairs({ "guard", "strike" }) do
+					local list = Core.spellDrawer(kind)
+					for i, id in ipairs(list) do
+						if id == older then list[i] = pick.id end
+					end
+				end
+				seen[pick.name], auto[pick.name], inDrawer[pick.name] = true, pick.id, true
+			else
+				put("guard", pick.id, pick.name)
+			end
+		end
+	end
+	for _, id in ipairs(Core.bookSpells()) do
+		local name = Core.spellName(id)
+		if name and not seen[name] and not inDrawer[name] and not guardNames[name] and not notStrike[name]
+			and not Core.isAttack(id) then
+			local text = Core.spellText(id)
+			if not text or text == "" then
+				Core.tipPending = true -- (the scan comes again, a few times, for the text)
+			elseif Core.spellKind(id) == "strike" then
+				put("strike", id, name)
+			else
+				notStrike[name] = true
+			end
+		end
+	end
 end
 
 -- The old spell shelf (one list for every character) goes into this character's drawers once.
@@ -1478,6 +1675,7 @@ local function queueScan()
 		scanQueued = false
 		Core.tipPending = false
 		Core.scan()
+		Core.autoSpells() -- your class's spells you know, into the drawers
 		ns.Dock.relayout()
 		if ns.Ranks and ns.Ranks.queue then ns.Ranks.queue() end -- the game's action bars, up to date
 		if not Core.tipPending then
@@ -1490,9 +1688,51 @@ local function queueScan()
 end
 Core.queueScan = queueScan
 
+-- Each character has its own settings: DocksForeverDB.chars["Name-Realm"]. The interface language is the account's
+-- (Core.SHARED: kept in DocksForeverDB itself, read and written through the character's settings). A character seen for
+-- the first time starts with the defaults. The settings from before (one set for every character) stay with the
+-- first character that logs in; every other one gets from them only what was already its own there: its spells in
+-- the drawers, the mounts and companion pets it dragged in, its bars' places.
+Core.SHARED = { lang = true, realLetters = true }
+Core.OWN = { "spellDrawers", "mountSpells", "companionSpells", "places" } -- [character] = ... in the old settings
+function Core.profile(root, key)
+	if type(root.chars) ~= "table" then
+		local old = {}
+		for k, v in pairs(root) do
+			if not Core.SHARED[k] then old[k] = v end
+		end
+		for k in pairs(old) do root[k] = nil end
+		root.chars = {}
+		if next(old) ~= nil then
+			root.chars[key] = old
+			root.firstChar = key
+		end
+	end
+	local p = root.chars[key]
+	if type(p) ~= "table" then
+		p = {}
+		root.chars[key] = p
+		local first = root.firstChar and root.chars[root.firstChar]
+		if type(first) == "table" then -- what was already this character's in the old settings
+			for _, k in ipairs(Core.OWN) do
+				local mine = nil
+				if type(first[k]) == "table" then mine = first[k][key] end
+				if mine ~= nil then
+					p[k] = { [key] = mine }
+					first[k][key] = nil
+				end
+			end
+		end
+	end
+	return setmetatable(p, {
+		__index = function(_, k) if Core.SHARED[k] then return root[k] end end,
+		__newindex = function(t, k, v) if Core.SHARED[k] then root[k] = v else rawset(t, k, v) end end,
+	})
+end
+
 local function start()
 	DocksForeverDB = type(DocksForeverDB) == "table" and DocksForeverDB or {}
-	db = DocksForeverDB
+	db = Core.profile(DocksForeverDB, charKey())
 	copyDefaults(db, ns.DEFAULTS)
 	db.caps = nil -- the gryphon end caps of 0.1.0 are gone
 	Core.moveOldSpells()

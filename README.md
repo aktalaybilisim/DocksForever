@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Version 0.2.8 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Version 0.2.9 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
 
@@ -14,15 +14,16 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 
 - **Trinkets**: the trinket you use on the dock; in its drawer the other one and the trinkets in your bags. A click on one from the bags puts it on, the next click uses it: each trinket keeps its place. Or a trinket bar: all of them side by side on a dock of their own (Settings > Drawers).
 - **Frequent items**: the items you pin, and if you like, the ones you use most.
-- **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers.
+- **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers. Your class's spells come in by themselves, at their highest rank: its protection and buff spells (Demon Armor, Ice Armor, Power Word: Fortitude, the aspects, the blessings...) into the protection drawer, the damage spells of your spellbook into the offense drawer. One you take out stays out. While a buff your class keeps on itself is not on you (Demon Armor, an armor and Arcane Intellect, Fortitude and Inner Fire, Mark of the Wild, an aura, an aspect, Lightning Shield), the protection slot shows it and glows, out of combat: one click puts it back.
 - **Potions and food**: healing potions and a warlock's healthstones, mana potions and a mage's mana gems, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
+- **Class items**: your class's own items in a drawer. A warlock's Soulstone, Spellstone and Firestone, with the Soul Shard count on the slot; with none of a stone in your bags, its create spell waits faded in the drawer (a click makes it), and Ctrl + click on a stone makes a new one. Healthstones stay in the heal drawer the same way (Create Healthstone while you have none, Ctrl + click there makes one). The other classes' reagents (Ankh, Arcane Powder and runes, candles, seeds, symbols) with their counts.
 - **Pet food** (hunters): a click feeds your pet; food it refuses leaves the drawer.
 - **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone. A click puts it straight on your weapon; with a weapon in each hand, a left click on the off hand and a right click on the main hand.
 - **Bandages and explosives**: a bandage goes on you with a left click, on your target with a right click; its slot sits next to the heal slot.
 - **Mounts and companion pets**: your chosen mount on the dock, the others in its drawer. Drag mounts in from the spellbook or your bags. Only the mounts your riding skill lets you ride show; with no riding skill the mount slot stays off (class mounts need none).
 - **Action bars that keep up**: learn a new rank and the spell you keep at its highest rank on your action bars moves up to it (a lower rank you chose stays); the food, water, healing potion and mana potion on your bars become the best one in your bags, when it is better than yours or when yours ran out. A healthstone stays a healthstone, a mana gem a gem. Out of combat; each one can be turned off in Settings > General.
 - **Spell ranks on your action bars**: hold Alt over a spell on an action bar and turn the mouse wheel: down puts a lower rank of it there (a cheaper Frostbolt when mana runs low, rank 1 to stack a slow), up a higher one. Every class, out of combat; Alt + wheel stays yours everywhere else. A lower rank you drag onto a dock casts that rank; the dock's spell tooltips show the rank at the top right, like the action bars.
-- **Scrolls**: your most used scroll on the dock, all of them in its list, and a key for the next scroll whose buff you are missing. The list puts attack and crowd control scrolls (Cryoblast, Polymorph...) first, then weapon buffs (Imbue...), the rest, and teleports last, your most used first in each. A weapon buff goes straight onto your weapon: left click the main hand, right click the off hand. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls. With no scroll in your bags (and no Comprehend Scroll) the scroll slot stays off.
+- **Scrolls**: your most used scroll on the dock, all of them in its list, and a key for the next scroll whose buff you are missing. The list puts attack and crowd control scrolls (Cryoblast, Polymorph...) first, then weapon buffs (Imbue...), the rest, and teleports last, your most used first in each. A weapon buff goes straight onto your weapon, like a poison. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls. With no scroll in your bags (and no Comprehend Scroll) the scroll slot stays off.
 - **Professions**: the professions you know (and Smelting, Disenchant, Find Herbs, Find Minerals, Poisons) one click away: one on the dock, the others in its drawer.
 - **Quest item bar**: the usable items of the quest you picked, on a small bar of their own. To see a quest's item, pick the quest: on WoW Forever right click it in the quest tracker and choose Focus, or click it on the map (the game's arrow then points to it); on Classic Era select it in the quest log. With Questie, focusing it in Questie's tracker works too, and Questie's database finds the items of old quests. No quest picked, or nothing to use for it: no bar, so it takes no room.
 
@@ -35,7 +36,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 ### Warnings
 
 - **Well Fed**: a warning in the middle of the screen before Well Fed ends (you choose 0, 1, 2 or 5 minutes), when it ends, and every few minutes while it is missing and buff food is in your bags. It names the food to eat.
-- **Sleeping bag**: a warning 3 minutes before the Cozy Sleeping Bag's Well-Rested buff ends, one when it ends, and a reminder every few minutes while it is missing and the bag is ready in your bags (not at the top level).
+- **Sleeping bag**: a warning 3 minutes before the Cozy Sleeping Bag's Well-Rested buff ends, one when it ends, and a reminder every few minutes while it is missing and the bag is ready in your bags (not at the top level). A character without the bag gets none of them.
 
 ### Arranging
 
@@ -44,6 +45,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Order**: Shift + drag a button onto another of its kind; they swap places.
 - **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode, where each dock and the quest bar have the game's own box: click it for Size and Reset Position. With Edit Mode's Snap on, a dock dropped near the screen's edges or middle, the grid or another frame's box lines up with it, as the game's bars do. Each character keeps its own places of the docks, and each Edit Mode layout its own. Alt + right click opens the dock's menu.
 - **Lock**: each dock has its own position lock in its menu.
+- **Each character its own**: every character has its own settings, docks and drawers; one you play for the first time starts with the defaults. The interface language is the same for all.
 
 ### Look and keys
 

@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.2.8"
+ns.VERSION = "0.2.9"
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/docks harf) keeps them.
@@ -72,6 +72,8 @@ ns.DEFAULTS = {
 	                    -- it ends, and (restRepeat) while it is missing
 	restRepeat = 5,     -- minutes between reminders while Well-Rested is missing and the bag is ready in your bags (0: none)
 	showWeapon = true,  -- the weapon drawer: poisons, sharpening stones, weightstones, oils
+	showClass = true,   -- the class drawer: your class's own items (a warlock's stones and Soul Shards, reagents)
+	autoSpells = true,  -- your class's spells come into the protection and offense drawers by themselves
 	showBandage = true, -- the bandage drawer (next to the heal drawer)
 	showProfs = true,   -- the professions drawer: a click opens a profession's window (or fishes, or tracks herbs)
 	showWater = true,   -- the water drawer (classes with mana)
@@ -81,7 +83,10 @@ ns.DEFAULTS = {
 	scrollsOpen = false, -- the popup with every scroll; closed, the dock keeps your most used scroll
 	spells = {},        -- old (account-wide spell shelf): moved into the spell drawers of the first character that logs in
 	rangedFirst = nil,  -- the attack drawer: the ranged attack on the dock (Shift + drag, right click); nil: hunters and wand users
-	spellDrawers = {},  -- ["Name-Realm"] = { guard = { spell IDs }, strike = { spell IDs } }: spells you dragged in
+	spellDrawers = {},  -- ["Name-Realm"] = { guard = { spell IDs }, strike = { spell IDs } }: the spells in the drawers
+	spellsSeen = {},    -- [spell name] = true: put in a drawer by the addon once (taken out: it stays out)
+	spellsAuto = {},    -- [spell name] = the spell ID the addon put in a drawer: it goes up to each new rank you learn
+	                    -- (a rank you dragged in yourself keeps its rank)
 	mainMount = nil,    -- "i<itemID>" or "s<spellID>": the fixed mount; nil: the first
 	hiddenMounts = {},  -- [key] = true: mounts taken out of the drawer
 	mountSpells = {},   -- ["Name-Realm"] = { spell IDs }: mounts each character dragged in from its spellbook
@@ -162,6 +167,59 @@ ns.CONJURE_FOOD = { 587, 597, 990, 6129, 10144, 10145, 28612 }
 ns.CONJURE_GEM = { 759, 3552, 10053, 10054 } -- Mana Agate, Jade, Citrine, Ruby
 -- the gem each of them makes: while the one of your best spell is not in the bags, the spell waits in the mana drawer
 ns.GEM_ITEM = { [759] = 5514, [3552] = 5513, [10053] = 8007, [10054] = 8008 }
+
+-- Each class's own protection and buff spells: they come into the protection drawer by themselves once you know them
+-- (Core.autoSpells), at their highest rank. A spell by its first rank's ID (its name is the game's); a list is one
+-- family, newest last: only the newest you know comes (Demon Armor, not Demon Skin as well). The damage spells come
+-- from your spellbook (their text says "damage") into the offense drawer.
+ns.CLASS_GUARD = {
+	WARLOCK = { { 687, 706 }, 6229, 5697, { 132, 2970, 11743 }, 19028 },
+	MAGE = { { 168, 7302 }, 6117, 1463, 11426, 1459, 23028, 604, 1008, 543, 6143, 11958 },
+	PRIEST = { 1243, 21562, 17, 588, 976, 27683, 14752, 27681, 6346, 15473, 1706 },
+	DRUID = { 1126, 21849, 467, 22812, 16864, 16689 },
+	PALADIN = { 19740, 19742, 20217, 1038, 20911, 19977, 465, 7294, 19746, 20218, 498, 642, 1022, 1044, 25780 },
+	WARRIOR = { 6673, 871, 2565, 12975, 18499, 2687, 20230, 1160 },
+	HUNTER = { 13165, 13163, 5118, 13159, 20043, 13161, 19506, 19263, 5384, 136 },
+	ROGUE = { 5277, 2983, 1856, 1784 },
+	SHAMAN = { 324, 8017, 8024, 8033, 8232, 8071, 8075, 8512, 5675, 5394, 131, 546, 2645 },
+}
+-- Each class's own items, in the class drawer: the ones you use (a click uses it), then the reagents your spells need
+-- (only their count: a click does nothing). count: the reagent whose count the drawer's slot shows (Soul Shards). make:
+-- a create spell (its ranks, lowest first) and the items it makes (every rank): while none of them is in the bags,
+-- the spell waits in the drawer, faded (a click makes one); Ctrl + click on one of them makes a new one.
+ns.CLASS_ITEMS = {
+	WARLOCK = {
+		use = { 5232, 16892, 16893, 16895, 16896, 5522, 13602, 13603, 1254, 13699, 13700, 13701 },
+		reagents = { 6265, 5565, 16583 }, -- Soul Shard, Infernal Stone, Demonic Figurine
+		count = 6265,
+		make = {
+			{ spells = { 693, 20752, 20755, 20756, 20757 }, items = { 5232, 16892, 16893, 16895, 16896 } }, -- Soulstone
+			{ spells = { 2362, 17727, 17728 }, items = { 5522, 13602, 13603 } },                         -- Spellstone
+			{ spells = { 6366, 17951, 17952, 17953 }, items = { 1254, 13699, 13700, 13701 } },            -- Firestone
+		},
+	},
+	MAGE = { reagents = { 17020, 17031, 17032, 17056 } },    -- Arcane Powder, Runes of Teleportation and Portals, Light Feather
+	PRIEST = { reagents = { 17028, 17029, 17056 } },         -- Holy Candle, Sacred Candle, Light Feather
+	DRUID = { reagents = { 17021, 17026, 17034, 17035, 17036, 17037, 17038 } }, -- Wild Berries, Wild Thornroot, the seeds
+	PALADIN = { reagents = { 17033, 21177 } },               -- Symbol of Divinity, Symbol of Kings
+	SHAMAN = { reagents = { 17030 } },                       -- Ankh
+	ROGUE = { use = { 7676 }, reagents = { 5140, 5530 } },   -- Thistle Tea; Flash Powder, Blinding Powder
+}
+-- A warlock's healthstones (in the heal drawer): Create Healthstone's ranks and the stones it makes (with the talent's
+-- improved ones). While none is in the bags the spell waits in the heal drawer, faded; Ctrl + click there makes one.
+ns.HEALTHSTONE = { spells = { 6201, 6202, 5699, 11729, 11730 },
+	items = { 5512, 5511, 5509, 5510, 9421, 19004, 19005, 19006, 19007, 19008, 19009, 19010, 19011, 19012, 19013 } }
+-- The buffs a class keeps on itself: while none of a family is on you (out of combat), the protection drawer's slot
+-- shows that spell and glows, so one click puts it back. Only the ones in the drawer (one you took out: no reminder).
+ns.CLASS_UPKEEP = {
+	WARLOCK = { { 687, 706 } },                                -- Demon Skin, Demon Armor
+	MAGE = { { 168, 7302, 6117 }, { 1459, 23028 } },           -- an armor; Arcane Intellect (or Brilliance)
+	PRIEST = { { 1243, 21562 }, { 588 } },                     -- Power Word: Fortitude (or Prayer); Inner Fire
+	DRUID = { { 1126, 21849 } },                               -- Mark of the Wild (or Gift)
+	PALADIN = { { 465, 7294, 19746, 19876, 19888, 19891, 20218 } }, -- an aura
+	HUNTER = { { 13165, 13163, 5118, 13159, 20043, 13161 } },  -- an aspect
+	SHAMAN = { { 324 } },                                      -- Lightning Shield
+}
 -- Professions, each by its spell ranks (Apprentice to Artisan; the highest you know is cast, by name). The professions
 -- drawer holds the ones you know, in this order until you Shift + drag them. A click opens the window; Fishing fishes,
 -- Find Herbs and Find Minerals turn their tracking on.
@@ -215,6 +273,7 @@ ns.KEY_ROWS = {
 	{ "water", "Water", "Su", "Water", "Drawer", "Dock'taki su", "The water on the dock" },
 	{ "petfood", "PetFood", "Pet yemeği", "Pet food", "Drawer", "Dock'taki pet yemeği", "The pet food on the dock" },
 	{ "weapon", "Weapon", "Zehir / silah", "Poison / weapon", "Drawer", "Dock'taki zehir / taş (sol tık)", "The poison / stone on the dock (left click)" },
+	{ "class", "Class", "Sınıf eşyaları", "Class items", "Drawer", "Dock'taki sınıf eşyası", "The class item on the dock" },
 	{ "bomb", "Bomb", "Bomba", "Explosives", "Drawer", "Dock'taki bomba", "The explosive on the dock" },
 	{ "mount", "Mount", "Binek", "Mount", "Toggle", "Sabit binek", "Fixed mount" },
 	{ "companion", "Companion", "Süs peti", "Companion pet", "Toggle", "Sabit süs peti", "Fixed companion pet" },

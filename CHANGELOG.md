@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.2.9
+
+- Each character has its own settings, docks and drawers. The settings you had stay with the first character you log in with; every other character starts with the defaults. The interface language stays the same for all.
+- Your class's spells come into the spell drawers by themselves, at their highest rank: its protection and buff spells (Demon Armor, Shadow Ward, Ice Armor, Power Word: Fortitude, Mark of the Wild, the aspects, the blessings and auras, Lightning Shield...) into the protection drawer, the damage spells of your spellbook into the offense drawer. A new rank replaces the one the addon put in (one you dragged in keeps its rank); one you take out (Shift + right click) stays out. Settings > Drawers, under the spell drawers.
+- While a buff your class keeps on itself is not on you (a warlock's Demon Armor, a mage's armor and Arcane Intellect, a priest's Fortitude and Inner Fire, Mark of the Wild, a paladin's aura, a hunter's aspect, Lightning Shield), the protection drawer's slot shows it and glows, out of combat; one click puts it back.
+- A class drawer (Settings > Drawers): your class's own items. A warlock's Soulstone, Spellstone and Firestone, with the Soul Shard count on the slot; with none of a stone in your bags its create spell waits faded in the drawer, and Ctrl + click on a stone makes a new one. Healthstones stay in the heal drawer the same way: Create Healthstone while you have none, Ctrl + click there makes one. The other classes' reagents (Ankh, Arcane Powder and runes, candles, seeds, symbols, Flash Powder) with their counts, and a rogue's Thistle Tea. A key can be bound to it (Keys tab).
+- A character without the Cozy Sleeping Bag gets no Well-Rested warning and no `/docks buff` line about it.
+
 ## 0.2.8
 
 - Poisons (stones and oils for the other classes) go on the hand your mouse button says: with a weapon in each hand (rogues; warriors and hunters too), a left click puts it on the left hand's weapon (the off hand) and a right click on the right hand's (the main hand), in the drawer and on the dock alike; weapon buff scrolls too. With one weapon, or a shield or an off hand item in the off hand, every click puts it straight on your weapon (before, a right click went to the off hand, where nothing could take it). The tooltip says which click goes where. A key bound to the poison slot clicks it as a left click.

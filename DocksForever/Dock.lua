@@ -8,6 +8,7 @@ local ADDON, ns = ...
 --   SU              a drawer of water (classes with mana); it glows out of combat when your mana is below half
 --   PET YEMEĞİ      a drawer of plain food (hunters): a click feeds your pet; food it refuses leaves the drawer
 --   ZEHİR / SİLAH   a drawer of poisons (rogues), sharpening stones, weightstones and oils
+--   SINIF           a drawer of your class's own items: a warlock's stones and Soul Shards, the reagents of a class
 --   HEAL            a drawer of healing potions and healthstones
 --   BANDAJ          a drawer of bandages, next to the heal drawer
 --   MANA            a drawer of a mage's mana gems and mana potions
@@ -391,9 +392,14 @@ local TITLES = { -- the names over the groups; cut to the group's width with "..
 	companion = { "Süs Peti", "Pets" },
 	scroll = { "Scroll", "Scrolls" },
 	prof = { "Meslek", "Professions" },
+	class = { "Sınıf", "Class" },
 }
 local function title(key)
 	if key == "weapon" and isRogue() then key = "poison" end
+	if key == "class" and UnitClass then -- your class's name, as the game writes it (Warlock)
+		local ok, name = pcall(UnitClass, "player")
+		if ok and type(name) == "string" and not secret(name) then return name end
+	end
 	local t = TITLES[key]
 	return L(t[1], t[2])
 end
@@ -560,6 +566,7 @@ do
 	-- The sleeping bag's Well-Rested (restWarn): a warning REST_WARN_BEFORE minutes before it ends, one when it ends, and
 	-- every restRepeat minutes while it is missing, the bag is in your bags and ready, out of combat, below the top level
 	-- (the buff only gives experience). The bag's name on a second line. Death takes the buff away: no "it ended" then.
+	-- A character with no sleeping bag in its bags gets none of them.
 	local rest = {} -- had: Well-Rested was on you; soon: "ends soon" was said; last: the last reminder (or the start)
 	function Dock.restedLeft()
 		local left = timeLeftOf(ns.WELL_RESTED_SPELL) or timeLeft(buffs["Well-Rested"])
@@ -581,12 +588,11 @@ do
 	function Dock.checkRested()
 		if not db then return end
 		local now = GetTime()
-		if not db.restWarn or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
+		if not db.restWarn or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) or Core.count(ns.SLEEPING_BAG) <= 0 then
 			rest.had, rest.soon, rest.last = false, false, now
 			return
 		end
 		local function bagLine(tr, en)
-			if Core.count(ns.SLEEPING_BAG) <= 0 then return "" end
 			return "\n" .. L(tr, en) .. (Core.itemInfo(ns.SLEEPING_BAG) or "Cozy Sleeping Bag")
 		end
 		local left = Dock.restedLeft()
@@ -642,7 +648,9 @@ function Dock.buffReport()
 	local left = wellFedLeft()
 	out[#out + 1] = L("Yemek buff'ı: ", "Well Fed: ") .. (left and (left == math.huge and "+" or Parser.fmtTime(left)) or L("yok", "none"))
 	local rest = Dock.restedLeft()
-	out[#out + 1] = L("Uyku tulumu buff'ı: ", "Well-Rested: ") .. (rest and Parser.fmtTime(rest) or L("yok", "none"))
+	if rest or Core.count(ns.SLEEPING_BAG) > 0 then -- (no sleeping bag: no line for it)
+		out[#out + 1] = L("Uyku tulumu buff'ı: ", "Well-Rested: ") .. (rest and Parser.fmtTime(rest) or L("yok", "none"))
+	end
 	return out
 end
 
@@ -660,6 +668,29 @@ end
 
 -- Water: drinking now (the Drink buff), and your mana.
 local function drinkLeft() return timeLeft(buffs[Core.spellName(ns.DRINK_SPELL) or "Drink"]) end
+
+-- A buff your class keeps on itself (ns.CLASS_UPKEEP) that is not on you: the first of the given spells (the protection
+-- drawer's) of such a family. nil when none is missing, in combat, dead, or while the game hides the auras. (A spell
+-- you took out of the drawer: no reminder for it.)
+function Dock.missingUpkeep(ids)
+	if InCombatLockdown() or aurasHidden() or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then return nil end
+	for _, family in ipairs(ns.CLASS_UPKEEP[Core.playerClass() or ""] or {}) do
+		local names, on = {}, false
+		for _, first in ipairs(family) do
+			local n = Core.spellName(first)
+			if n then
+				names[n] = true
+				if buffs[n] then on = true end
+			end
+		end
+		if not on then
+			for _, id in ipairs(ids) do
+				if names[Core.spellName(id) or ""] then return id end
+			end
+		end
+	end
+	return nil
+end
 
 local function manaPercent()
 	if not (UnitPower and UnitPowerMax) then return nil end
@@ -1058,7 +1089,9 @@ local function assign(b, e, opts)
 	b.spellID = e and e.spell or nil
 	if not e then return end
 	opts = opts or {}
-	if e.slot then
+	if e.reagent then -- a reagent your spells use (a class drawer's): only its count, nothing to use
+		return
+	elseif e.slot then
 		b:SetAttribute("type1", "item")
 		b:SetAttribute("item1", tostring(e.slot))
 	elseif e.bagTrinket then -- a trinket in the bags: nothing secure, a click puts it on (Dock.trinketClick)
@@ -1198,6 +1231,11 @@ local function refreshButton(b)
 		b.count:SetText("")
 	end
 	if e and e.conjure then fade, grey = 0.45, true end -- a mage's conjure spell for what is not in the bags
+	if b.extra then -- the class drawer's slot: the count of a reagent (Soul Shards) at its bottom left
+		local id = b.extraItem and b.extraItem()
+		local n = id and Core.count(id) or 0
+		b.extra:SetText((id and n > 0 and not (e and e.item == id)) and n or "")
+	end
 	-- a buff the button gives: a scroll's buff, Well Fed on the food drawer, the main hand enchant on the weapon drawer.
 	-- Its time is written here at once, not left to tick(): a refresh comes on every aura and cooldown event, several
 	-- times a second while you eat, and an empty text until the next tick made the time blink.
@@ -1702,7 +1740,7 @@ end
 -- Tooltip
 
 local DRAWERS = { trinket = true, spell = true, strike = true, guard = true, heal = true, mana = true, food = true, water = true, petfood = true, weapon = true,
-	bandage = true, bomb = true, prof = true }
+	bandage = true, bomb = true, prof = true, class = true }
 
 -- Everything a drawer holds: the one on the dock and the rest.
 local function total(g) return #g.current + (g.main.entry and 1 or 0) end
@@ -1783,8 +1821,13 @@ local function drawerTip(b, g)
 
 	elseif g.key == "strike" or g.key == "guard" then
 		tipLine(title(g.key) .. ": " .. total(g) .. L(" büyü", " spells"))
-		tipLine(L("Büyü kitabından dock'a sürükle: hasar verenler saldırıya, kalkan ve korumalar buraya.",
-			"Drag spells from your spellbook onto the dock: damage goes to offense, shields and wards to protection."), 0.7, 0.7, 0.7)
+		tipLine(L("Sınıfının büyüleri kendiliğinden gelir. Başkası için büyü kitabından dock'a sürükle: hasar verenler saldırıya, "
+			.. "kalkan ve korumalar buraya.", "Your class's spells come by themselves. For another, drag it from your spellbook onto "
+			.. "the dock: damage goes to offense, shields and wards to protection."), 0.7, 0.7, 0.7)
+	elseif g.key == "class" then
+		tipLine(title(g.key) .. ": " .. total(g) .. L(" çeşit", " kinds"))
+		local id = b.extraItem and b.extraItem()
+		if id then tipLine((Core.itemInfo(id) or "?") .. ": " .. Core.count(id), 0.8, 0.6, 1) end
 	elseif g.key == "heal" or g.key == "mana" or g.key == "bomb" then
 		tipLine(title(g.key) .. ": " .. total(g) .. L(" çeşit", " kinds"))
 	elseif g.key == "water" then
@@ -1885,6 +1928,9 @@ local function itemHints(b, g, e)
 		if b.kind == "main" and #g.current > 0 then cornerHint(#g.current) end
 		tipLine(L("Shift + sürükle: ikisinin yerini değiştir", "Shift + drag: swap the two"), 0.7, 0.7, 0.7)
 	elseif key == "strike" or key == "guard" then
+		if e and e.upkeep then
+			tipLine(L("Bu buff üstünde yok: tıkla, at", "This buff is not on you: click to cast it"), 1, 0.82, 0)
+		end
 		if b.kind ~= "main" then tipLine(L("Sağ tık: dock'a koy", "Right click: put it on the dock")) end
 		tipLine(L("Sol tık: kullan", "Left click: cast"))
 		tipLine(L("Shift + sağ tık: çekmeceden çıkar", "Shift + right click: take it out of the drawer"), 0.7, 0.7, 0.7)
@@ -1892,7 +1938,8 @@ local function itemHints(b, g, e)
 			cornerHint(#g.current)
 		end
 		orderHint()
-		tipLine(L("Büyü eklemek: büyü kitabından dock'a sürükle", "To add a spell: drag it from your spellbook onto the dock"), 0.7, 0.7, 0.7)
+		tipLine(L("Sınıfının büyüleri kendiliğinden gelir; başkası için büyü kitabından dock'a sürükle",
+			"Your class's spells come by themselves; for another, drag it from your spellbook onto the dock"), 0.7, 0.7, 0.7)
 	elseif key == "mount" then
 		if b.kind == "main" then
 			tipLine(L("Sabit binek", "Fixed mount"), 1, 0.82, 0)
@@ -1921,7 +1968,14 @@ local function itemHints(b, g, e)
 		orderHint()
 		tipLine(L("Süs peti eklemek: çantandan ya da büyü kitabından bu rafa sürükle", "To add a pet: drag it here from your bags or spellbook"), 0.7, 0.7, 0.7)
 	elseif key == "heal" then
-		tipLine(L("Sol tık: iç", "Left click: drink"))
+		if e and e.spell then
+			tipLine(L("Sol tık: yarat (çantanda Healthstone yok)", "Left click: create it (no healthstone in your bags)"))
+		else
+			tipLine(L("Sol tık: kullan", "Left click: use"))
+		end
+		if Core.bestConjure(ns.HEALTHSTONE.spells) then
+			tipLine(L("Ctrl + tık: Healthstone yarat", "Ctrl + click: create a healthstone"), 0.6, 0.8, 1)
+		end
 	elseif key == "mana" then
 		local gem = Core.bestConjure(ns.CONJURE_GEM)
 		if e and e.spell then
@@ -1950,6 +2004,18 @@ local function itemHints(b, g, e)
 		tipLine(L("Petin yemezse bu yemek çekmeceden çıkar.", "If your pet refuses it, it leaves the drawer."), 0.7, 0.7, 0.7)
 	elseif key == "weapon" then
 		Dock.weaponHint()
+	elseif key == "class" then
+		if e and e.reagent then
+			tipLine(L("Büyülerinin kullandığı reagent: sadece sayısı", "A reagent your spells use: only its count"), 0.7, 0.7, 0.7)
+		elseif e and e.spell then
+			tipLine(L("Sol tık: yarat (çantanda yok)", "Left click: create it (none in your bags)"))
+		else
+			tipLine(L("Sol tık: kullan", "Left click: use"))
+			local maker = e and e.item and Core.makerOf(e.item)
+			if maker then tipLine(L("Ctrl + tık: yenisini yarat", "Ctrl + click: create a new one"), 0.6, 0.8, 1) end
+		end
+		local id = b.kind == "main" and b.extraItem and b.extraItem()
+		if id and not (e and e.item == id) then tipLine((Core.itemInfo(id) or "?") .. ": " .. Core.count(id), 0.8, 0.6, 1) end
 	elseif key == "bandage" then
 		tipLine(L("Sol tık: kendine · Sağ tık: hedefine", "Left click: yourself · Right click: your target"))
 	elseif key == "prof" then
@@ -2801,7 +2867,7 @@ end
 
 -- The shelves in their order on a dock (also the menu's list of which dock each one sits on).
 Dock.SHELVES = { "trinket", "favs", "spell", "strike", "guard", "heal", "bandage", "mana", "food", "water", "petfood",
-	"weapon", "bomb", "mount", "companion", "scroll", "prof" }
+	"weapon", "class", "bomb", "mount", "companion", "scroll", "prof" }
 
 -- The dock a shelf sits on: the one you chose in the menu (db.home), the main dock (1) when none or that dock is gone.
 function Dock.homeOf(key)
@@ -2912,6 +2978,18 @@ function Dock.relayout()
 				if Core.spellName(id) and #entries <= ns.MAX_DRAWER then entries[#entries + 1] = { spell = id } end
 			end
 		end
+		if g == G.guard then -- a buff your class keeps on itself is not on you: it goes on the slot, glowing (for now)
+			local ids = {}
+			for _, e in ipairs(entries) do ids[#ids + 1] = e.spell end
+			Dock.upkeepShown = Dock.missingUpkeep(ids)
+			for i, e in ipairs(entries) do
+				if e.spell == Dock.upkeepShown then
+					table.remove(entries, i)
+					table.insert(entries, 1, { spell = e.spell, upkeep = true })
+					break
+				end
+			end
+		end
 		assign(g.main, entries[1])
 		g.current = without(entries, entries[1])
 		fillColumn(g, g.current)
@@ -2928,10 +3006,13 @@ function Dock.relayout()
 	-- a drawer: its first item (in its fixed order) on the dock, the rest in the drawer
 	-- conjure: a list of a mage's conjure spells for what is not in the bags, each after the items, faded (refreshButton),
 	-- made with a click. With no items they are on the dock.
-	local function drawer(g, show, list, opts, conjure)
+	local function drawer(g, show, list, opts, conjure, extra)
 		local entries = show and items(fixedOrder(g.key, list)) or {}
 		if show and type(conjure) == "table" then
 			for _, id in ipairs(conjure) do entries[#entries + 1] = { spell = id, conjure = true } end
+		end
+		if show and type(extra) == "table" then
+			for _, e in ipairs(extra) do entries[#entries + 1] = e end
 		end
 		assign(g.main, entries[1], opts)
 		g.current = without(entries, entries[1])
@@ -2940,7 +3021,9 @@ function Dock.relayout()
 	-- Mages: Ctrl + click conjures, the highest rank you know. Water drawer (water and conjured food): Ctrl + left
 	-- click water, Ctrl + right click food. Mana drawer: Ctrl + left click your best mana gem.
 	local cWater, cFood, cGem = Core.bestConjure(ns.CONJURE_WATER), Core.bestConjure(ns.CONJURE_FOOD), Core.bestConjure(ns.CONJURE_GEM)
-	drawer(G.heal, db.showHeal, Core.healPotions())
+	-- the heal drawer: a warlock's Create Healthstone waits in it while no healthstone is in the bags
+	local cStone = Core.bestConjure(ns.HEALTHSTONE.spells)
+	drawer(G.heal, db.showHeal, Core.healPotions(), nil, (cStone and not Core.haveAny(ns.HEALTHSTONE.items)) and { cStone } or nil)
 	-- bandages: left click on you, right click on your target
 	drawer(G.bandage, db.showBandage, Core.bandages(), SCROLL_UNITS)
 	-- the mana drawer: a mage's gems first (one that comes goes on top), then potions. The gem of your best Conjure Mana
@@ -2985,6 +3068,23 @@ function Dock.relayout()
 	end
 	conjureKeys(G.water, cWater, cFood)
 	conjureKeys(G.mana, cGem, nil)
+	conjureKeys(G.heal, cStone, nil)
+	-- the class drawer: the items of your class you use, the create spells of the ones not in the bags (faded), then
+	-- the reagents (their count). Ctrl + click on a stone makes a new one.
+	do
+		local use, make, reagents, countOf = Core.classItems()
+		local extra = {}
+		for _, id in ipairs(reagents) do extra[#extra + 1] = { item = id, reagent = true } end
+		drawer(G.class, db.showClass, use, nil, make, extra)
+		Dock.classCount = countOf
+		local all = { G.class.main }
+		for _, b in ipairs(G.class.buttons) do all[#all + 1] = b end
+		for _, b in ipairs(all) do
+			local maker = b.entry and b.entry.item and not b.entry.reagent and Core.makerOf(b.entry.item)
+			b:SetAttribute("ctrl-type1", maker and "spell" or nil)
+			b:SetAttribute("ctrl-spell1", maker and (Core.spellName(maker) or maker) or nil)
+		end
+	end
 	drawer(G.petfood, db.showPetFood and Core.isHunter(), Core.petFoods(), { feed = true })
 	drawer(G.weapon, db.showWeapon, Core.weaponBuffs(), Dock.weaponSlots())
 
@@ -3223,8 +3323,24 @@ end
 
 function Dock.onAura()
 	readBuffs()
-	if dock and not InCombatLockdown() then updateNext() end
+	if dock and not InCombatLockdown() then
+		updateNext()
+		if Dock.upkeepChanged() then
+			Dock.relayout()
+			return
+		end
+	end
 	Dock.update()
+end
+
+-- Is another buff of yours missing (or none now) than the one the protection drawer's slot shows?
+function Dock.upkeepChanged()
+	if not (db and db.showSpells and G.guard) then return false end
+	local ids = {}
+	for _, id in ipairs(Core.spellDrawer("guard")) do
+		if Core.spellName(id) and #ids <= ns.MAX_DRAWER then ids[#ids + 1] = id end
+	end
+	return Dock.missingUpkeep(ids) ~= Dock.upkeepShown
 end
 
 function Dock.afterCombat()
@@ -3389,7 +3505,7 @@ local MINI = {
 	{ "spell", "Atak çekmecesi", "Attack drawer" }, { "trinket", "Trinket", "Trinket" },
 	{ "strike", "Saldırı büyüsü", "Offense spell" }, { "guard", "Koruma büyüsü", "Defense spell" }, { "heal", "Heal", "Heal" }, { "bandage", "Bandaj", "Bandage" },
 	{ "mana", "Mana pot", "Mana potion" }, { "food", "Yemek", "Food" }, { "water", "Su / yemek", "Water / food" },
-	{ "petfood", "Pet yemeği", "Pet food" }, { "weapon", "Zehir / silah", "Poison / weapon" },
+	{ "petfood", "Pet yemeği", "Pet food" }, { "weapon", "Zehir / silah", "Poison / weapon" }, { "class", "Sınıf eşyaları", "Class items" },
 	{ "bomb", "Bomba", "Explosive" }, { "mount", "Binek", "Mount" }, { "companion", "Süs peti", "Companion" },
 	{ "scroll", "Scroll", "Scroll" }, { "prof", "Meslek", "Professions" },
 }
@@ -4278,6 +4394,13 @@ local function buildOptions()
 			-- under the shelf it belongs to: the shelf also takes the items you use most by itself (else only yours)
 			{ "autoLearn", L("Çok kullandıklarımı da ekle", "Also add my most used"), sub = "showFavs" },
 			{ "showSpells", L("Atak ve büyü çekmeceleri", "Attack shelf and spell drawers") },
+			{ "autoSpells", L("Sınıf büyülerim kendiliğinden gelsin", "My class's spells come by themselves"), sub = "showSpells",
+				tip = L("Bildiğin koruma ve buff büyüleri koruma çekmecesine, hasar verenler saldırı çekmecesine kendiliğinden gelir, "
+					.. "en yüksek rank'ıyla. Çıkardığın (Shift + sağ tık) geri gelmez. Sınıfının buff'ı (Demon Armor, Ice Armor, "
+					.. "Inner Fire...) üstünde değilken koruma yuvası onu gösterir ve parlar.",
+					"The protection and buff spells you know come into the protection drawer, the damage spells into the offense "
+					.. "drawer, at their highest rank. One you take out (Shift + right click) stays out. While your class's own "
+					.. "buff (Demon Armor, Ice Armor, Inner Fire...) is not on you, the protection slot shows it and glows.") },
 			{ "showMounts", L("Binek rafı", "Mount shelf") },
 			{ "showCompanions", L("Süs peti rafı", "Companion pet shelf") },
 			{ "scrollsOpen", L("Bütün scroll'lar açık", "All scrolls open") },
@@ -4299,6 +4422,13 @@ local function buildOptions()
 			{ "showWeapon", isRogue() and L("Zehir çekmecesi", "Poison drawer") or L("Silah çekmecesi (taş, yağ)", "Weapon drawer (stones, oils)"),
 				tip = L("Doğrudan silahına sürülür. İki elinde silah varsa sol tık sol el silahına, sağ tık sağ el silahına.",
 					"Straight onto your weapon. With a weapon in each hand, a left click puts it on the off hand, a right click on the main hand.") },
+			{ "showClass", L("Sınıf çekmecesi", "Class drawer"),
+				tip = L("Sınıfının kendi eşyaları: warlock'un Soulstone, Spellstone ve Firestone'u (yoksa yaratma büyüsü; "
+					.. "Ctrl + tık yenisini yaratır) ve Soul Shard sayısı; diğer sınıfların reagent'ları (Ankh, Arcane Powder, "
+					.. "mumlar, tohumlar, sembol).",
+					"Your class's own items: a warlock's Soulstone, Spellstone and Firestone (none: its create spell; Ctrl + click "
+					.. "makes a new one) and the Soul Shard count; the other classes' reagents (Ankh, Arcane Powder, candles, "
+					.. "seeds, symbols).") },
 			{ "showBombs", L("Bomba çekmecesi", "Explosives drawer") },
 			{ "showProfs", L("Meslek çekmecesi", "Professions drawer") },
 		},
@@ -5293,14 +5423,21 @@ function Dock.build(savedDb)
 	end
 
 	local NAMES = { heal = "Heal", mana = "Mana", bomb = "Bomb", food = "Food", water = "Water", petfood = "PetFood",
-		weapon = "Weapon", bandage = "Bandage", prof = "Prof" }
-	for _, key in ipairs({ "heal", "mana", "bomb", "food", "water", "petfood", "weapon", "bandage", "prof" }) do
+		weapon = "Weapon", bandage = "Bandage", prof = "Prof", class = "Class" }
+	for _, key in ipairs({ "heal", "mana", "bomb", "food", "water", "petfood", "weapon", "class", "bandage", "prof" }) do
 		local g = makeGroup(key, NAMES[key], "drawer", true, key == "bandage" and ns.MAX_BANDAGES or ns.MAX_DRAWER)
 		orderable(g.main, key)
 		for _, b in ipairs(g.buttons) do orderable(b, key) end
 	end
 	G.food.main.buffLeft = function() return wellFedLeft() end
 	G.weapon.main.buffLeft = function() return (weaponEnchants()) end
+	do -- the class drawer's slot: the count of its reagent (Soul Shards) at the bottom left, in the shards' purple
+		local b = G.class.main
+		b.extra = text(b.over, 10, 0.85, 0.6, 1, "OUTLINE", "LEFT", NUM_FONT)
+		b.extra:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 3, 3)
+		b.extraItem = function() return Dock.classCount end
+	end
+	G.guard.main.glows = function(e) return e ~= nil and e.upkeep == true end -- a buff of yours is missing
 	G.water.main.buffLeft = function() return drinkLeft() end
 	G.water.main.glows, G.water.main.liveGlow = manaLow, true
 	G.petfood.main.glows, G.petfood.main.liveGlow = petUnhappy, true

@@ -25,12 +25,15 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Frequent items**: the items you pin, and if you like, the ones you use most.
 
   *Sık kullanılanlar: sabitlediğin eşyalar, istersen en çok kullandıkların da.*
-- **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers.
+- **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers. Your class's spells come in by themselves, at their highest rank: its protection and buff spells (Demon Armor, Ice Armor, Power Word: Fortitude, the aspects, the blessings...) into the protection drawer, the damage spells of your spellbook into the offense drawer. One you take out stays out. While a buff your class keeps on itself is not on you (Demon Armor, an armor and Arcane Intellect, Fortitude and Inner Fire, Mark of the Wild, an aura, an aspect, Lightning Shield), the protection slot shows it and glows, out of combat: one click puts it back.
 
-  *Atak, saldırı ve koruma: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde.*
+  *Atak, saldırı ve koruma: ana atağın (Auto Shot, Attack...) dock'ta, diğer saldırı ve koruma büyülerin çekmecelerde. Sınıfının büyüleri kendiliğinden gelir, en yüksek rank'ıyla: koruma ve buff büyüleri (Demon Armor, Ice Armor, Power Word: Fortitude, aspect'ler, blessing'ler...) koruma çekmecesine, büyü kitabındaki hasar büyüleri saldırı çekmecesine. Çıkardığın geri gelmez. Sınıfının üstünde tuttuğu bir buff (Demon Armor, bir armor ve Arcane Intellect, Fortitude ve Inner Fire, Mark of the Wild, bir aura, bir aspect, Lightning Shield) üstünde değilken, savaş dışında koruma yuvası onu gösterir ve parlar: tek tıkla geri gelir.*
 - **Potions and food**: healing potions and a warlock's healthstones, mana potions and a mage's mana gems, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
 
   *İksir ve yemek: heal pot ve warlock'un Healthstone'ları, mana pot ve büyücünün mana taşları, buff yemeği, su ve yemek. Yemek çekmecesinde yalnızca buff veren yemekler durur (tarif ve düz yemek yok), sınıfına en uygunu başta: büyücüye spell damage ve Intellect, warrior'a Strength, rogue ve hunter'a Agility. Savaş dışında manan yarının altına inince su yuvası parlar. Büyücüler: suyun, yaratılmış yemeğin ya da en iyi mana taşın yoksa, yaratma büyüsü su ya da mana çekmecesinde soluk halde tek tık uzağında bekler; mana taşı iksirlerden önce gelir.*
+- **Class items**: your class's own items in a drawer. A warlock's Soulstone, Spellstone and Firestone, with the Soul Shard count on the slot; with none of a stone in your bags, its create spell waits faded in the drawer (a click makes it), and Ctrl + click on a stone makes a new one. Healthstones stay in the heal drawer the same way (Create Healthstone while you have none, Ctrl + click there makes one). The other classes' reagents (Ankh, Arcane Powder and runes, candles, seeds, symbols) with their counts.
+
+  *Sınıf eşyaları: sınıfının kendi eşyaları bir çekmecede. Warlock'un Soulstone, Spellstone ve Firestone'u, yuvada Soul Shard sayısı; bir taş çantanda yoksa yaratma büyüsü çekmecede soluk bekler (tıklayınca yaratır), bir taşa Ctrl + tık yenisini yaratır. Healthstone'lar aynı şekilde heal çekmecesinde (yoksa Create Healthstone, orada Ctrl + tık yenisini yaratır). Diğer sınıfların reagent'ları (Ankh, Arcane Powder ve rune'lar, mumlar, tohumlar, semboller) sayılarıyla.*
 - **Pet food** (hunters): a click feeds your pet; food it refuses leaves the drawer.
 
   *Pet yemeği (hunter): bir tık petini besler; petin yemediği yemek çekmeceden çıkar.*
@@ -50,9 +53,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Spell ranks on your action bars**: hold Alt over a spell on an action bar and turn the mouse wheel: down puts a lower rank of it there (a cheaper Frostbolt when mana runs low, rank 1 to stack a slow), up a higher one. Every class, out of combat; Alt + wheel stays yours everywhere else. A lower rank you drag onto a dock casts that rank; the dock's spell tooltips show the rank at the top right, like the action bars.
 
   *Action bar'da büyü rütbesi: action bar'daki bir büyünün üzerinde Alt'a basılı tutup fare tekerleğini çevir: aşağı alt rütbesini koyar (mana azalınca daha ucuz Frostbolt, yavaşlatmayı yığmak için rank 1), yukarı üst rütbesini. Bütün sınıflar, savaş dışında; başka her yerde Alt + tekerlek senin. Dock'a sürüklediğin alt rütbe o rütbeyi yapar; dock'taki büyülerin ipucunda rütbe, action bar'daki gibi sağ üstte yazar.*
-- **Scrolls**: your most used scroll on the dock, all of them in its list, and a key for the next scroll whose buff you are missing. The list puts attack and crowd control scrolls (Cryoblast, Polymorph...) first, then weapon buffs (Imbue...), the rest, and teleports last, your most used first in each. A weapon buff goes straight onto your weapon: left click the main hand, right click the off hand. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls. With no scroll in your bags (and no Comprehend Scroll) the scroll slot stays off.
+- **Scrolls**: your most used scroll on the dock, all of them in its list, and a key for the next scroll whose buff you are missing. The list puts attack and crowd control scrolls (Cryoblast, Polymorph...) first, then weapon buffs (Imbue...), the rest, and teleports last, your most used first in each. A weapon buff goes straight onto your weapon, like a poison. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls. With no scroll in your bags (and no Comprehend Scroll) the scroll slot stays off.
 
-  *Scroll'lar: en çok kullandığın scroll dock'ta, hepsi listesinde, ayrıca buff'ı üstünde olmayan sıradaki scroll için bir tuş. Liste önce atak ve kontrol scroll'larını (Cryoblast, Polymorph...), sonra silah buff'larını (Imbue...), diğerlerini, en sonda teleport'ları gösterir; her grupta en çok kullandığın başta. Silah buff'ı doğrudan silahına sürülür: sol tık sağ el, sağ tık sol el. WoW Forever'da büyücüler: Comprehend Scroll scroll yuvasında sabit durur, üzerine gelince scroll'ların açılır. Çantanda scroll yoksa (Comprehend Scroll da yoksa) scroll yuvası kapalı kalır.*
+  *Scroll'lar: en çok kullandığın scroll dock'ta, hepsi listesinde, ayrıca buff'ı üstünde olmayan sıradaki scroll için bir tuş. Liste önce atak ve kontrol scroll'larını (Cryoblast, Polymorph...), sonra silah buff'larını (Imbue...), diğerlerini, en sonda teleport'ları gösterir; her grupta en çok kullandığın başta. Silah buff'ı zehir gibi doğrudan silahına sürülür. WoW Forever'da büyücüler: Comprehend Scroll scroll yuvasında sabit durur, üzerine gelince scroll'ların açılır. Çantanda scroll yoksa (Comprehend Scroll da yoksa) scroll yuvası kapalı kalır.*
 - **Professions**: the professions you know (and Smelting, Disenchant, Find Herbs, Find Minerals, Poisons) one click away: one on the dock, the others in its drawer.
 
   *Meslekler: bildiğin meslekler (Smelting, Disenchant, Find Herbs, Find Minerals ve Poisons da) tek tık uzağında: biri dock'ta, diğerleri çekmecesinde.*
@@ -79,9 +82,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Well Fed**: a warning in the middle of the screen before Well Fed ends (you choose 0, 1, 2 or 5 minutes), when it ends, and every few minutes while it is missing and buff food is in your bags. It names the food to eat.
 
   *Yemek buff'ı: yemek buff'ı bitmeden önce (0, 1, 2 ya da 5 dakika, sen seçersin), bittiğinde ve buff yokken çantanda buff yemeği varsa birkaç dakikada bir ekranın ortasında uyarı. Yenecek yemeğin adını da yazar.*
-- **Sleeping bag**: a warning 3 minutes before the Cozy Sleeping Bag's Well-Rested buff ends, one when it ends, and a reminder every few minutes while it is missing and the bag is ready in your bags (not at the top level).
+- **Sleeping bag**: a warning 3 minutes before the Cozy Sleeping Bag's Well-Rested buff ends, one when it ends, and a reminder every few minutes while it is missing and the bag is ready in your bags (not at the top level). A character without the bag gets none of them.
 
-  *Uyku tulumu: Cozy Sleeping Bag'in Well-Rested buff'ı bitmeden 3 dakika önce ve bittiğinde uyarı, buff yokken tulum çantanda hazırsa birkaç dakikada bir hatırlatma (en üst seviyede değil).*
+  *Uyku tulumu: Cozy Sleeping Bag'in Well-Rested buff'ı bitmeden 3 dakika önce ve bittiğinde uyarı, buff yokken tulum çantanda hazırsa birkaç dakikada bir hatırlatma (en üst seviyede değil). Tulumu olmayan karakterde hiçbiri çıkmaz.*
 
 ### Arranging
 ### Düzenleme
@@ -101,6 +104,9 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Lock**: each dock has its own position lock in its menu.
 
   *Kilitle: her dock'un kendi konum kilidi menüsünde.*
+- **Each character its own**: every character has its own settings, docks and drawers; one you play for the first time starts with the defaults. The interface language is the same for all.
+
+  *Her karaktere kendi: her karakterin kendi ayarları, dock'ları ve çekmeceleri var; ilk kez oynadığın karakter varsayılanlarla başlar. Arayüz dili hepsinde aynı.*
 
 ### Look and keys
 ### Görünüm ve tuşlar
