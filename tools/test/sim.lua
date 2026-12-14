@@ -219,11 +219,14 @@ DEFAULT_CHAT_FRAME = { AddMessage = function(_, m)
 	print("  [chat] " .. m)
 	if m:find("Error %(") or m:find("Hata %(") then errors[#errors + 1] = m end
 end }
-UnitName = function(u) if u == "player" then return "Rogue" end end
-UnitClass = function() return playerClass, playerClass end
+local party = {} -- [party1..4] = { name, class, auras = { { name } }, far, dead, off }
+UnitName = function(u) if u == "player" then return "Rogue" end return party[u] and party[u].name end
+UnitClass = function(u) if party[u] then return party[u].class, party[u].class end return playerClass, playerClass end
+UnitIsConnected = function(u) return not (party[u] and party[u].off) end
+IsSpellInRange = function(_, u) if party[u] then return party[u].far and 0 or 1 end end
 UnitPower = function() return mana end
 UnitPowerMax = function() return 100 end
-UnitExists = function(u) return u == "pet" and playerClass == "HUNTER" end
+UnitExists = function(u) return (u == "pet" and playerClass == "HUNTER") or party[u] ~= nil end
 UnitCreatureFamily = function(u) if u == "pet" then return "Wolf" end end
 GetPetHappiness = function() return petHappy, 0, 0 end
 SPELL_FAILED_WRONG_PET_FOOD = "Your pet doesn't like that food."
@@ -305,7 +308,7 @@ EquipItemByName = function(id, slot)
 	end
 	equipped[slot] = id
 end
-UnitIsDeadOrGhost = function() return false end
+UnitIsDeadOrGhost = function(u) return party[u] ~= nil and party[u].dead == true end
 IsShiftKeyDown = function() return shift end
 IsAltKeyDown = function() return alt end
 -- Edit Mode's enter / exit callbacks (EventRegistry:TriggerEvent calls them like the game: owner first)
@@ -423,9 +426,9 @@ GetCurrentBindingSet = function() return 2 end
 IsControlKeyDown = function() return ctrl end
 StaticPopup_Show = function(which, text, _, data) shownPopup = { which = which, text = text, data = data } end
 -- auras: refused like WoW Forever does in combat ("Auras cannot be accessed when secret while tainted")
-C_UnitAuras = { GetAuraDataByIndex = function(_, i)
+C_UnitAuras = { GetAuraDataByIndex = function(unit, i)
 	if secretAuras then error("GetAuraDataByIndex(): Auras cannot be accessed when secret while tainted by 'DocksForever'") end
-	local a = auras[i]
+	local a = (party[unit] and party[unit].auras or auras)[i]
 	if a then return { name = a.name, expirationTime = a.exp, spellId = a.id, icon = a.icon } end
 end }
 -- the icon of Well Fed (Spell_Misc_Food) as the game gives it: a file ID
@@ -557,6 +560,44 @@ DocksForeverTrinketMain._OnEnter(DocksForeverTrinketMain)
 expect(GameTooltip._owner[4] == 12, "above its drawer's tab (the totem bar's), not over it")
 DocksForeverTrinketDrawer.edgeOn, DocksForeverDock.away = trinketTab, dockAway
 db.tipPos = "left"
+-- a dock away from the game's spot (standing on the left): the tooltip next to it, level with the button
+do
+	local b, pop = DocksForeverTrinketMain, DocksForeverTrinketPop
+	local D = b.dockAt or DocksForeverDock
+	local saved = {}
+	local function set(f, k, v) saved[#saved + 1] = { f, k, rawget(f, k) }; rawset(f, k, v) end
+	local function rectOf(f, l, r, bot, top)
+		set(f, "GetLeft", function() return l end); set(f, "GetRight", function() return r end)
+		set(f, "GetBottom", function() return bot end); set(f, "GetTop", function() return top end)
+		set(f, "GetEffectiveScale", function() return 1 end)
+	end
+	rectOf(UIParent, 0, 1000, 0, 800)
+	set(UIParent, "GetWidth", function() return 1000 end); set(UIParent, "GetHeight", function() return 800 end)
+	set(GameTooltip, "GetEffectiveScale", function() return 1 end)
+	rectOf(D, 20, 60, 100, 500)
+	rectOf(b, 24, 56, 200, 232)
+	rectOf(pop, 60, 300, 190, 240)
+	set(D, "away", "RIGHT"); set(D, "screenGrow", "UP")
+	set(pop, "IsShown", function() return false end)
+	b._OnEnter(b)
+	local pt = GameTooltip._pt
+	expect(pt[1] == "BOTTOMLEFT" and pt[2] == UIParent and pt[4] == 64 and pt[5] == 200,
+		"a dock on the left: its tooltip right of it, level with the button (not at the game's spot, bottom right)")
+	pop.IsShown = function() return true end
+	b._OnEnter(b)
+	expect(GameTooltip._pt[4] == 304, "the slot's drawer open: past the drawer")
+	pop.IsShown = function() return false end
+	rectOf(D, 900, 940, 100, 500)
+	D.away = "LEFT"
+	b._OnEnter(b)
+	expect(GameTooltip._pt[3] == "BOTTOMRIGHT" and GameTooltip._pt[4] == -213, "a dock by the game's spot (bottom right): the setting's spot")
+	rectOf(D, 300, 700, 720, 760)
+	D.away, D.screenGrow = "DOWN", "RIGHT"
+	b._OnEnter(b)
+	expect(GameTooltip._pt[1] == "TOPLEFT" and GameTooltip._pt[4] == 24 and GameTooltip._pt[5] == 716,
+		"a dock at the top: under it, lined up with the button")
+	for i = #saved, 1, -1 do rawset(saved[i][1], saved[i][2], saved[i][3]) end
+end
 GameTooltip_SetDefaultAnchor, GameTooltip.GetPoint, GameTooltip.SetOwner = nil, nil, nil
 DocksForeverTrinketMain._OnLeave(DocksForeverTrinketMain)
 TooltipComparisonManager = nil
@@ -1265,7 +1306,8 @@ do
 		"its protection spells come by themselves: Demon Armor (not Demon Skin as well), Shadow Ward")
 	expect(has(strike, 686) and not has(strike, 1454) and not has(strike, 6603) and not has(guard, 1454),
 		"its damage spells from the spellbook into the offense drawer: Shadow Bolt; not Life Tap, not Attack")
-	-- Demon Armor is not on: the protection slot shows it and glows
+	-- Demon Armor is not on: the protection slot shows it and glows (the missing buff bar off)
+	db.showBuffs = false
 	ns.Core.setSpellDrawer("guard", { 6229, 706 })
 	ns.Dock.relayout()
 	expect(attr(DocksForeverGuardMain, "spell1") == "Demon Armor" and DocksForeverGuardMain.glowOn == true
@@ -1283,6 +1325,21 @@ do
 	fire("PLAYER_REGEN_ENABLED")
 	fire("UNIT_AURA", "player")
 	expect(attr(DocksForeverGuardMain, "spell1") == "Demon Armor", "out of combat, still missing: on the slot again")
+	-- the missing buff bar on: Demon Armor there, the protection slot as you set it
+	db.showBuffs = true
+	ns.Dock.relayout()
+	expect(DocksForeverBuffBar:IsShown() and attr(DocksForeverBuff1, "type1") == "spell" and attr(DocksForeverBuff1, "spell1") == "Demon Armor"
+		and attr(DocksForeverBuff1, "unit1") == "player" and not DocksForeverGuardMain.glowOn
+		and attr(DocksForeverGuardMain, "spell1") == "Shadow Ward",
+		"the buff bar: Demon Armor missing is on it (a click casts it); the protection slot does not glow")
+	expect(tostring(DocksForeverBuff1.count._text) == "", "a buff of your own: no count on it")
+	auras[1] = { name = "Demon Armor", id = 706, exp = clock + 1800 }
+	fire("UNIT_AURA", "player")
+	runTimers()
+	expect(not DocksForeverBuffBar:IsShown(), "cast: nothing missing, no bar")
+	auras[1] = nil
+	fire("UNIT_AURA", "player")
+	runTimers()
 	-- a new rank: the addon's Demon Armor goes up to it
 	known[11735] = true
 	fire("SPELLS_CHANGED")
@@ -1291,7 +1348,7 @@ do
 		"a new rank of Demon Armor: the drawer's goes up to it")
 	-- taken out: it stays out
 	shift = true
-	click(DocksForeverGuard1, "RightButton")
+	click(attr(DocksForeverGuardMain, "spell1") == "Shadow Ward" and DocksForeverGuardMain or DocksForeverGuard1, "RightButton")
 	shift = false
 	fire("SPELLS_CHANGED")
 	runTimers()
@@ -1346,6 +1403,223 @@ do
 	fire("BAG_UPDATE", 0)
 	runTimers()
 	expect(not DocksForeverClassMain:IsShown(), "a rogue with no class items in the bags: no class drawer")
+end
+
+print("-- missing buffs: a mage in a party (yours on the screen, theirs beside their party frames), then a paladin")
+do
+	-- the game's party frames
+	for k = 1, 4 do
+		local f = CreateFrame("Frame", "PartyMemberFrame" .. k, UIParent)
+		f.unit = "party" .. k
+		f:Show()
+	end
+	local function pb(k, i) return _G["DocksForeverPartyBuff" .. k .. "_" .. i] end
+	playerClass = "MAGE"
+	SPELLS[1459], SPELLS[10157], SPELLS[23028], SPELLS[7302] = "Arcane Intellect", "Arcane Intellect", "Arcane Brilliance", "Ice Armor"
+	known[1459], known[10157], known[7302] = true, true, true
+	ITEMS[17020] = { name = "Arcane Powder", q = 1, loc = "" }
+	auras[1] = { name = "Ice Armor", id = 7302, exp = clock + 1800 }
+	party.party1 = { name = "Ali", class = "PRIEST", auras = {} }
+	party.party2 = { name = "Veli", class = "WARRIOR", auras = {} }
+	party.party3 = { name = "Ayse", class = "DRUID", auras = {}, far = true }
+	fire("GROUP_ROSTER_UPDATE")
+	runTimers()
+	expect(DocksForeverBuffBar:IsShown() and attr(DocksForeverBuff1, "spell1") == "Arcane Intellect"
+		and attr(DocksForeverBuff1, "unit1") == "player" and tostring(DocksForeverBuff1.count._text) == ""
+		and tostring(DocksForeverBuff1.who._text) == "" and not DocksForeverBuff2:IsShown(),
+		"yours: Arcane Intellect on the screen, a click casts it on you (Ice Armor is on you: only it)")
+	expect(DocksForeverBuffBar._w == 40 and DocksForeverBuffBar._h == 52, "no frame around it")
+	expect(pb(1, 1):IsShown() and attr(pb(1, 1), "spell1") == "Arcane Intellect" and attr(pb(1, 1), "unit1") == "party1"
+		and pb(1, 1)._pt[2] == PartyMemberFrame1 and pb(1, 1)._pt[1] == "LEFT" and pb(1, 1)._alpha == 1 and not pb(1, 2):IsShown(),
+		"the priest's: beside his party frame, a click casts it on him")
+	expect(not pb(2, 1):IsShown(), "not for the warrior")
+	expect(pb(3, 1):IsShown() and pb(3, 1)._alpha == 0.45, "the druid's: out of reach, faded")
+	auras[2] = { name = "Arcane Intellect", id = 10157, exp = clock + 1800 }
+	fire("UNIT_AURA", "player")
+	runTimers()
+	expect(not DocksForeverBuffBar:IsShown() and pb(1, 1):IsShown() and pb(3, 1):IsShown(),
+		"you have it now: nothing on the screen, theirs stay beside their frames")
+	party.party1.auras = { { name = "Arcane Intellect" } }
+	fire("UNIT_AURA", "party1")
+	runTimers()
+	expect(not pb(1, 1):IsShown() and pb(3, 1):IsShown(), "the priest has it: his goes")
+	-- a low level one: the rank that lands on him (by name the game casts the highest, which it refuses on him)
+	party.party3.far = false
+	SPELLS[1461], SPELL_SUBTEXT[1461], SPELL_SUBTEXT[10157] = "Arcane Intellect", "Rank 3", "Rank 5"
+	known[1461] = true
+	UnitLevel = function(u) if u == "party3" then return 20 end return 60 end
+	ns.Dock.layoutBuffs()
+	expect(attr(pb(3, 1), "spell1") == "Arcane Intellect(Rank 3)" and pb(3, 1)._alpha == 1,
+		"the druid is level 20, within reach: Arcane Intellect rank 3 (learned at 28, lands up to 10 levels above him)")
+	UnitLevel = function() return 60 end
+	ns.Dock.layoutBuffs()
+	expect(attr(pb(3, 1), "spell1") == "Arcane Intellect", "level 60: the highest, by name")
+	UnitLevel, known[1461] = nil, nil
+	-- 3 miss it, Arcane Brilliance known, Arcane Powder in the bags: the group version
+	auras[2], party.party1.auras = nil, {}
+	known[23028] = true
+	table.insert(bags[0], { id = 17020, n = 20 })
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(attr(DocksForeverBuff1, "spell1") == "Arcane Brilliance" and attr(DocksForeverBuff1, "unit1") == "player"
+		and tostring(DocksForeverBuff1.who._text) == "Grup" and attr(pb(1, 1), "spell1") == "Arcane Brilliance",
+		"3 miss it and Arcane Powder is in the bags: Arcane Brilliance (\"Grup\" under yours), theirs too")
+	party.party1.auras = { { name = "Arcane Brilliance" } }
+	fire("UNIT_AURA", "party1")
+	runTimers()
+	expect(attr(DocksForeverBuff1, "spell1") == "Arcane Intellect" and not pb(1, 1):IsShown()
+		and attr(pb(3, 1), "spell1") == "Arcane Intellect", "Arcane Brilliance counts as Arcane Intellect; 2 left: the single one")
+	party.party3.dead = true
+	fire("UNIT_AURA", "party3")
+	runTimers()
+	expect(not pb(3, 1):IsShown(), "a dead one: nothing beside his frame")
+	party.party3.dead = nil
+	-- in combat it stays as it was; yours dims once its buff is on you
+	combat = true
+	auras[2] = { name = "Arcane Intellect", id = 10157, exp = clock + 1800 }
+	fire("UNIT_AURA", "player")
+	runTimers()
+	expect(DocksForeverBuffBar:IsShown() and attr(DocksForeverBuff1, "spell1") == "Arcane Intellect" and DocksForeverBuff1._alpha == 0.35,
+		"in combat: it stays where it is, dimmed (Arcane Intellect is on you now)")
+	combat = false
+	fire("PLAYER_REGEN_ENABLED")
+	runTimers()
+	expect(not DocksForeverBuffBar:IsShown() and pb(3, 1):IsShown(), "combat over: laid out again (yours gone, the druid's there)")
+	-- Shift + right click: no longer tracked
+	shift = true
+	click(pb(3, 1), "RightButton")
+	shift = false
+	expect(db.buff_intellect == false and not pb(3, 1):IsShown(), "Shift + right click: Arcane Intellect is no longer tracked")
+	db.buff_intellect = true
+	-- your party not tracked: only yours
+	db.buffParty = false
+	ns.Dock.relayout()
+	expect(not pb(3, 1):IsShown() and not DocksForeverBuffBar:IsShown(), "your party not tracked (Settings): nothing beside their frames")
+	db.buffParty = true
+	ns.Dock.relayout()
+	expect(pb(3, 1):IsShown(), "tracked again")
+	-- Ice Barrier: missing, among yours; on, not; as a fight starts among them, dimmed while on you
+	SPELLS[11426], known[11426] = "Ice Barrier", true
+	ns.Dock.layoutBuffs()
+	expect(attr(DocksForeverBuff1, "spell1") == "Ice Barrier", "Ice Barrier not on you: among yours")
+	party.party3.auras = { { name = "Arcane Intellect" } }
+	auras[3] = { name = "Ice Barrier", id = 11426, exp = clock + 60 }
+	ns.Dock.layoutBuffs()
+	expect(not DocksForeverBuffBar:IsShown() and not pb(3, 1):IsShown(), "Ice Barrier on you, everyone has Arcane Intellect: nothing")
+	fire("PLAYER_REGEN_DISABLED")
+	combat = true
+	expect(DocksForeverBuffBar:IsShown() and attr(DocksForeverBuff1, "spell1") == "Ice Barrier" and DocksForeverBuff1._alpha == 0.35,
+		"a fight starts: Ice Barrier on the screen (to cast it again), dimmed while it is on you")
+	auras[3] = nil
+	fire("UNIT_AURA", "player")
+	expect(DocksForeverBuff1._alpha == 1, "it breaks (Classic Era reads auras in a fight): bright")
+	secretAuras, secretsApi = true, true
+	fire("UNIT_SPELLCAST_SUCCEEDED", "player", "x", 11426)
+	fire("UNIT_AURA", "player")
+	expect(DocksForeverBuff1._alpha == 1 and not next(errors), "WoW Forever hides auras in a fight: Ice Barrier stays bright, no error")
+	secretAuras, secretsApi = false, false
+	combat = false
+	auras[3] = { name = "Ice Barrier", id = 11426, exp = clock + 60 }
+	fire("PLAYER_REGEN_ENABLED")
+	runTimers()
+	expect(not DocksForeverBuffBar:IsShown(), "the fight is over, Ice Barrier on you: nothing")
+	known[11426], auras[3], party.party3.auras = nil, nil, {}
+	-- a paladin: each class its blessing
+	playerClass = "PALADIN"
+	SPELLS[19740], SPELLS[19742], SPELLS[20217] = "Blessing of Might", "Blessing of Wisdom", "Blessing of Kings"
+	known[19740], known[19742] = true, true
+	party.party3 = nil
+	fire("GROUP_ROSTER_UPDATE")
+	runTimers()
+	expect(attr(DocksForeverBuff1, "spell1") == "Blessing of Wisdom" and attr(DocksForeverBuff1, "unit1") == "player"
+		and not DocksForeverBuff2:IsShown() and attr(pb(1, 1), "spell1") == "Blessing of Wisdom"
+		and attr(pb(2, 1), "spell1") == "Blessing of Might" and attr(pb(2, 1), "unit1") == "party2" and not pb(3, 1):IsShown(),
+		"a paladin: Wisdom for you and the priest, Might for the warrior")
+	known[20217] = true
+	ns.Dock.layoutBuffs()
+	expect(attr(DocksForeverBuff1, "spell1") == "Blessing of Kings" and attr(pb(1, 1), "spell1") == "Blessing of Kings"
+		and attr(pb(2, 1), "spell1") == "Blessing of Kings", "Kings known: Kings for everyone")
+	db.bless_WARRIOR = "salvation"
+	ns.Dock.layoutBuffs()
+	expect(attr(pb(2, 1), "spell1") == "Blessing of Kings", "Salvation set for warriors but not known (WoW Forever has none): as if not set")
+	db.bless_WARRIOR = "might"
+	ns.Dock.layoutBuffs()
+	expect(attr(pb(2, 1), "spell1") == "Blessing of Might", "the warrior set to Might in the settings: Might for him")
+	party.party2.auras = { { name = "Greater Blessing of Might" } }
+	SPELLS[25782] = "Greater Blessing of Might"
+	fire("UNIT_AURA", "party2")
+	runTimers()
+	expect(not pb(2, 1):IsShown(), "a greater blessing counts")
+	auras[3] = { name = "Blessing of Might", id = 19740, exp = clock + 3600 }
+	fire("UNIT_AURA", "player")
+	runTimers()
+	expect(not DocksForeverBuffBar:IsShown() and attr(pb(1, 1), "spell1") == "Blessing of Kings",
+		"Might of yours on you (Kings would be yours): it stays, nothing on the screen; Kings for the priest")
+	-- standing: top to bottom
+	party.party1.auras, auras[3] = {}, nil
+	party.party2.auras = {}
+	SPELLS[465], known[465] = "Devotion Aura", true
+	db.buffVertical = true
+	ns.Dock.relayout()
+	local pt = DocksForeverBuff2._pt
+	expect(attr(DocksForeverBuff2, "spell1") == "Devotion Aura" and pt[4] == 2 and pt[5] == -(2 + 36 + 12 + 4)
+		and DocksForeverBuffBar._w == 40, "standing: the second (an aura) under the first")
+	db.buffVertical, known[465] = false, nil
+	-- no party frames shown (another addon's): nothing beside them
+	PartyMemberFrame1:Hide()
+	ns.Dock.layoutBuffs()
+	expect(not pb(1, 1):IsShown(), "the priest's party frame hidden: nothing beside it")
+	PartyMemberFrame1:Show()
+	-- a druid on WoW Forever: Omen of Clarity is passive there, never offered
+	playerClass = "DRUID"
+	SPELLS[16864], known[16864] = "Omen of Clarity", true
+	for k in pairs(party) do party[k] = nil end
+	C_Spell = C_Spell or {}
+	local passive = C_Spell.IsSpellPassive
+	C_Spell.IsSpellPassive = function(id) return id == 16864 end
+	fire("GROUP_ROSTER_UPDATE")
+	runTimers()
+	expect(not DocksForeverBuffBar:IsShown(), "a druid on WoW Forever: Omen of Clarity is passive, not on the bar")
+	C_Spell.IsSpellPassive = passive
+	ns.Dock.layoutBuffs()
+	expect(attr(DocksForeverBuff1, "spell1") == "Omen of Clarity", "on Classic Era it is cast: on the bar")
+	known[16864] = nil
+	-- a shaman on WoW Forever (no GetWeaponEnchantInfo, C_Item's): Rockbiter Weapon missing on the main hand
+	playerClass = "SHAMAN"
+	SPELLS[8017], known[8017] = "Rockbiter Weapon", true
+	local gwe, cItem, mh = GetWeaponEnchantInfo, C_Item, equipped[16]
+	GetWeaponEnchantInfo, C_Item = nil, { GetWeaponEnchantInfo = gwe }
+	equipped[16], mainHandEnchant = 1201, nil
+	ns.Dock.layoutBuffs()
+	expect(attr(DocksForeverBuff1, "spell1") == "Rockbiter Weapon", "a shaman's weapon without an imbue: Rockbiter Weapon on the bar")
+	mainHandEnchant = 1200000
+	ns.Dock.layoutBuffs()
+	expect(not DocksForeverBuffBar:IsShown(), "imbued: no bar")
+	mainHandEnchant, equipped[16] = nil, nil
+	ns.Dock.layoutBuffs()
+	expect(not DocksForeverBuffBar:IsShown(), "no weapon in the main hand: nothing to imbue")
+	GetWeaponEnchantInfo, C_Item, equipped[16], known[8017] = gwe, cItem, mh, nil
+	-- a warrior: Battle Shout (ticked) only with the rage for it
+	playerClass = "WARRIOR"
+	SPELLS[6673], known[6673], db.buff_shout = "Battle Shout", true, true
+	mana = 5
+	ns.Dock.layoutBuffs()
+	expect(not DocksForeverBuffBar:IsShown(), "Battle Shout with 5 rage: not offered")
+	mana = 20
+	ns.Dock.layoutBuffs()
+	expect(attr(DocksForeverBuff1, "spell1") == "Battle Shout", "with 20 rage: offered")
+	known[6673], db.buff_shout = nil, nil
+	-- back to the rogue alone
+	db.bless_WARRIOR = nil
+	for _, id in ipairs({ 1459, 10157, 23028, 7302, 19740, 19742, 20217 }) do known[id] = nil end
+	for k in pairs(party) do party[k] = nil end
+	auras[1], auras[2] = nil, nil
+	for i = #bags[0], 1, -1 do if bags[0][i].id == 17020 then table.remove(bags[0], i) end end
+	playerClass = "ROGUE"
+	fire("GROUP_ROSTER_UPDATE")
+	fire("BAG_UPDATE", 0)
+	runTimers()
+	expect(not DocksForeverBuffBar:IsShown(), "a rogue: no buffs, no bar")
 end
 expect(attr(DocksForeverFav1, "item1") ~= nil and not DocksForeverWaterMain:IsShown(), "a rogue again")
 
