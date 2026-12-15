@@ -9,7 +9,6 @@ local ADDON, ns = ...
 --   PET YEMEĞİ      a drawer of plain food (hunters): a click feeds your pet; food it refuses leaves the drawer
 --   ZEHİR / SİLAH   a drawer of poisons (rogues), sharpening stones, weightstones and oils
 --   SINIF           a drawer of your class's own items: a warlock's stones and Soul Shards, the reagents of a class
---   BUFF BARI       a bar of its own: your class's buffs missing on you or your party; a click casts the next one
 --   HEAL            a drawer of healing potions and healthstones
 --   BANDAJ          a drawer of bandages, next to the heal drawer
 --   MANA            a drawer of a mage's mana gems and mana potions
@@ -657,14 +656,26 @@ end
 
 -- Seconds left on the temporary enchants (poisons, stones, oils) of the main hand and the off hand; nil: none.
 local function weaponEnchants()
-	local read = Core.weaponEnchantReader()
-	if not read then return nil, nil end
-	local ok, hasMain, mainExp, _, _, hasOff, offExp = pcall(read)
-	if not ok then return nil, nil end
-	local function left(has, exp)
-		if secret(has) or secret(exp) or not has or type(exp) ~= "number" then return nil end
-		return exp / 1000
+	local function left(has, ms)
+		if secret(has) or secret(ms) or not has or type(ms) ~= "number" or ms <= 0 then return nil end
+		return ms / 1000
 	end
+	if C_Item and C_Item.GetWeaponEnchantInfo then -- WoW Forever: a list for each hand; the one that ends first
+		local function hand(slot)
+			local ok, list = pcall(C_Item.GetWeaponEnchantInfo, slot)
+			if not ok or secret(list) or type(list) ~= "table" then return nil end
+			local first
+			for _, e in pairs(list) do
+				local t = type(e) == "table" and left(e.hasEnchant, e.timeLeft) or nil
+				if t and (not first or t < first) then first = t end
+			end
+			return first
+		end
+		return hand(0), hand(1) -- (Enum.WeaponSlot: MainHand, OffHand)
+	end
+	if not GetWeaponEnchantInfo then return nil, nil end
+	local ok, hasMain, mainExp, _, _, hasOff, offExp = pcall(GetWeaponEnchantInfo)
+	if not ok then return nil, nil end
 	return left(hasMain, mainExp), left(hasOff, offExp)
 end
 
@@ -673,9 +684,10 @@ local function drinkLeft() return timeLeft(buffs[Core.spellName(ns.DRINK_SPELL) 
 
 -- A buff your class keeps on itself (ns.CLASS_UPKEEP) that is not on you: the first of the given spells (the protection
 -- drawer's) of such a family. nil when none is missing, in combat, dead, or while the game hides the auras. (A spell
--- you took out of the drawer: no reminder for it.)
+-- you took out of the drawer: no reminder for it. Nor with Buff Up Forever on: it shows your missing buffs itself.)
 function Dock.missingUpkeep(ids)
-	if db.showBuffs and ns.CLASS_BUFFS[Core.playerClass() or ""] then return nil end -- the buff bar shows it
+	local loaded = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+	if loaded and loaded("BuffUpForever") then return nil end
 	if InCombatLockdown() or aurasHidden() or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then return nil end
 	for _, family in ipairs(ns.CLASS_UPKEEP[Core.playerClass() or ""] or {}) do
 		local names, on = {}, false
@@ -1255,7 +1267,6 @@ local function refreshButton(b)
 	setGlow(b, b.glows and b.glows(e) or false)
 	setRim(b, b.kind == "next" or (e ~= nil and e.spell ~= nil and spellActive(e.spell)))
 	b.pend:SetShown(b.pending and b.pending(e) ~= nil or false)
-	if b.afterRefresh then b.afterRefresh(b) end
 end
 
 -- Seconds on cooldowns and buffs, four times a second.
@@ -1760,7 +1771,7 @@ end
 function Dock.tipBeside(b)
 	local g = b.group
 	local p = b.GetParent and b:GetParent()
-	local D = b.dockAt or (g and g.main and g.main.dockAt) or (p and (p.dockNo or p.barKey) and p) or (g and g.main and dock) or nil
+	local D = b.dockAt or (g and g.main and g.main.dockAt) or (p and p.dockNo and p) or (g and g.main and dock) or nil
 	if not (D and D.away and D.screenGrow and UIParent) then return false end
 	-- a frame's edges in screen pixels (its scale counted)
 	local function rect(f)
@@ -2829,7 +2840,7 @@ end
 -- n: a dock's number, or "quest" (the quest bar); T: a character's places or one layout's of them
 function Dock.posIn(T, n)
 	if type(T) ~= "table" then return end
-	if n == "quest" then return T.questPos elseif n == "buff" then return T.buffPos elseif n == 1 then return T.pos end
+	if n == "quest" then return T.questPos elseif n == 1 then return T.pos end
 	return type(T.extra) == "table" and T.extra[n - 1] or nil
 end
 
@@ -2860,8 +2871,6 @@ function Dock.setPos(n, p, layout)
 	end
 	if n == "quest" then
 		T.questPos = p
-	elseif n == "buff" then
-		T.buffPos = p
 	elseif n == 1 then
 		T.pos = p
 	else
@@ -2878,7 +2887,7 @@ function Dock.layoutPlaces(from, to, copy)
 		local T = type(P) == "table" and type(P.layouts) == "table" and P.layouts[from]
 		if type(T) == "table" then
 			if copy then
-				local C = { pos = Dock.copyPos(T.pos), questPos = Dock.copyPos(T.questPos), buffPos = Dock.copyPos(T.buffPos), extra = {} }
+				local C = { pos = Dock.copyPos(T.pos), questPos = Dock.copyPos(T.questPos), extra = {} }
 				for i, p in pairs(type(T.extra) == "table" and T.extra or {}) do C.extra[i] = Dock.copyPos(p) end
 				if to then P.layouts[to] = C end
 			else
@@ -2891,7 +2900,7 @@ end
 
 -- A bar's first place (until you move it): point and offsets in UIParent's units
 function Dock.firstPlace(n)
-	if n == "quest" then return "BOTTOM", 0, 240 elseif n == "buff" then return "BOTTOM", 0, 310 elseif n == 1 then return "BOTTOM", 0, 170 end
+	if n == "quest" then return "BOTTOM", 0, 240 elseif n == 1 then return "BOTTOM", 0, 170 end
 	return "CENTER", 0, 100 - 60 * n -- a new dock: in the middle, the next under it
 end
 
@@ -2922,14 +2931,13 @@ function Dock.place()
 		if D.cfg then Dock.setPlace(D, n, Dock.scale(D)) end
 	end
 	if Dock.placeQuest then Dock.placeQuest() end
-	if Dock.placeBuffs then Dock.placeBuffs() end
 end
 
 -- Puts every bar of this character back in its first place, in every Edit Mode layout (the other characters' stay
 -- where they are).
 function Dock.resetPlaces()
 	local P = Dock.places()
-	P.pos, P.questPos, P.buffPos, P.extra, P.layouts = nil, nil, nil, {}, nil
+	P.pos, P.questPos, P.extra, P.layouts = nil, nil, {}, nil
 	Dock.place()
 end
 
@@ -2964,7 +2972,6 @@ end
 -- bar: a dock (its frame), "quest" (the quest bar, or its frame), or nil (the main dock). The settings holding its size.
 function Dock.sizeHolder(bar)
 	if bar == "quest" or (bar ~= nil and bar == Dock.questBar) then return nil, "questScale" end
-	if bar == "buff" or (bar ~= nil and bar == Dock.buffBar) then return nil, "buffScale" end
 	return type(bar) == "table" and bar.cfg or db, "scale"
 end
 
@@ -2998,8 +3005,7 @@ function Dock.relayout()
 	readBuffs()
 	Dock.syncDocks()
 	-- a new size: the bars' offsets are in UIParent's units, so they are set again (the same spots on the screen)
-	local moved = (Dock.questBar and Dock.questBar.placedAt ~= Dock.scale("quest"))
-		or (Dock.buffBar and Dock.buffBar.placedAt ~= Dock.scale("buff"))
+	local moved = Dock.questBar and Dock.questBar.placedAt ~= Dock.scale("quest")
 	for _, D in ipairs(docks) do
 		if D.cfg and D.placedAt ~= Dock.scale(D) then moved = true end
 	end
@@ -3368,7 +3374,6 @@ function Dock.relayout()
 	end
 	useDock(dock)
 	Dock.layoutQuest()
-	Dock.layoutBuffs()
 	if G.scroll.allowed and (G.scroll.count or 0) > 0 then
 		local pop = G.scroll.pop -- (a list opened by a hover stays while the mouse is on it or its slot)
 		if db.scrollsOpen then pop:Show()
@@ -3423,7 +3428,6 @@ function Dock.afterCombat()
 		Dock.relayout()
 	else
 		Dock.update()
-		Dock.buffsChanged() -- what went in combat (its auras could not be read then)
 	end
 	if flyout and flyout:IsShown() then refreshFlyout() end
 end
@@ -4470,11 +4474,10 @@ local function buildOptions()
 			{ "autoSpells", L("Sınıf büyülerim kendiliğinden gelsin", "My class's spells come by themselves"), sub = "showSpells",
 				tip = L("Bildiğin koruma ve buff büyüleri koruma çekmecesine, hasar verenler saldırı çekmecesine kendiliğinden gelir, "
 					.. "en yüksek rank'ıyla. Çıkardığın (Shift + sağ tık) geri gelmez. Sınıfının buff'ı (Demon Armor, Ice Armor, "
-					.. "Inner Fire...) üstünde değilken, eksik buff'lar kapalıysa koruma yuvası onu gösterir ve parlar.",
+					.. "Inner Fire...) üstünde değilken koruma yuvası onu gösterir ve parlar.",
 					"The protection and buff spells you know come into the protection drawer, the damage spells into the offense "
 					.. "drawer, at their highest rank. One you take out (Shift + right click) stays out. While your class's own "
-					.. "buff (Demon Armor, Ice Armor, Inner Fire...) is not on you and the missing buffs are off, the protection "
-					.. "slot shows it and glows.") },
+					.. "buff (Demon Armor, Ice Armor, Inner Fire...) is not on you, the protection slot shows it and glows.") },
 			{ "showMounts", L("Binek rafı", "Mount shelf") },
 			{ "showCompanions", L("Süs peti rafı", "Companion pet shelf") },
 			{ "scrollsOpen", L("Bütün scroll'lar açık", "All scrolls open") },
@@ -4594,63 +4597,6 @@ local function buildOptions()
 	restHint:SetWidth(450)
 	setText(restHint, L("Uyku tulumu (Cozy Sleeping Bag) hazırken Well-Rested yoksa hatırlatır; bitmeden 3 dk önce ve bittiğinde uyarır.",
 		"While the sleeping bag (Cozy Sleeping Bag) is ready and Well-Rested is missing, reminds you; warns 3 min before it ends and when it ends."))
-	-- missing buffs: on or off, standing, and each of your class's buffs (a paladin: the blessing of each class)
-	makeCheck(w, { "showBuffs", L("Eksik buff'lar", "Missing buffs") }, 0, -128)
-	makeCheck(w, { "buffParty", L("Partiyi de takip et", "Your party too"), sub = "showBuffs" }, 170, -128)
-	makeCheck(w, { "buffVertical", L("Dikey", "Standing"), sub = "showBuffs" }, 360, -128)
-	local buffHint = text(w, 11, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
-	buffHint:SetPoint("TOPLEFT", w, "TOPLEFT", 30, -152)
-	buffHint:SetWidth(450)
-	setText(buffHint, L("Sınıfının buff'larından sende eksik olanlar ekranda kendi düğmeleriyle çıkar; partidekilerinki parti "
-		.. "çerçevelerinin yanında: tıkla, o kişiye atılır. 3 ya da daha fazla kişide eksikse ve reagent'ı çantandaysa grup buff'ı "
-		.. "atılır. Savaşta yerleri değişmez.",
-		"Yours missing show as buttons of their own on the screen; your party's beside their party frames: a click casts it "
-		.. "on that one. When 3 or more miss it and its reagent is in your bags: the group buff. In combat they stay as they "
-		.. "are."))
-	options.blessButtons = {}
-	do
-		local own, y = {}, -192
-		local okR, _, race = pcall(UnitRace, "player")
-		for _, b in ipairs(ns.CLASS_BUFFS[Core.playerClass() or ""] or {}) do
-			-- (not another race's, not a passive one: Omen of Clarity on WoW Forever)
-			if (not b.race or (okR and race == b.race)) and not (b.spell and Core.passiveSpell(b.spell)) then own[#own + 1] = b end
-		end
-		for i, b in ipairs(own) do
-			makeCheck(w, { "buff_" .. b.key, Dock.buffLabel(b), sub = "showBuffs" }, ((i - 1) % 2) * 240, y - math.floor((i - 1) / 2) * 24)
-		end
-		if #own == 0 then
-			local none = text(w, 11, 0.7, 0.7, 0.7, nil, "LEFT", FONT, GameFontDisableSmall)
-			none:SetPoint("TOPLEFT", w, "TOPLEFT", 30, y - 4)
-			setText(none, L("Sınıfının takip edilecek buff'ı yok.", "Your class has no buffs to track."))
-		end
-		if Core.playerClass() == "PALADIN" then
-			local by = y - math.ceil(#own / 2) * 24 - 6
-			local head = text(w, 12, 1, 0.82, 0, nil, "LEFT", FONT, GameFontNormal)
-			head:SetPoint("TOPLEFT", w, "TOPLEFT", 4, by)
-			setText(head, L("Blessing, sınıfa göre (otomatik: Kings biliyorsan Kings; yoksa savaşçı ve rogue'a Might, diğerlerine Wisdom)",
-				"Blessing by class (auto: Kings when you know it; else Might for warriors and rogues, Wisdom for the others)"))
-			head:SetWidth(476)
-			local function className(class)
-				local t = LOCALIZED_CLASS_NAMES_MALE
-				return (type(t) == "table" and t[class]) or (class:sub(1, 1) .. class:sub(2):lower())
-			end
-			local steps = {} -- (the blessings the game has: WoW Forever has no Salvation, Light or Sanctuary)
-			for _, v in ipairs(ns.BLESS_STEPS) do
-				if not ns.BLESSINGS[v] or Core.spellName(ns.BLESSINGS[v].spell) then steps[#steps + 1] = v end
-			end
-			for i, class in ipairs(ns.CLASSES) do
-				local bb = cycleButton(w, ((i - 1) % 3) * 160, by - 30 - math.floor((i - 1) / 3) * 26, 156, "bless_" .. class,
-					steps, function(v)
-						local bl = ns.BLESSINGS[v or ""]
-						local name = bl and bl.short or (v == "none" and L("yok", "none") or L("otomatik", "auto"))
-						return className(class) .. ": " .. name
-					end, L("Blessing: ", "Blessing: ") .. className(class),
-					L("Bu sınıfa hangi blessing atılsın", "Which blessing goes on this class"),
-					L("Tıkla: değiştir", "Click: change"), "showBuffs", function() Dock.layoutBuffs() end)
-				options.blessButtons[#options.blessButtons + 1] = bb
-			end
-		end
-	end
 
 	-- Keys
 	Dock.buildKeysPage(pages[5])
@@ -4667,7 +4613,6 @@ local function buildOptions()
 		options.fedBefore.refresh()
 		options.fedRepeat.refresh()
 		options.restRepeat.refresh()
-		for _, bb in ipairs(options.blessButtons or {}) do bb.refresh() end
 		options.tipButton.refresh()
 		options.langButton.refresh()
 		options.arrowButton.refresh()
@@ -4767,7 +4712,7 @@ local function stopMove(bar)
 	if bar.SetUserPlaced then bar:SetUserPlaced(false) end -- the place lives in the saved variables, not the game's layout file
 	local p, _, rel, x, y = bar:GetPoint()
 	local s = bar:GetScale() or 1 -- under UIParent: its offsets times its scale are UIParent's units
-	Dock.setPos(bar.dockNo or bar.barKey or "quest", { p, rel, (x or 0) * s, (y or 0) * s })
+	Dock.setPos(bar.dockNo or "quest", { p, rel, (x or 0) * s, (y or 0) * s })
 	Dock.relayout() -- the popups may open the other way now
 	Dock.updateCover()
 end
@@ -4886,12 +4831,12 @@ function Dock.editModeAdd(bar, n, name)
 	local lem = ns.LibEditMode
 	if bar.lem or not (lem and lem.AddFrame and lem.SettingType and EditModeManagerFrame) then return end
 	local point, x, y = Dock.firstPlace(n)
-	local s = Dock.scale(type(n) == "string" and n or bar)
+	local s = Dock.scale(n == "quest" and "quest" or bar)
 	bar.lemDefault = { point = point, x = x / s, y = y / s } -- kept at the scale in use (Dock.setPlace)
 	local ok, err = pcall(function()
 		lem:AddFrame(bar, Dock.onEditMoved, bar.lemDefault, T(name))
 		bar.lem = true
-		lem:AddFrameSettings(bar, Dock.editSettings(type(n) == "string" and n or bar))
+		lem:AddFrameSettings(bar, Dock.editSettings(n == "quest" and "quest" or bar))
 		lem:AddFrameSettingsButtons(bar, { {
 			text = T(L("Docks Forever ayarları", "Docks Forever settings")),
 			click = function() Dock.toggleOptions() end,
@@ -4905,7 +4850,7 @@ end
 function Dock.onEditMoved(bar, layout, point, x, y)
 	if type(point) ~= "string" then return end
 	local s = bar:GetScale() or 1
-	Dock.setPos(bar.dockNo or bar.barKey or "quest", { point, point, (x or 0) * s, (y or 0) * s }, layout)
+	Dock.setPos(bar.dockNo or "quest", { point, point, (x or 0) * s, (y or 0) * s }, layout)
 	Dock.relayout() -- the popups may open the other way now
 end
 
@@ -5129,8 +5074,6 @@ function Dock.editSettings(bar)
 		name = T(L("Boyut", "Size")),
 		desc = T(bar == "quest" and L("Görev barının boyutu, oyunun aksiyon barı butonlarına göre",
 			"The quest bar's size, as a share of the game's action bar buttons")
-			or bar == "buff" and L("Buff barının boyutu, oyunun aksiyon barı butonlarına göre",
-			"The buff bar's size, as a share of the game's action bar buttons")
 			or L("Bu dock'un boyutu, oyunun aksiyon barı butonlarına göre (diğerleri kendi boyutunda kalır)",
 			"This dock's size, as a share of the game's action bar buttons (the others keep theirs)")),
 		default = first,
@@ -5171,7 +5114,7 @@ function Dock.editModeChanged()
 	if not editMode then Dock.snapPreview(nil) end
 	if InCombatLockdown() then return end
 	if editMode and escFrame and escFrame:IsShown() then escFrame:Hide() end
-	if (Dock.questBar and Dock.questBar.lem) or (Dock.buffBar and Dock.buffBar.lem) then Dock.relayout() end
+	if Dock.questBar and Dock.questBar.lem then Dock.relayout() end
 end
 
 -- ---------------------------------------------------------------------------------------------
@@ -5400,408 +5343,6 @@ end)()
 	end
 end)()
 
--- ---------------------------------------------------------------------------------------------
--- Missing buffs: the buffs your class casts that are missing (Core.missingBuffs). Yours: as buttons of their own on the
--- screen (no frame around them); a click casts it on you (the group version when 3 or more miss it and its reagent is
--- in the bags: "Grup" under it). Your party's: small buttons beside each one's party frame (the game's own frames), a
--- click casts it on that one; out of reach: faded. Shown only while one is missing; yours side by side or top to
--- bottom (Settings > Warnings), moved like the quest bar (Alt + drag or Edit Mode; locked with the dock). Laid out out
--- of combat only: in a fight they stay as they were (their buttons still cast; one whose buff is on its unit now dims)
--- and are laid out when it ends. A buff that goes in a fight (Ice Barrier) comes among yours as one starts and stays
--- until it ends, with its cooldown.
-
-;(function()
-	local MAX = 10
-	local NAME_H = 12 -- under each of yours: "Grup" (the group buff)
-	local DIM = 0.35  -- in a fight: the buff is on its unit now
-	local EDGE = 2    -- room around your buttons (nothing drawn there: the mover's)
-	local PS, PMAX = 20, 6 -- a party member's buttons: size, how many
-	local bar
-	local queued, retries = false, 0
-	local GROUP = { 0.4, 1, 0.4 }
-	local shown = {}  -- your needs on it now, in order
-	local rows = {}   -- [1..4]: the buttons beside party1..party4's frame
-
-	function Dock.placeBuffs()
-		if not bar or InCombatLockdown() then return end
-		local s = Dock.scale("buff")
-		bar:SetScale(s)
-		Dock.setPlace(bar, "buff", s)
-	end
-
-	local function who(u)
-		if u == "player" then return L("sen", "you") end
-		local ok, n = pcall(UnitName, u)
-		if ok and type(n) == "string" and not secret(n) then return n end
-		return u
-	end
-
-	function Dock.buffLabel(b)
-		if b.label then return L(b.label[1], b.label[2]) end
-		return Core.spellName(b.spell) or "?"
-	end
-
-	local function untrackLine()
-		tipLine(L("Shift + sağ tık: bu buff'ı takip etme", "Shift + right click: stop tracking this buff"), 0.7, 0.7, 0.7)
-	end
-
-	local function groupLine(need)
-		tipLine(L("Sol tık: grup buff'ı", "Left click: the group buff") .. " (" .. (Core.itemInfo(need.reagent) or "?") .. ": "
-			.. Core.count(need.reagent) .. ")", GROUP[1], GROUP[2], GROUP[3])
-	end
-
-	-- one of yours
-	local function tip(b)
-		local need = b.need
-		tipOwner(b)
-		if not need then -- (Edit Mode: none missing, to be moved)
-			GameTooltip:AddLine(T(L("Eksik buff'lar", "Missing buffs")), 1, 0.82, 0)
-			tipLine(L("Sınıfının buff'larından biri sende eksikken burada çıkar.",
-				"Shows here while one of your class's buffs is missing on you."))
-			GameTooltip:Show()
-			return
-		end
-		GameTooltip:AddLine(need.cast or need.name or "?", 1, 0.82, 0)
-		local names = {}
-		for _, u in ipairs(need.missing) do
-			names[#names + 1] = who(u) .. (need.far[u] and L(" (uzakta)", " (out of reach)") or "")
-		end
-		tipLine(L("Eksik: ", "Missing on: ") .. table.concat(names, ", "))
-		if need.group then
-			groupLine(need)
-		else
-			tipLine(L("Sol tık: kendine at", "Left click: cast it on you"), GROUP[1], GROUP[2], GROUP[3])
-		end
-		if need.combat then
-			tipLine(L("Savaş başlayınca burada, savaş bitene kadar", "Here as a fight starts, until it ends"), 0.7, 0.7, 0.7)
-		end
-		if need.blessing then
-			tipLine(L("Hangi sınıfa hangi blessing: Ayarlar > Uyarılar", "Which blessing for each class: Settings > Warnings"), 0.7, 0.7, 0.7)
-		end
-		untrackLine()
-		if not db.locked then tipLine(L("Alt + sürükle: eksik buff'ları taşı", "Alt + drag: move the missing buffs"), 0.5, 0.5, 0.5) end
-		GameTooltip:Show()
-	end
-
-	-- one beside a party member's frame
-	local function partyTip(b)
-		local need = b.need
-		if not need then return end
-		GameTooltip:SetOwner(b, "ANCHOR_RIGHT")
-		GameTooltip:AddLine(b.cast or need.name or "?", 1, 0.82, 0)
-		tipLine(L("Eksik: ", "Missing on: ") .. who(b.unit))
-		if need.far[b.unit] then
-			tipLine(L("Menzil dışında", "Out of reach"), 1, 0.6, 0.2)
-		elseif need.group then
-			groupLine(need)
-		else
-			tipLine(L("Sol tık: at (", "Left click: cast it on ") .. who(b.unit) .. L(")", ""), GROUP[1], GROUP[2], GROUP[3])
-		end
-		if need.blessing then
-			tipLine(L("Hangi sınıfa hangi blessing: Ayarlar > Uyarılar", "Which blessing for each class: Settings > Warnings"), 0.7, 0.7, 0.7)
-		end
-		untrackLine()
-		GameTooltip:Show()
-	end
-
-	-- after the refresh of one of yours: "Grup" under it for the group buff; no number
-	local function after(b)
-		local need = b.need
-		if not need then return end
-		b.count:SetText("")
-		setText(b.who, need.group and L("Grup", "Group") or "")
-		b.who:SetTextColor(GROUP[1], GROUP[2], GROUP[3])
-	end
-
-	local function onClick(self, button, down)
-		if down or button ~= "RightButton" or not IsShiftKeyDown() or InCombatLockdown() then return end
-		local need = self.need
-		if not need then return end
-		db["buff_" .. need.key] = false
-		Core.Print(L("Eksik buff'larda artık yok: ", "No longer among the missing buffs: ")
-			.. (need.blessing and L("Blessing'ler", "Blessings") or need.name or "?")
-			.. L(" (geri: Ayarlar > Uyarılar)", " (back: Settings > Warnings)"))
-		GameTooltip:Hide()
-		Dock.layoutBuffs()
-	end
-
-	-- where its tooltips go: beside it, away from the screen's edge it is on (as on a dock)
-	local function sides()
-		local cx, cy = bar:GetCenter()
-		local W, H = UIParent:GetWidth(), UIParent:GetHeight()
-		local es, us = bar:GetEffectiveScale(), UIParent:GetEffectiveScale()
-		for _, v in ipairs({ cx or false, cy or false, W or false, H or false, es or false, us or false }) do
-			if type(v) ~= "number" then return end
-		end
-		cx, cy = cx * es / us, cy * es / us
-		if db.buffVertical then
-			bar.away, bar.screenGrow = cx < W / 2 and "RIGHT" or "LEFT", "DOWN"
-		else
-			bar.away, bar.screenGrow = cy < H / 2 and "UP" or "DOWN", "RIGHT"
-		end
-	end
-
-	-- your needs on its buttons, side by side (top to bottom when standing); none: hidden. Out of combat.
-	local function put(list)
-		local vert = db.buffVertical and true or false
-		local n = 0
-		for i, b in ipairs(bar.buttons) do
-			local need = list[i]
-			b.need = need
-			assign(b, need and { spell = need.spell } or nil)
-			if need then
-				b:SetAttribute("spell1", need.cast or Core.spellName(need.spell) or need.spell)
-				b:SetAttribute("unit1", "player")
-				b:ClearAllPoints()
-				if vert then
-					b:SetPoint("TOPLEFT", bar, "TOPLEFT", EDGE, -(EDGE + (i - 1) * (SIZE + NAME_H + GAP)))
-				else
-					b:SetPoint("TOPLEFT", bar, "TOPLEFT", EDGE + (i - 1) * (SIZE + GAP), -EDGE)
-				end
-				b:SetAlpha(1)
-				b:Show()
-				refreshButton(b)
-				n = i
-				if GameTooltip:IsOwned(b) then tip(b) end
-			else
-				b:Hide()
-			end
-		end
-		shown = list
-		if n == 0 and not (editMode and bar.lem) then
-			bar:Hide()
-			return
-		end
-		local cells = math.max(n, 1)
-		bar:SetScale(Dock.scale("buff"))
-		if vert then
-			bar:SetSize(EDGE * 2 + SIZE, EDGE * 2 + cells * (SIZE + NAME_H + GAP) - GAP)
-		else
-			bar:SetSize(EDGE * 2 + cells * (SIZE + GAP) - GAP, EDGE * 2 + SIZE + NAME_H)
-		end
-		bar:Show()
-		sides()
-	end
-
-	-- The game's frame of a party member (its party frame, raid-style or not, or its raid frame): the one shown whose
-	-- unit is that one. nil: none shown (or another addon's frames).
-	local function frameOf(unit)
-		local list = {}
-		for i = 1, 5 do list[#list + 1] = _G["CompactPartyFrameMember" .. i] end
-		if type(PartyFrame) == "table" then
-			for i = 1, 4 do list[#list + 1] = PartyFrame["MemberFrame" .. i] end
-		end
-		for i = 1, 4 do list[#list + 1] = _G["PartyMemberFrame" .. i] end
-		for i = 1, 40 do list[#list + 1] = _G["CompactRaidFrame" .. i] end
-		for g = 1, 8 do
-			for m = 1, 5 do list[#list + 1] = _G["CompactRaidGroup" .. g .. "Member" .. m] end
-		end
-		for _, f in ipairs(list) do
-			if type(f) == "table" and f.IsVisible and f:IsVisible() then
-				local ok, u = pcall(function() return f.unit or (f.GetAttribute and f:GetAttribute("unit")) end)
-				if ok and type(u) == "string" and not secret(u) then
-					if u == unit then return f end
-					if UnitIsUnit then
-						local okS, same = pcall(UnitIsUnit, u, unit)
-						if okS and not secret(same) and same == true then return f end
-					end
-				end
-			end
-		end
-		return nil
-	end
-
-	-- your party's needs beside their frames. Out of combat.
-	local function layoutParty(needs)
-		for k = 1, 4 do
-			local unit, row = "party" .. k, rows[k]
-			local f = db.buffParty ~= false and frameOf(unit) or nil
-			local n = 0
-			for _, need in ipairs(f and needs or {}) do
-				local on = false
-				for _, u in ipairs(need.missing) do if u == unit then on = true end end
-				if on and n < PMAX then
-					n = n + 1
-					local b = row[n]
-					local cast = need.group and need.cast or Core.rankFor(need.ranks, need.levels, unit) or need.name
-					b.need, b.unit, b.cast = need, unit, cast
-					b:SetAttribute("type1", "spell")
-					b:SetAttribute("spell1", cast)
-					b:SetAttribute("unit1", unit)
-					b.icon:SetTexture(Core.spellIcon(need.spell))
-					local far = need.far[unit] and true or false
-					b.icon:SetDesaturated(far)
-					b:SetAlpha(far and 0.45 or 1)
-					b:ClearAllPoints()
-					b:SetPoint("LEFT", f, "RIGHT", 3 + (n - 1) * (PS + 2), 0)
-					local strata, level = f:GetFrameStrata(), f:GetFrameLevel()
-					if type(strata) == "string" then b:SetFrameStrata(strata) end
-					b:SetFrameLevel((type(level) == "number" and level or 0) + 10)
-					b:Show()
-					if GameTooltip:IsOwned(b) then partyTip(b) end
-				end
-			end
-			for i = n + 1, PMAX do
-				row[i].need = nil
-				row[i]:Hide()
-			end
-		end
-	end
-
-	function Dock.layoutBuffs()
-		if not bar or InCombatLockdown() then return end
-		local needs = Core.missingBuffs()
-		if needs == nil then -- the auras cannot be read now (just after a fight): again in a moment
-			if retries < 30 then
-				retries = retries + 1
-				C_Timer.After(1, Dock.buffsChanged)
-			end
-			return
-		end
-		retries = 0
-		local mine = {}
-		for _, need in ipairs(needs) do
-			for _, u in ipairs(need.missing) do
-				if u == "player" then
-					mine[#mine + 1] = need
-					break
-				end
-			end
-		end
-		put(mine)
-		layoutParty(needs)
-	end
-
-	-- In a fight (nothing may move): a button whose buff is on its unit now dims. Classic Era reads auras in a fight;
-	-- WoW Forever hides them (there one of yours you cast dims: Dock.buffCast).
-	function Dock.buffsDim()
-		if not bar then return end
-		local sets = {}
-		local function dim(b, unit)
-			local need = b.need
-			if not (need and need.names and b:IsShown()) then return end
-			if sets[unit] == nil then sets[unit] = Core.unitBuffs(unit) or false end
-			if not sets[unit] then return end
-			local on = false
-			for n in pairs(need.names) do if sets[unit][n] then on = true end end
-			b:SetAlpha(on and DIM or (need.far and need.far[unit] and 0.45 or 1))
-		end
-		for _, b in ipairs(bar.buttons) do dim(b, "player") end
-		for _, row in ipairs(rows) do
-			for _, b in ipairs(row) do if b.unit then dim(b, b.unit) end end
-		end
-	end
-
-	-- In a fight: you cast one of your missing buffs (by name): its button dims. (Not Ice Barrier: it can break any
-	-- time, unseen on WoW Forever.)
-	function Dock.buffCast(name)
-		if not bar or not InCombatLockdown() then return end
-		for _, b in ipairs(bar.buttons) do
-			local need = b.need
-			if need and not need.combat and need.names and need.names[name] and b:IsShown() then b:SetAlpha(DIM) end
-		end
-	end
-
-	-- A fight starts (the last moment its buttons may still change): the buffs that go in one (Ice Barrier) come among
-	-- yours.
-	function Dock.buffsAtCombat()
-		if not bar or InCombatLockdown() then return end
-		local add = Core.combatBuffs()
-		if #add == 0 then return end
-		local list, has = {}, {}
-		for _, need in ipairs(shown) do
-			list[#list + 1] = need
-			has[need.key] = true
-		end
-		for _, need in ipairs(add) do
-			if not has[need.key] and #list < MAX then list[#list + 1] = need end
-		end
-		put(list)
-		Dock.buffsDim()
-	end
-
-	-- Auras, the party, the weapon: a new look soon (in a group the auras change many times a second). In a fight
-	-- only the dimming.
-	function Dock.buffsChanged()
-		if not bar then return end
-		if InCombatLockdown() then
-			Dock.buffsDim()
-			return
-		end
-		if queued then return end
-		queued = true
-		C_Timer.After(0.3, function()
-			queued = false
-			Dock.layoutBuffs()
-		end)
-	end
-
-	function Dock.buildBuffs()
-		bar = CreateFrame("Frame", "DocksForeverBuffBar", UIParent, BD)
-		bar.barKey = "buff"
-		bar:SetFrameStrata(STRATA)
-		bar:SetFrameLevel(LEVEL)
-		bar:SetMovable(true)
-		bar:SetClampedToScreen(true)
-		if bar.SetDontSavePosition then bar:SetDontSavePosition(true) end
-		bar:EnableMouse(false) -- (nothing drawn between the buttons: a click there goes to the world)
-		bar.buttons = {}
-		for i = 1, MAX do
-			local b = makeButton("DocksForeverBuff" .. i, bar, true)
-			b.kind = "buffbar"
-			b.afterRefresh = after
-			b:SetScript("OnEnter", tip)
-			b:HookScript("OnClick", onClick)
-			local w = text(b, 10, 1, 1, 1, nil, "CENTER", FONT, GameFontHighlightSmall)
-			w:SetPoint("TOP", b, "BOTTOM", 0, -1)
-			w:SetWidth(SIZE + GAP)
-			if w.SetWordWrap then w:SetWordWrap(false) end
-			b.who = w
-			b:Hide()
-			bar.buttons[i] = b
-		end
-		Dock.buffButtons, Dock.buffBar = bar.buttons, bar
-		-- beside each party member's frame: small buttons like the game's own buff icons there
-		for k = 1, 4 do
-			rows[k] = {}
-			for i = 1, PMAX do
-				local b = CreateFrame("Button", "DocksForeverPartyBuff" .. k .. "_" .. i, UIParent, "SecureActionButtonTemplate")
-				b:SetSize(PS, PS)
-				b:RegisterForClicks("AnyUp", "AnyDown")
-				local edge = b:CreateTexture(nil, "BACKGROUND")
-				edge:SetPoint("TOPLEFT", b, "TOPLEFT", -1, 1)
-				edge:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", 1, -1)
-				edge:SetColorTexture(0, 0, 0, 0.85)
-				b.icon = b:CreateTexture(nil, "ARTWORK")
-				b.icon:SetAllPoints(b)
-				b.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
-				local hl = b:CreateTexture(nil, "HIGHLIGHT")
-				hl:SetAllPoints(b)
-				hl:SetColorTexture(1, 1, 1, 0.25)
-				b:SetScript("OnEnter", partyTip)
-				b:SetScript("OnLeave", function() GameTooltip:Hide() end)
-				b:HookScript("OnClick", onClick)
-				b:Hide()
-				rows[k][i] = b
-			end
-		end
-		Dock.partyBuffButtons = rows
-		buildCover(bar, "DocksForeverBuffMover", L("Docks Forever · Buff", "Docks Forever · Buffs"),
-			L("Sürükle: eksik buff'ları taşı", "Drag: move the missing buffs"))
-		Dock.editModeAdd(bar, "buff", L("Docks Forever · Buff", "Docks Forever · Buffs"))
-		bar:Hide()
-		Dock.placeBuffs()
-		-- in a group, once a second out of combat: who is within reach changes without an event
-		local clock, waited = CreateFrame("Frame"), 0
-		clock:SetScript("OnUpdate", function(_, elapsed)
-			waited = waited + (elapsed or 0)
-			if waited < 1 then return end
-			waited = 0
-			if not InCombatLockdown() and #Core.buffUnits() > 1 then Dock.layoutBuffs() end
-		end)
-	end
-end)()
-
 -- A dock's frame: 1 the main dock (DocksForeverDock), 2 to 4 the ones you add (DocksForeverDock2...). Out of combat.
 function Dock.makeDock(n)
 	if docks[n] then return docks[n] end
@@ -5854,12 +5395,10 @@ function Dock.build(savedDb)
 	db, Core = savedDb, ns.Core
 	Dock.convertPlaces()
 	if db.questScale == nil then db.questScale = db.scale or 1 end -- the quest bar's own size: the main dock's at first
-	if db.buffScale == nil then db.buffScale = db.scale or 1 end -- the buff bar's too
 	dock = Dock.makeDock(1)
 	cover = dock.cover
 	watchMoves(cover)
 	Dock.buildQuest()
-	Dock.buildBuffs()
 	-- the Well Fed and sleeping bag warnings: once a second, whether or not the dock shows
 	local fedClock, fedWait = CreateFrame("Frame"), 0
 	fedClock:SetScript("OnUpdate", function(_, elapsed)

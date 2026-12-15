@@ -656,7 +656,7 @@ local COLLECTIONS = {
 -- The spells this character dragged onto a collection's shelf (saved per character: another one may not know them).
 function Core.mySpells(kind)
 	local list = db[COLLECTIONS[kind].spells]
-	local key = (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
+	local key = Core.charKey()
 	if type(list[key]) ~= "table" then list[key] = {} end
 	return list[key]
 end
@@ -818,358 +818,6 @@ function Core.makerOf(id)
 		end
 	end
 	return nil
-end
-
--- ---------------------------------------------------------------------------------------------
--- Missing buffs (missing buffs): the buffs your class casts (ns.CLASS_BUFFS) that are not on you or on a member of your
--- party. A buff is there when any of its spells' auras is on the unit, by name (every rank, the group version too:
--- Arcane Brilliance is Arcane Intellect). Read out of combat only: in combat WoW Forever hides auras, and the bar's
--- secure buttons cannot move then anyway.
-
--- The names of a unit's buffs (a set), and of those you cast (or whose caster is not known), or nil when the game hides
--- them.
-function Core.unitBuffs(unit)
-	if C_Secrets and C_Secrets.ShouldAurasBeSecret then
-		local ok, hidden = pcall(C_Secrets.ShouldAurasBeSecret)
-		if ok and hidden == true then return nil end
-	end
-	local set, mine = {}, {}
-	for i = 1, 40 do
-		local name, src
-		if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
-			local ok, a = pcall(C_UnitAuras.GetAuraDataByIndex, unit, i, "HELPFUL")
-			if not ok or secret(a) then return nil end
-			if type(a) ~= "table" then break end
-			name, src = a.name, a.sourceUnit
-		elseif UnitBuff then
-			local ok, n, _, _, _, _, _, s = pcall(UnitBuff, unit, i)
-			if not ok or secret(n) then return nil end
-			if n == nil then break end
-			name, src = n, s
-		else
-			return nil
-		end
-		if secret(name) then return nil end
-		if type(name) == "string" then
-			set[name] = true
-			if secret(src) or src == nil or src == "player" then mine[name] = true end -- (by you, or not known by whom)
-		end
-	end
-	return set, mine
-end
-
--- The game's weapon enchant reader: GetWeaponEnchantInfo on Classic Era, C_Item's on WoW Forever.
-function Core.weaponEnchantReader()
-	return GetWeaponEnchantInfo or (C_Item and C_Item.GetWeaponEnchantInfo) or nil
-end
-
--- A passive spell (nothing to cast: Omen of Clarity on WoW Forever)
-function Core.passiveSpell(id)
-	local fn = (C_Spell and C_Spell.IsSpellPassive) or IsPassiveSpell
-	if not fn then return false end
-	local ok, v = pcall(fn, id)
-	return ok and not secret(v) and (v == true or v == 1)
-end
-
--- The rank of a buff to cast on unit: the highest you know that lands on it (a rank lands up to 10 levels above the
--- target's). nil: the highest (cast by name); else "Name(Rank N)".
-function Core.rankFor(ranks, levels, unit)
-	if not (ranks and levels) or unit == nil or unit == "player" then return nil end
-	local ok, lvl = pcall(UnitLevel or function() return nil end, unit)
-	if not ok or secret(lvl) or type(lvl) ~= "number" or lvl <= 0 then return nil end
-	local top = ns.Ranks.topRank(Core.spellName(ranks[1]))
-	for i = #ranks, 1, -1 do
-		if (levels[i] or 0) <= lvl + 10 and (ranks[i] == top or Core.spellKnown(ranks[i])) then
-			return ns.Ranks.lower(ranks[i])
-		end
-	end
-	return nil
-end
-
--- You, then your party (party1 to party4: your own group in a raid too).
-function Core.buffUnits()
-	local list = { "player" }
-	for i = 1, 4 do
-		local u = "party" .. i
-		local ok, there = pcall(UnitExists or function() return false end, u)
-		if ok and there == true then list[#list + 1] = u end
-	end
-	return list
-end
-
--- One that can take a buff: alive and online.
-local function buffable(unit)
-	local function yes(fn)
-		if not fn then return nil end
-		local ok, v = pcall(fn, unit)
-		if not ok or secret(v) then return nil end
-		return v
-	end
-	if yes(UnitIsDeadOrGhost) then return false end
-	if unit ~= "player" and yes(UnitIsConnected) == false then return false end
-	return true
-end
-
--- Is unit within reach of the spell (by name) now? (Unknown: yes; the game says it if not.)
-function Core.canReach(spell, unit)
-	if unit == "player" then return true end
-	if UnitIsVisible then
-		local ok, seen = pcall(UnitIsVisible, unit)
-		if ok and not secret(seen) and seen == false then return false end
-	end
-	local r
-	local fn = (C_Spell and C_Spell.IsSpellInRange) or IsSpellInRange
-	if fn and spell then
-		local ok, v = pcall(fn, spell, unit)
-		if ok and not secret(v) then r = v end
-	end
-	if r == true or r == 1 then return true elseif r == false or r == 0 then return false end
-	if UnitInRange then
-		local ok, inRange, checked = pcall(UnitInRange, unit)
-		if ok and not secret(inRange) and not secret(checked) and checked then return inRange and true or false end
-	end
-	return true
-end
-
-local function knowsSpell(id)
-	if not id then return false end
-	if Core.spellKnown(id) then return true end
-	local name = Core.spellName(id)
-	return name ~= nil and ns.Ranks.topRank(name) ~= nil
-end
-Core.knowsSpell = knowsSpell
-
-local function inList(list, id)
-	for _, x in ipairs(list or {}) do if x == id then return true end end
-	return false
-end
-
--- The names (a set) of a list of spells
-local function spellNames(ids, out)
-	out = out or {}
-	for _, id in ipairs(ids or {}) do
-		local n = Core.spellName(id)
-		if n then out[n] = true end
-	end
-	return out
-end
-
--- Does a buff (b of ns.CLASS_BUFFS) come on the bar? Each one in Settings > Warnings; the situational ones (off) start off.
-function Core.buffWanted(b)
-	local v = db and db["buff_" .. b.key]
-	if v == nil then return not b.off end
-	return v and true or false
-end
-
--- Settings start: each buff's check box, and a paladin's blessing for each class ("auto").
-function Core.buffDefaults()
-	for _, b in ipairs(ns.CLASS_BUFFS[Core.playerClass() or ""] or {}) do
-		if db["buff_" .. b.key] == nil then db["buff_" .. b.key] = not b.off end
-	end
-	if Core.playerClass() == "PALADIN" then
-		for _, class in ipairs(ns.CLASSES) do
-			if db["bless_" .. class] == nil then db["bless_" .. class] = "auto" end
-		end
-	end
-end
-
--- The spell of a family you keep on you (an armor, an aura, an aspect, a weapon imbue): the one you used last
--- (db.buffPick), else the first you know in its order (prefer, else family).
-function Core.buffSpell(b)
-	if b.spell then return knowsSpell(b.spell) and b.spell or nil end
-	local pick = type(db.buffPick) == "table" and db.buffPick[b.key]
-	if pick and inList(b.family, pick) and knowsSpell(pick) then return pick end
-	for _, id in ipairs(b.prefer or b.family or {}) do
-		if knowsSpell(id) then return id end
-	end
-	return nil
-end
-
-local function notePick(b, id)
-	if inList(b.travel, id) then return end -- Aspect of the Cheetah: not the one to keep on
-	if type(db.buffPick) ~= "table" then db.buffPick = {} end
-	db.buffPick[b.key] = id
-end
-
--- A spell you cast: one of a family you keep (a weapon imbue: no aura to see it by) becomes the one the bar offers.
-function Core.noteBuffCast(spellID)
-	if secret(spellID) or type(spellID) ~= "number" then return end
-	local name = Core.spellName(spellID)
-	if not name then return end
-	ns.Dock.buffCast(name)
-	for _, b in ipairs(ns.CLASS_BUFFS[Core.playerClass() or ""] or {}) do
-		for _, id in ipairs(b.family or {}) do
-			if Core.spellName(id) == name then notePick(b, id) end
-		end
-	end
-end
-
--- The group version of a buff, when 3 or more miss it, you know it and the reagent of its highest rank you know is in
--- the bags (Prayer of Fortitude: a Holy Candle at rank 1, a Sacred Candle at rank 2): its spell, that reagent.
-local function groupVersion(g, missing)
-	if not g or #missing < 3 then return nil end
-	local top = ns.Ranks.topRank(Core.spellName(g.ranks[1]))
-	local at
-	for i = #g.ranks, 1, -1 do
-		if g.ranks[i] == top or Core.spellKnown(g.ranks[i]) then
-			at = i
-			break
-		end
-	end
-	if not at then return nil end
-	local r = g.reagents and (g.reagents[at] or g.reagents[#g.reagents])
-	if r and Core.count(r) <= 0 then return nil end
-	return g.ranks[1], r
-end
-
--- The need of one buff: who misses it, what to cast (the rank that lands on the first one) and on whom first.
-local function needOf(key, spell, missing, g, ranks, levels)
-	local castId, reagent = groupVersion(g, missing)
-	local name = Core.spellName(castId or spell)
-	local unit, far = nil, {}
-	for _, u in ipairs(missing) do
-		if Core.canReach(name, u) then unit = unit or u else far[u] = true end
-	end
-	local cast = name
-	if not castId then cast = Core.rankFor(ranks, levels, unit or missing[1]) or name end
-	return { key = key, spell = castId or spell, name = name, cast = cast, unit = unit, missing = missing, far = far,
-		group = castId ~= nil, reagent = reagent, ranks = ranks, levels = levels }
-end
-
--- A paladin's blessing for a class: the one you chose (Settings > Warnings), else Kings when you know it, else Might
--- for warriors and rogues and Wisdom for the others. nil: none.
-function Core.blessingFor(class)
-	local v = db["bless_" .. tostring(class)]
-	if v == "none" then return nil end
-	if v and v ~= "auto" and ns.BLESSINGS[v] and knowsSpell(ns.BLESSINGS[v].spell) then return v end
-	if knowsSpell(ns.BLESSINGS.kings.spell) then return "kings" end
-	return (class == "WARRIOR" or class == "ROGUE") and "might" or "wisdom"
-end
-
--- The names of every blessing, single and greater.
-local function blessingNames()
-	local ids = {}
-	for _, bl in pairs(ns.BLESSINGS) do
-		ids[#ids + 1] = bl.spell
-		ids[#ids + 1] = bl.greater
-	end
-	return spellNames(ids)
-end
-
--- Who has no blessing of yours: the one of their class (Might, Wisdom...), one need for each blessing, in the order
--- seen. A blessing of yours on them, whichever, stays (a paladin's one blessing on each: Might you put on yourself).
-local function blessingNeeds(units, auras, mine)
-	local order, byKind = {}, {}
-	for _, u in ipairs(units) do
-		local set = auras[u]
-		local okC, _, class = pcall(UnitClass, u)
-		local kind = set and okC and not secret(class) and Core.blessingFor(class)
-		local bl = kind and ns.BLESSINGS[kind]
-		if bl and knowsSpell(bl.spell) then
-			local has, own = false, mine and mine[u] or set
-			for n in pairs(blessingNames()) do if own[n] then has = true end end
-			if not has then
-				if not byKind[kind] then
-					byKind[kind] = {}
-					order[#order + 1] = kind
-				end
-				local list = byKind[kind]
-				list[#list + 1] = u
-			end
-		end
-	end
-	local out = {}
-	for _, kind in ipairs(order) do
-		local bl = ns.BLESSINGS[kind]
-		local need = needOf("blessing", bl.spell, byKind[kind], nil, bl.ranks, bl.levels)
-		need.blessing, need.names = kind, blessingNames()
-		out[#out + 1] = need
-	end
-	return out
-end
-
--- The missing buffs, in the order of ns.CLASS_BUFFS: { key, spell (to show and cast; a group version's when it is
--- cast), cast (its name: cast at the highest rank), unit (the next one to cast it on, nil when none is within reach),
--- missing (units), far (the ones out of reach), group, reagent, blessing }. nil while the auras cannot be read.
-function Core.missingBuffs()
-	local list = ns.CLASS_BUFFS[Core.playerClass() or ""]
-	if not list or not db or not db.showBuffs then return {} end
-	if InCombatLockdown and InCombatLockdown() then return nil end
-	if not buffable("player") then return {} end
-	local units = db.buffParty == false and { "player" } or Core.buffUnits()
-	local auras, mine = {}, {}
-	for _, u in ipairs(units) do
-		if buffable(u) then
-			auras[u], mine[u] = Core.unitBuffs(u)
-			if u == "player" and auras[u] == nil then return nil end
-		end
-	end
-	local needs = {}
-	for _, b in ipairs(list) do
-		if Core.buffWanted(b) and b.blessing then
-			for _, need in ipairs(blessingNeeds(units, auras, mine)) do needs[#needs + 1] = need end
-		elseif Core.buffWanted(b) then
-			-- the one of a family on you becomes the one offered when it goes
-			if b.family then
-				for _, id in ipairs(b.family) do
-					local n = Core.spellName(id)
-					if n and auras.player[n] then notePick(b, id) end
-				end
-			end
-			local spell = Core.buffSpell(b)
-			if spell and Core.passiveSpell(spell) then spell = nil end -- (always on)
-			if spell and b.needs and Core.count(b.needs) <= 0 then spell = nil end -- its reagent is not in the bags
-			if spell and b.rage then -- (rage: out of combat it runs out; then it cannot be cast)
-				local okR, rage = pcall(UnitPower or function() return 0 end, "player", 1)
-				if not okR or secret(rage) or type(rage) ~= "number" or rage < b.rage then spell = nil end
-			end
-			if spell then
-				local names = spellNames(b.family or { b.spell })
-				spellNames(b.also, names)
-				if b.group then spellNames(b.group.ranks, names) end
-				local missing = {}
-				if b.weapon then -- (only with a weapon in the main hand)
-					local okW, weapon = pcall(GetInventoryItemID or function() return nil end, "player", 16)
-					local ok, has = pcall(Core.weaponEnchantReader() or function() return true end)
-					if okW and weapon and ok and not secret(has) and not has then missing[1] = "player" end
-				else
-					for _, u in ipairs(b.party and units or { "player" }) do
-						local set = auras[u]
-						local has = false
-						if set and b.skip then -- (Arcane Intellect: not for a warrior or a rogue)
-							local okC, _, class = pcall(UnitClass, u)
-							if okC and not secret(class) and inList(b.skip, class) then set = nil end
-						end
-						if set then
-							for n in pairs(names) do if set[n] then has = true end end
-						end
-						if set and not has then missing[#missing + 1] = u end
-					end
-				end
-				if #missing > 0 then
-					local need = needOf(b.key, spell, missing, b.group, b.ranks, b.levels)
-					need.self, need.combat, need.names = not b.party, b.combat, names
-					needs[#needs + 1] = need
-				end
-			end
-		end
-	end
-	return needs
-end
-
--- The buffs that go in a fight (Ice Barrier) that you know and track: among the missing buffs as a fight starts.
-function Core.combatBuffs()
-	local out = {}
-	if not db or not db.showBuffs then return out end
-	for _, b in ipairs(ns.CLASS_BUFFS[Core.playerClass() or ""] or {}) do
-		local spell = b.combat and Core.buffWanted(b) and Core.buffSpell(b)
-		if spell and not Core.passiveSpell(spell) then
-			local need = needOf(b.key, spell, { "player" }, nil, b.ranks, b.levels)
-			need.self, need.combat, need.names = true, true, spellNames(b.family or { b.spell })
-			out[#out + 1] = need
-		end
-	end
-	return out
 end
 
 -- In a drawer (so not among the frequent items and not offered in the add menu).
@@ -1644,7 +1292,7 @@ end
 -- The spell drawers: "guard" (shields, armors, wards, buffs, heals) and "strike" (spells that do damage). The spells
 -- this character dragged in, in the order you set (the first is on the dock).
 local function charKey()
-	return (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
+	return Core.myKey or (UnitName and UnitName("player") or "?") .. "-" .. (GetRealmName and GetRealmName() or "")
 end
 Core.charKey = charKey
 
@@ -2040,8 +1688,8 @@ local function queueScan()
 end
 Core.queueScan = queueScan
 
--- Each character has its own settings: DocksForeverDB.chars["Name-Realm"]. The interface language is the account's
--- (Core.SHARED: kept in DocksForeverDB itself, read and written through the character's settings). A character seen for
+-- Each character has its own settings: DocksForeverDB.chars["Name-Realm"] (Core.findKey). The interface language is
+-- the account's (Core.SHARED: kept in DocksForeverDB itself, read and written through the character's settings). A character seen for
 -- the first time starts with the defaults. The settings from before (one set for every character) stay with the
 -- first character that logs in; every other one gets from them only what was already its own there: its spells in
 -- the drawers, the mounts and companion pets it dragged in, its bars' places.
@@ -2082,9 +1730,53 @@ function Core.profile(root, key)
 	})
 end
 
+-- This character's key in the saved settings ("Name-Realm"), and its GUID. Which character has which key is kept in
+-- DocksForeverDB.charKeys[GUID]: the settings are found again when the game does not give the realm's name (announced
+-- for WoW Forever) or after a rename. Not kept yet and no realm: the one key there is for its name ("Name-..."), else
+-- its GUID. A key that is another character's is never taken.
+function Core.findKey(root)
+	local function told(fn, unit)
+		if not fn then return nil end
+		local ok, v = pcall(fn, unit)
+		if ok and not secret(v) and type(v) == "string" and v ~= "" then return v end
+		return nil
+	end
+	local guid, name, realm = told(UnitGUID, "player"), told(UnitName, "player") or "?", told(GetRealmName)
+	local keys = type(root.charKeys) == "table" and root.charKeys or {}
+	if guid and type(keys[guid]) == "string" then return keys[guid], guid end
+	local taken = {}
+	for _, k in pairs(keys) do taken[k] = true end
+	local key = name .. "-" .. (realm or "")
+	if not realm then
+		local known = {} -- every key something is saved under (in the settings from before too: Core.OWN)
+		local function note(t)
+			for k in pairs(type(t) == "table" and t or {}) do if type(k) == "string" then known[k] = true end end
+		end
+		local chars = type(root.chars) == "table" and root.chars or nil
+		local old = chars and chars[root.firstChar or ""] or root
+		note(chars)
+		for _, k in ipairs(Core.OWN) do note(old[k]) end
+		if not known[key] then
+			local one, more
+			for k in pairs(known) do
+				if not taken[k] and k:sub(1, #name + 1) == name .. "-" then one, more = k, one end
+			end
+			key = one and not more and one or guid or key
+		end
+	end
+	if taken[key] then key = guid or key end
+	return key, guid
+end
+
 local function start()
 	DocksForeverDB = type(DocksForeverDB) == "table" and DocksForeverDB or {}
-	db = Core.profile(DocksForeverDB, charKey())
+	local root, key, guid = DocksForeverDB, Core.findKey(DocksForeverDB)
+	db = Core.profile(root, key)
+	Core.myKey = key
+	if guid then
+		if type(root.charKeys) ~= "table" then root.charKeys = {} end
+		root.charKeys[guid] = key
+	end
 	copyDefaults(db, ns.DEFAULTS)
 	db.caps = nil -- the gryphon end caps of 0.1.0 are gone
 	Core.moveOldSpells()
@@ -2099,7 +1791,6 @@ local function start()
 	ns.realLetters = db.realLetters and true or false
 	ns.setBindingNames()
 
-	Core.buffDefaults()
 	Core.scan()
 	ns.Dock.build(db)
 
@@ -2108,37 +1799,23 @@ local function start()
 	on("GET_ITEM_INFO_RECEIVED", queueScan)
 	on("BAG_UPDATE_COOLDOWN", function() ns.Dock.update() end)
 	on("SPELL_UPDATE_COOLDOWN", function() ns.Dock.update() end)
-	on("UNIT_AURA", function(unit)
-		if unit == "player" then ns.Dock.onAura() end
-		if unit == "player" or (type(unit) == "string" and not secret(unit) and unit:find("^party%d$")) then ns.Dock.buffsChanged() end
-	end)
-	-- the buff bar: your party changes
-	on("GROUP_ROSTER_UPDATE", function() ns.Dock.buffsChanged() end)
-	on("UNIT_CONNECTION", function() ns.Dock.buffsChanged() end)
+	on("UNIT_AURA", function(unit) if unit == "player" then ns.Dock.onAura() end end)
 	on("UNIT_SPELLCAST_SUCCEEDED", function(unit, guid, spellID)
 		if not secret(spellID) and unit == "player" and spellID == ns.FEED_PET then Core.fedPet() end
-		if unit == "player" then Core.noteBuffCast(spellID) end
 		onSpell(unit, guid, spellID)
 	end)
 	on("UI_ERROR_MESSAGE", onUiError) -- "Your pet doesn't like that food."
 	on("UNIT_PET", function(unit) if unit == "player" then queueScan() end end) -- another pet eats other food
 	on("UNIT_HAPPINESS", function() ns.Dock.update() end)
 	on("PLAYER_ENTERING_WORLD", function() ns.Dock.refreshSkin() end) -- the game's frames are laid out now
-	on("PLAYER_REGEN_DISABLED", function()
-		ns.Dock.buffsAtCombat() -- (the last moment the missing buffs may still change)
-		ns.Dock.update()
-	end)
+	on("PLAYER_REGEN_DISABLED", function() ns.Dock.update() end)
 	on("PLAYER_REGEN_ENABLED", function()
 		Core.applyPending()
 		ns.Dock.afterCombat()
 	end)
 	on("SPELLS_CHANGED", queueScan)
-	on("UNIT_INVENTORY_CHANGED", function(unit) -- weapon enchants
-		if unit == "player" then
-			ns.Dock.update()
-			ns.Dock.buffsChanged()
-		end
-	end)
+	on("UNIT_INVENTORY_CHANGED", function(unit) if unit == "player" then ns.Dock.update() end end) -- weapon enchants
+	on("WEAPON_ENCHANT_CHANGED", function() ns.Dock.update() end)
 	on("START_AUTOREPEAT_SPELL", function() ns.Dock.update() end)
 	on("STOP_AUTOREPEAT_SPELL", function() ns.Dock.update() end)
 	on("PLAYER_ENTER_COMBAT", function() ns.Dock.update() end) -- auto attack on

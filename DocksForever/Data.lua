@@ -73,10 +73,6 @@ ns.DEFAULTS = {
 	restRepeat = 5,     -- minutes between reminders while Well-Rested is missing and the bag is ready in your bags (0: none)
 	showWeapon = true,  -- the weapon drawer: poisons, sharpening stones, weightstones, oils
 	showClass = true,   -- the class drawer: your class's own items (a warlock's stones and Soul Shards, reagents)
-	buffParty = true,     -- missing buffs: your party's too (beside their party frames)
-	buffVertical = false, -- the missing buffs standing (their buttons top to bottom)
-	showBuffs = true,   -- missing buffs: your class's buffs missing on you or your party (buff_<key>: each one)
-	buffPick = {},      -- [buff key] = the spell of a family you keep on (an armor, an aura, an aspect): the one offered
 	autoSpells = true,  -- your class's spells come into the protection and offense drawers by themselves
 	showBandage = true, -- the bandage drawer (next to the heal drawer)
 	showProfs = true,   -- the professions drawer: a click opens a profession's window (or fishes, or tracks herbs)
@@ -213,97 +209,6 @@ ns.CLASS_ITEMS = {
 -- improved ones). While none is in the bags the spell waits in the heal drawer, faded; Ctrl + click there makes one.
 ns.HEALTHSTONE = { spells = { 6201, 6202, 5699, 11729, 11730 },
 	items = { 5512, 5511, 5509, 5510, 9421, 19004, 19005, 19006, 19007, 19008, 19009, 19010, 19011, 19012, 19013 } }
--- The buffs each class casts, for the missing buffs (in its order). Spell IDs and levels are the game's own (its
--- spell tables, the same on Classic Era 1.15.9 and WoW Forever 1.60.1). spell: the buff (its first rank). ranks and
--- levels: every rank and the level it is learned at; a rank lands on a target at most 10 levels under it, so a lower
--- one goes on a low level party member (by name the game casts the highest, which it refuses on them: "Target is too
--- low level"). family: one of these counts (an armor, an aura, an aspect); the one offered is the one you used last,
--- else the first you know of prefer (else of family); travel: never kept as the one to offer. party: you and your
--- party, else only you. group: its group version (ranks, and the reagent of each rank), cast when 3 or more miss it
--- and that reagent is in the bags; its aura counts too. skip: classes that get no use of it. needs: a reagent the buff
--- takes (none in the bags: not offered). rage: the rage it takes (less: not offered). combat: it goes in a
--- fight (Ice Barrier): as one starts, its button comes among the missing buffs and stays until it ends, with its cooldown. race: only
--- that race's priests have it (listed in the settings only for them). off: situational, off until you tick it (Settings > Warnings). weapon: a
--- weapon imbue (on the main hand, not an aura). blessing: a paladin's blessings, each class its own
--- (Core.blessingFor). label: its name in the settings, when not the spell's. A passive spell (Omen of Clarity on WoW
--- Forever) is never offered.
-ns.CLASSES = { "WARRIOR", "PALADIN", "HUNTER", "ROGUE", "PRIEST", "SHAMAN", "MAGE", "WARLOCK", "DRUID" }
-ns.CLASS_BUFFS = {
-	MAGE = {
-		{ key = "intellect", spell = 1459, party = true, skip = { "WARRIOR", "ROGUE" },
-			ranks = { 1459, 1460, 1461, 10156, 10157 }, levels = { 1, 14, 28, 42, 56 },
-			group = { ranks = { 23028 }, reagents = { 17020 } } }, -- Arcane Brilliance: Arcane Powder
-		{ key = "armor", family = { 168, 7302, 6117 }, prefer = { 7302, 6117, 168 },
-			label = { "Zırh (Frost / Ice / Mage Armor)", "Armor (Frost / Ice / Mage Armor)" } },
-		{ key = "barrier", spell = 11426, combat = true }, -- Ice Barrier (a talent)
-		{ key = "dampen", spell = 604, party = true, off = true,
-			ranks = { 604, 8450, 8451, 10173, 10174 }, levels = { 12, 24, 36, 48, 60 } },
-		{ key = "amplify", spell = 1008, party = true, off = true,
-			ranks = { 1008, 8455, 10169, 10170 }, levels = { 18, 30, 42, 54 } },
-	},
-	PRIEST = {
-		{ key = "fortitude", spell = 1243, party = true,
-			ranks = { 1243, 1244, 1245, 2791, 10937, 10938 }, levels = { 1, 12, 24, 36, 48, 60 },
-			group = { ranks = { 21562, 21564 }, reagents = { 17028, 17029 } } }, -- Holy Candle, then Sacred Candle
-		{ key = "spirit", spell = 14752, party = true, skip = { "WARRIOR", "ROGUE" },
-			ranks = { 14752, 14818, 14819, 27841 }, levels = { 30, 40, 50, 60 },
-			group = { ranks = { 27681 }, reagents = { 17029 } } },
-		{ key = "innerfire", spell = 588 },
-		{ key = "weakness", spell = 2652, race = "Scourge" }, -- Touch of Weakness (Undead)
-		{ key = "shadowguard", spell = 18137, race = "Troll" },
-		{ key = "shadow", spell = 976, party = true, off = true, ranks = { 976, 10957, 10958 }, levels = { 30, 42, 56 },
-			group = { ranks = { 27683 }, reagents = { 17029 } } },
-		{ key = "fearward", spell = 6346, party = true, off = true, ranks = { 6346 }, levels = { 20 } },
-	},
-	DRUID = {
-		{ key = "wild", spell = 1126, party = true,
-			ranks = { 1126, 5232, 6756, 5234, 8907, 9884, 9885 }, levels = { 1, 10, 20, 30, 40, 50, 60 },
-			group = { ranks = { 21849, 21850 }, reagents = { 17021, 17026 } } }, -- Wild Berries, then Wild Thornroot
-		{ key = "omen", spell = 16864 },
-		{ key = "thorns", spell = 467, party = true, off = true,
-			ranks = { 467, 782, 1075, 8914, 9756, 9910 }, levels = { 6, 14, 24, 34, 44, 54 } },
-	},
-	PALADIN = {
-		{ key = "blessing", blessing = true, party = true, label = { "Blessing'ler (sınıfa göre)", "Blessings (by class)" } },
-		{ key = "aura", family = { 465, 7294, 19746, 19876, 19888, 19891, 20218 }, label = { "Aura", "Aura" } },
-		{ key = "fury", spell = 25780, off = true },
-	},
-	WARLOCK = {
-		{ key = "armor", family = { 687, 706 }, prefer = { 706, 687 },
-			label = { "Zırh (Demon Skin / Demon Armor)", "Armor (Demon Skin / Demon Armor)" } },
-		{ key = "breath", spell = 5697, party = true, off = true, ranks = { 5697 }, levels = { 16 } },
-		{ key = "detect", family = { 132, 2970, 11743 }, prefer = { 11743, 2970, 132 }, party = true, off = true,
-			label = { "Detect Invisibility", "Detect Invisibility" } },
-	},
-	HUNTER = {
-		{ key = "aspect", family = { 13165, 13163, 20043, 13161, 5118, 13159 }, prefer = { 13165, 13163 },
-			travel = { 5118, 13159 }, label = { "Aspect", "Aspect" } },
-		{ key = "trueshot", spell = 19506 },
-	},
-	SHAMAN = {
-		{ key = "shield", spell = 324 },
-		{ key = "waterwalk", spell = 546, party = true, off = true, needs = 17058 },  -- Fish Oil
-		{ key = "waterbreath", spell = 131, party = true, off = true, needs = 17057 }, -- Shiny Fish Scales
-		{ key = "imbue", weapon = true, family = { 8017, 8024, 8033, 8232 }, prefer = { 8232, 8024, 8017, 8033 },
-			label = { "Silah büyüsü (Windfury, Flametongue...)", "Weapon imbue (Windfury, Flametongue...)" } },
-	},
-	WARRIOR = {
-		{ key = "shout", spell = 6673, off = true, rage = 10 },
-	},
-}
--- A paladin's blessings: the blessing and its greater one (its aura counts too).
--- (WoW Forever has no Salvation, Light or Sanctuary: the settings offer only the ones the game has.)
-ns.BLESSINGS = {
-	might = { spell = 19740, greater = 25782, short = "Might",
-		ranks = { 19740, 19834, 19835, 19836, 19837, 19838, 25291 }, levels = { 4, 12, 22, 32, 42, 52, 60 } },
-	wisdom = { spell = 19742, greater = 25894, short = "Wisdom",
-		ranks = { 19742, 19850, 19852, 19853, 19854, 25290 }, levels = { 14, 24, 34, 44, 54, 60 } },
-	kings = { spell = 20217, greater = 25898, short = "Kings", ranks = { 20217 }, levels = { 20 } },
-	salvation = { spell = 1038, greater = 25895, short = "Salvation", ranks = { 1038 }, levels = { 26 } },
-	light = { spell = 19977, greater = 25890, short = "Light", ranks = { 19977, 19978, 19979 }, levels = { 40, 50, 60 } },
-	sanctuary = { spell = 20911, greater = 25899, short = "Sanctuary", ranks = { 20911, 20912, 20913, 20914 }, levels = { 30, 40, 50, 60 } },
-}
-ns.BLESS_STEPS = { "auto", "might", "wisdom", "kings", "salvation", "light", "sanctuary", "none" }
 -- The buffs a class keeps on itself: while none of a family is on you (out of combat), the protection drawer's slot
 -- shows that spell and glows, so one click puts it back. Only the ones in the drawer (one you took out: no reminder).
 ns.CLASS_UPKEEP = {
@@ -393,7 +298,6 @@ function ns.setBindingNames()
 		_G["BINDING_NAME_CLICK DocksForeverQuest" .. i .. ":LeftButton"] = T(L("Görev eşyası ", "Quest item ")) .. i
 	end
 	_G["BINDING_NAME_CLICK DocksForeverNextScroll:LeftButton"] = T(L("Sıradaki eksik scroll", "Next missing scroll"))
-	_G["BINDING_NAME_CLICK DocksForeverBuff1:LeftButton"] = T(L("İlk eksik buff", "First missing buff"))
 	for i = 1, 8 do
 		_G["BINDING_NAME_CLICK DocksForeverFav" .. i .. ":LeftButton"] = T(L("Sık kullanılan ", "Frequent item ")) .. i
 	end

@@ -36,7 +36,6 @@
 	<Binding name="CLICK DocksForeverTrinket13:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverTrinket14:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverSpell2:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverBuff1:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest1:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest2:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest3:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
