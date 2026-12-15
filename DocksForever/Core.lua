@@ -88,12 +88,18 @@ function Core.itemClass(id)
 	end
 end
 
--- The Use: spell of an item: name, spellID
+-- The Use: spell of an item: name, spellID. Every drawer asks it of every item in the bags, so it is kept: for good once
+-- there is one, "none" until the next scan (the game may not have loaded the item yet).
 local getItemSpell = GetItemSpell or (C_Item and C_Item.GetItemSpell)
+local useOf = {} -- [itemID] = { name, spellID }, {} for none
 function Core.itemSpell(id)
 	if not (id and getItemSpell) then return nil end
+	local use = useOf[id]
+	if use then return use[1], use[2] end
 	local ok, name, spellID = pcall(getItemSpell, id)
-	if ok then return name, spellID end
+	if not ok then return nil end
+	useOf[id] = { name, spellID }
+	return name, spellID
 end
 
 local function isGear(equipLoc)
@@ -139,6 +145,9 @@ function Core.scan()
 		end
 	end
 	ns.bag, ns.bagOrder = bag, order
+	for id, use in pairs(useOf) do
+		if not use[1] then useOf[id] = nil end
+	end
 	for _, id in ipairs(order) do learnSpell(id) end
 	for _, slot in ipairs(ns.TRINKET_SLOTS) do
 		local id = Core.equippedTrinket(slot)
@@ -1587,6 +1596,8 @@ local function onSpell(unit, _, spellID)
 	log("use " .. id .. " (" .. db.uses[id] .. ")")
 	local family = Core.isScroll(id) and Parser.scrollFamily((Core.itemInfo(id)))
 	if family then db.scrollUses[family] = (db.scrollUses[family] or 0) + 1 end
+	-- scrolls and frequent items go by use: laid out again at the next scan (a drawer keeps its order)
+	if family or not Core.inDrawer(id) then Core.usesMoved = true end
 	if db.autoLearn and db.uses[id] == db.minUses then ns.Dock.relayout() end -- it may come onto the dock now
 	ns.Dock.update()
 end
@@ -1665,16 +1676,28 @@ frame:SetScript("OnEvent", function(_, event, ...)
 	if not ok then Core.report(event, err) end
 end)
 
--- Bags change in bursts: one scan and one layout a moment after the last change.
+-- Bags change in bursts: one scan and one layout a moment after the last change. The layout (and the look over the action
+-- bars) is slow enough to drop frames, so a change of the bags alone (why "bags") that left the same items in the same
+-- order, only other counts (loot onto a stack, a drink), refreshes the buttons and no more.
 local scanQueued
+local layoutDue, lastBags = true, nil -- layoutDue: something else than the bags changed; lastBags: the items laid out
 local textRetries = 0 -- item texts that came late: the bags are read again, at most 10 times in a row
-local function queueScan()
+local function queueScan(why)
+	if why ~= "bags" then layoutDue = true end
 	if scanQueued then return end
 	scanQueued = true
 	C_Timer.After(0.2, function()
 		scanQueued = false
-		Core.tipPending = false
 		Core.scan()
+		local bags = table.concat(ns.bagOrder, ",")
+		if bags ~= lastBags then
+			textRetries = 0 -- (a new item's text may come late too)
+		elseif not layoutDue and not Core.usesMoved then
+			ns.Dock.update()
+			return
+		end
+		layoutDue, lastBags, Core.usesMoved = false, bags, nil
+		Core.tipPending = false
 		Core.autoSpells() -- your class's spells you know, into the drawers
 		ns.Dock.relayout()
 		if ns.Ranks and ns.Ranks.queue then ns.Ranks.queue() end -- the game's action bars, up to date
@@ -1687,6 +1710,16 @@ local function queueScan()
 	end)
 end
 Core.queueScan = queueScan
+
+-- The game sent an item's data: only for an item on the docks or in the bags (other addons ask for items all the time),
+-- and not when it has none (ok false: nothing new to read).
+local function onItemInfo(id, ok)
+	if ok == false then return end
+	local mine = secret(id) or id == nil or ns.bag[id] ~= nil
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do mine = mine or Core.equippedTrinket(slot) == id end
+	for _, p in ipairs(db.pinned) do mine = mine or p == id end
+	if mine then queueScan() end
+end
 
 -- Each character has its own settings: DocksForeverDB.chars["Name-Realm"] (Core.findKey). The interface language is
 -- the account's (Core.SHARED: kept in DocksForeverDB itself, read and written through the character's settings). A character seen for
@@ -1794,9 +1827,10 @@ local function start()
 	Core.scan()
 	ns.Dock.build(db)
 
-	on("BAG_UPDATE", queueScan)
-	on("PLAYER_EQUIPMENT_CHANGED", queueScan)
-	on("GET_ITEM_INFO_RECEIVED", queueScan)
+	on("BAG_UPDATE", function() queueScan("bags") end)
+	on("PLAYER_EQUIPMENT_CHANGED", function() queueScan() end)
+	on("PLAYER_LEVEL_UP", function() queueScan() end) -- a mount you can ride now
+	on("GET_ITEM_INFO_RECEIVED", onItemInfo)
 	on("BAG_UPDATE_COOLDOWN", function() ns.Dock.update() end)
 	on("SPELL_UPDATE_COOLDOWN", function() ns.Dock.update() end)
 	on("UNIT_AURA", function(unit) if unit == "player" then ns.Dock.onAura() end end)
@@ -1813,7 +1847,7 @@ local function start()
 		Core.applyPending()
 		ns.Dock.afterCombat()
 	end)
-	on("SPELLS_CHANGED", queueScan)
+	on("SPELLS_CHANGED", function() queueScan() end)
 	on("UNIT_INVENTORY_CHANGED", function(unit) if unit == "player" then ns.Dock.update() end end) -- weapon enchants
 	on("WEAPON_ENCHANT_CHANGED", function() ns.Dock.update() end)
 	on("START_AUTOREPEAT_SPELL", function() ns.Dock.update() end)

@@ -1097,34 +1097,31 @@ local ACTION_ATTRS = { "type1", "item1", "unit1", "spell1", "target-slot1", "mac
 -- Out of combat only.
 -- opts: unit1/unit2 (on whom), slot1/slot2 (the weapon slot a poison or stone goes on), feed (the item is pet food:
 -- the button casts Feed Pet on it).
-local function assign(b, e, opts)
-	for _, a in ipairs(ACTION_ATTRS) do b:SetAttribute(a, nil) end
-	b.entry = e
-	b.itemID = e and e.item or nil
-	b.spellID = e and e.spell or nil
-	if not e then return end
+local function actionOf(b, e, opts)
+	local want = {}
+	if not e then return want end
 	opts = opts or {}
 	if e.reagent then -- a reagent your spells use (a class drawer's): only its count, nothing to use
-		return
+		return want
 	elseif e.slot then
-		b:SetAttribute("type1", "item")
-		b:SetAttribute("item1", tostring(e.slot))
+		want.type1 = "item"
+		want.item1 = tostring(e.slot)
 	elseif e.bagTrinket then -- a trinket in the bags: nothing secure, a click puts it on (Dock.trinketClick)
-		return
+		return want
 	elseif e.item and opts.feed then
-		b:SetAttribute("type1", "macro")
-		b:SetAttribute("macrotext1", "/cast " .. (Core.spellName(ns.FEED_PET) or "Feed Pet") .. "\n/use item:" .. e.item)
+		want.type1 = "macro"
+		want.macrotext1 = "/cast " .. (Core.spellName(ns.FEED_PET) or "Feed Pet") .. "\n/use item:" .. e.item
 	elseif e.item then
 		local item = "item:" .. e.item
-		b:SetAttribute("type1", "item")
-		b:SetAttribute("item1", item)
-		if opts.unit1 then b:SetAttribute("unit1", opts.unit1) end
-		if opts.slot1 then b:SetAttribute("target-slot1", opts.slot1) end
+		want.type1 = "item"
+		want.item1 = item
+		if opts.unit1 then want.unit1 = opts.unit1 end
+		if opts.slot1 then want["target-slot1"] = opts.slot1 end
 		if opts.unit2 or opts.slot2 then
-			b:SetAttribute("type2", "item")
-			b:SetAttribute("item2", item)
-			if opts.unit2 then b:SetAttribute("unit2", opts.unit2) end
-			if opts.slot2 then b:SetAttribute("target-slot2", opts.slot2) end
+			want.type2 = "item"
+			want.item2 = item
+			if opts.unit2 then want.unit2 = opts.unit2 end
+			if opts.slot2 then want["target-slot2"] = opts.slot2 end
 		end
 	elseif e.spell then
 		-- an attack or defense spell: a lower rank you put there casts that rank (its tooltip says which: tipRank); the
@@ -1132,9 +1129,23 @@ local function assign(b, e, opts)
 		local key = b.group and b.group.key
 		local cast
 		if key == "strike" or key == "guard" then cast = ns.Ranks.lower(e.spell) end
-		b:SetAttribute("type1", "spell")
-		b:SetAttribute("spell1", cast or Core.spellName(e.spell) or e.spell)
+		want.type1 = "spell"
+		want.spell1 = cast or Core.spellName(e.spell) or e.spell
 	end
+	return want
+end
+
+-- Puts it on the button: only what is different from before (a layout goes over every button of every drawer, and most
+-- of them stay as they were).
+local function assign(b, e, opts)
+	b.entry = e
+	b.itemID = e and e.item or nil
+	b.spellID = e and e.spell or nil
+	local have, want = b.attrsSet, actionOf(b, e, opts)
+	for _, a in ipairs(ACTION_ATTRS) do
+		if not have or have[a] ~= want[a] then b:SetAttribute(a, want[a]) end
+	end
+	b.attrsSet = want
 end
 
 local function setGlow(b, on)
@@ -3385,7 +3396,7 @@ function Dock.relayout()
 
 	Dock.updateCover()
 	Dock.showDocks()
-	Dock.updateKeys()
+	Dock.updateKeys(true)
 	Dock.update()
 	if flyout and flyout:IsShown() then refreshFlyout() end
 	if addMenu and addMenu:IsShown() then refreshAddMenu() end
@@ -3434,12 +3445,16 @@ end
 
 function Dock.isDirty() return dirty end
 
-function Dock.updateKeys()
+-- laidOut: from a layout. The keys' labels are read once then; after that they change only with UPDATE_BINDINGS.
+function Dock.updateKeys(laidOut)
 	if not dock then return end
-	for _, b in ipairs(allButtons) do
-		local name = b:GetName()
-		local k = name and GetBindingKey and GetBindingKey("CLICK " .. name .. ":LeftButton")
-		b.key:SetText(Parser.shortKey(k))
+	if not (laidOut and Dock.keysRead) then
+		Dock.keysRead = true
+		for _, b in ipairs(allButtons) do
+			local name = b:GetName()
+			local k = name and GetBindingKey and GetBindingKey("CLICK " .. name .. ":LeftButton")
+			b.key:SetText(Parser.shortKey(k))
+		end
 	end
 	if Dock.keysFrame and Dock.keysFrame:IsShown() then Dock.keysFrame.refresh() end
 end
@@ -4326,6 +4341,7 @@ local function buildOptions()
 				db[self.key] = on
 				if self.key ~= "locked" and self.key ~= "fedWarn" and self.key ~= "restWarn" then Dock.relayout() end
 			end
+			if on and (self.key == "autoSpells" or self.key == "showSpells") then Core.queueScan() end -- your class's spells come
 			refreshChecks() -- a change refused in combat unticks again; a sub option follows its own
 			if options.rowsButton then options.rowsButton:SetText(T(rowsName())) end -- rows / columns
 		end)

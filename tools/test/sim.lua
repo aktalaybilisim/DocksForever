@@ -983,7 +983,7 @@ fire("BAG_UPDATE", 0)
 runTimers()
 expect(attr(DocksForeverFav1, "item1") == "item:5634", "it comes onto the dock after 3 uses")
 for i = 1, 3 do fire("UNIT_SPELLCAST_SUCCEEDED", "player", "Cast-h" .. i, 17534) end
-fire("BAG_UPDATE", 0)
+fire("SPELLS_CHANGED")
 runTimers()
 expect(attr(DocksForeverFav2, "item1") == nil and attr(DocksForeverHealMain, "item1") == "item:13446",
 	"a healing potion stays in its drawer, not in frequent items")
@@ -1206,7 +1206,7 @@ ns.Dock.update()
 expect(DocksForeverWaterMain.glowOn == true, "mana below half out of combat: the water glows")
 mana = 100
 playerClass = "ROGUE"
-fire("BAG_UPDATE", 0)
+fire("SPELLS_CHANGED")
 runTimers()
 expect(not DocksForeverWaterMain:IsShown(), "a rogue again: no water drawer")
 SlashCmdList.DOCKSFOREVER("unhide")
@@ -1814,7 +1814,7 @@ expect(db.mountOrder[1] == db.mainMount, "the mount order is saved")
 local mount2 = attr(DocksForeverMount2, "spell1") or attr(DocksForeverMount2, "item1")
 dragOnto(DocksForeverMount2, DocksForeverMount1)
 expect((attr(DocksForeverMount1, "spell1") or attr(DocksForeverMount1, "item1")) == mount2, "mounts in the drawer swap too")
-fire("BAG_UPDATE", 0)
+fire("SPELLS_CHANGED")
 runTimers()
 expect((attr(DocksForeverMount1, "spell1") or attr(DocksForeverMount1, "item1")) == mount2, "and stay in that order")
 dragOnto(DocksForeverSpell2, DocksForeverSpellMain)
@@ -1835,7 +1835,7 @@ local foodMain, food1 = attr(DocksForeverFoodMain, "item1"), attr(DocksForeverFo
 dragOnto(DocksForeverFood1, DocksForeverFoodMain)
 expect(attr(DocksForeverFoodMain, "item1") == food1 and attr(DocksForeverFood1, "item1") == foodMain,
 	"Shift + drag a food from the drawer onto the one on the dock: it goes on the dock")
-fire("BAG_UPDATE", 0)
+fire("SPELLS_CHANGED")
 runTimers()
 expect(attr(DocksForeverFoodMain, "item1") == food1, "and stays there (the order is saved)")
 dragOnto(DocksForeverTrinket14, DocksForeverTrinketMain)
@@ -1902,7 +1902,7 @@ do
 	C_Item, GetItemInfoInstant = { GetItemInfoInstant = instant }, nil
 	local function relayout(class)
 		playerClass = class
-		fire("BAG_UPDATE", 0)
+		fire("SPELLS_CHANGED")
 		runTimers()
 		return attr(DocksForeverFoodMain, "item1"), attr(DocksForeverFood1, "item1")
 	end
@@ -2885,19 +2885,19 @@ do
 	actionSlots[3] = { item = 8766 } -- Morning Glory Dew (level 45); the bags have Conjured Crystal Water (55)
 	actionSlots[4] = { item = 3928 } -- a healing potion you have no more of
 	actionSlots[5] = { item = 8932 } -- Alterac Swiss: as good as the Roasted Quail in the bags
-	fire("BAG_UPDATE", 0)
+	fire("SPELLS_CHANGED")
 	runTimers()
 	expect(actionSlots[3].item == 8079 and cursor == nil, "a better water in the bags: it goes on the action bar")
 	expect(actionSlots[4].item == 13446, "the potion ran out: the best one you have takes its place")
 	expect(actionSlots[5].item == 8932, "food no better than yours: yours stays")
 	db.autoWater = false
 	actionSlots[3] = { item = 8766 }
-	fire("BAG_UPDATE", 0)
+	fire("SPELLS_CHANGED")
 	runTimers()
 	expect(actionSlots[3].item == 8766, "the water setting off: your water stays")
 	db.autoWater = true
 	cursor = 8932 -- you are dragging something
-	fire("BAG_UPDATE", 0)
+	fire("SPELLS_CHANGED")
 	runTimers(1)
 	expect(actionSlots[3].item == 8766 and cursor == 8932, "something on the cursor: hands off")
 	cursor = nil
@@ -2942,7 +2942,7 @@ do
 	expect(mountsShown()["item:1132"] and not mountsShown()["item:18796"] and ns.Core.unridable == 1,
 		"riding, but not enough for the epic wolf (its requirement in red): the others only")
 	ITEMS[18796].redLine = nil
-	fire("BAG_UPDATE", 0)
+	fire("PLAYER_LEVEL_UP", 60)
 	runTimers()
 	expect(mountsShown()["item:18796"], "Journeyman Riding (no red line): it comes back")
 end
@@ -2974,7 +2974,7 @@ DocksForeverProfMain._OnEnter(DocksForeverProfMain)
 expect(GameTooltipTextRight1._text == nil, "a profession's tooltip: no rank at the top right (Journeyman is not a rank)")
 known[90003] = nil
 db.showProfs = false
-fire("BAG_UPDATE", 0)
+ns.Dock.relayout() -- (as the settings do)
 runTimers()
 expect(not DocksForeverProfMain:IsShown(), "Professions drawer off: it goes")
 db.showProfs = true
@@ -3086,6 +3086,89 @@ do
 	expect(O:IsShown() and K:IsShown() and not O.pages[1]:IsShown(), "/docks tus opens it on the Keys tab")
 	SlashCmdList.DOCKSFOREVER("tus")
 	expect(not O:IsShown(), "again: it closes")
+end
+
+print("-- the bags change, the layout does not: no new layout")
+do
+	local laid, set = 0, 0
+	local relayout = ns.Dock.relayout
+	ns.Dock.relayout = function(...) laid = laid + 1; return relayout(...) end
+	local function after(event, ...)
+		laid, set = 0, 0
+		fire(event, ...)
+		runTimers()
+		return laid
+	end
+	after("SPELLS_CHANGED")
+	local heal = DocksForeverHealMain
+	local stack
+	for _, e in ipairs(bags[0]) do if e.id == heal.itemID then stack = e end end
+	local count = heal.count._text
+	stack.n = stack.n + 3
+	expect(after("BAG_UPDATE", 0) == 0 and heal.count._text == count + 3, "loot onto a stack: the new count, no layout")
+	stack.n = stack.n - 3
+	after("BAG_UPDATE", 0)
+	expect(after("GET_ITEM_INFO_RECEIVED", 999999, true) == 0, "another addon's item data: nothing to do")
+	expect(after("GET_ITEM_INFO_RECEIVED", heal.itemID, false) == 0, "no data for an item: nothing new to read")
+	expect(after("GET_ITEM_INFO_RECEIVED", heal.itemID, true) == 1, "the data of an item in the bags: laid out again")
+	expect(after("PLAYER_EQUIPMENT_CHANGED") == 1 and after("PLAYER_LEVEL_UP", 60) == 1, "equipment, a new level: laid out again")
+	fire("BAG_UPDATE", 0)
+	expect(after("SPELLS_CHANGED") == 1, "the spellbook changes while a bag change waits: laid out again")
+
+	-- a new item: a layout, and only the buttons it changes get a new action
+	local setAttribute = heal.SetAttribute
+	local watched = { heal, DocksForeverFoodMain, DocksForeverFood1, DocksForeverMountMain, DocksForeverStrikeMain, DocksForeverSpellMain }
+	for _, b in ipairs(watched) do
+		rawset(b, "SetAttribute", function(self, a, v) if a:find("^[a-z]+1$") then set = set + 1 end return setAttribute(self, a, v) end)
+	end
+	ITEMS[95001] = { name = "Thick Cloth", q = 1, loc = "" }
+	table.insert(bags[0], { id = 95001, n = 1 })
+	expect(after("BAG_UPDATE", 0) == 1 and set == 0, "a new kind of item: a layout; the buttons it does not change keep their action")
+	local healItem = heal.itemID
+	local kept = {}
+	for i = #bags[0], 1, -1 do
+		if bags[0][i].id == healItem then table.insert(kept, 1, { i, table.remove(bags[0], i) }) end
+	end
+	expect(after("BAG_UPDATE", 0) == 1 and set > 0 and heal.itemID ~= healItem and attr(heal, "item1") ~= "item:" .. healItem,
+		"the healing potion is gone: its button gets another action (or none)")
+	for _, k in ipairs(kept) do table.insert(bags[0], k[1], k[2]) end
+	expect(after("BAG_UPDATE", 0) == 1 and attr(heal, "item1") == "item:" .. healItem, "and back")
+	for _, b in ipairs(watched) do rawset(b, "SetAttribute", nil) end
+	for i = #bags[0], 1, -1 do if bags[0][i].id == 95001 then table.remove(bags[0], i) end end
+	ITEMS[95001] = nil
+
+	-- an item whose Use: the game had not loaded yet
+	ITEMS[95002] = { name = "Late Potion", q = 1, loc = "", tip = "Use: Restores 2000 to 3000 health.", lvl = 1 }
+	table.insert(bags[0], { id = 95002, n = 1 })
+	after("BAG_UPDATE", 0)
+	local function inHeal()
+		for _, b in ipairs({ DocksForeverHealMain, DocksForeverHeal1, DocksForeverHeal2, DocksForeverHeal3 }) do
+			if b.itemID == 95002 then return true end
+		end
+		return false
+	end
+	expect(not inHeal(), "an item with no Use: yet: in no drawer")
+	ITEMS[95002].spell, ITEMS[95002].spellName = 95003, "Late Potion"
+	after("GET_ITEM_INFO_RECEIVED", 95002, true)
+	expect(inHeal(), "its data comes: it goes in its drawer")
+	for i = #bags[0], 1, -1 do if bags[0][i].id == 95002 then table.remove(bags[0], i) end end
+	ITEMS[95002] = nil
+
+	-- Settings > Drawers: the class's spells by themselves, switched on: they come at once
+	local scans = 0
+	local autoSpells = ns.Core.autoSpells
+	ns.Core.autoSpells = function(...) scans = scans + 1; return autoSpells(...) end
+	local box
+	for _, f in ipairs(frames) do if rawget(f, "key") == "autoSpells" and f._OnClick then box = f end end
+	if box then
+		rawset(box, "GetChecked", function() return true end)
+		box._OnClick(box)
+		runTimers()
+	end
+	expect(box and scans == 1, "the class's spells switched on: looked up at once, not at the next new item")
+	ns.Core.autoSpells = autoSpells
+	ns.Dock.relayout = relayout
+	after("BAG_UPDATE", 0)
 end
 
 expect(#errors == 0, "no event handler errors")

@@ -6,6 +6,7 @@
 - The protection slot shows and lights up your class's own missing buff (Demon Armor, Ice Armor, Inner Fire...) out of combat again, as before 0.3.0. With Buff Up Forever installed it leaves that to it.
 - WoW Forever: the time left on a poison, oil or stone shows on the weapon slot and in its drawer's tooltip.
 - A character's settings are found by the character itself now, not only by its name and realm: they stay when the game stops giving the realm's name (announced for WoW Forever) and after a rename.
+- Fewer dropped frames: the docks are laid out again only when the items in your bags change, not for every loot onto a stack, every drink or every item another addon asks the game about; and a layout sets only the buttons that change.
 
 ## 0.3.0
 
