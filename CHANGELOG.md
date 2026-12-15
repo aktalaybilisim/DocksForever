@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.3.1
 
 - Missing buffs are gone from Docks Forever: they are an addon of their own now, Buff Up Forever. Gone with them: the buff buttons on the screen and beside the party frames, their settings (Settings > Warnings) and the "First missing buff" key.
 - The protection slot shows and lights up your class's own missing buff (Demon Armor, Ice Armor, Inner Fire...) out of combat again, as before 0.3.0. With Buff Up Forever installed it leaves that to it.
