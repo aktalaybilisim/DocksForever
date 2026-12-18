@@ -14,9 +14,8 @@ ns.Ranks = Ranks
 
 local L = ns.L
 Ranks.MAX_ID = 60000 -- the class spells' ranks are below this: a rank list is found by name among IDs 1..MAX_ID
+Ranks.PIECE = 3000    -- how many of those IDs are looked at in one frame
 Ranks.POLL = 0.1      -- while Alt is held: how often the button under the mouse is checked
-
-local cache = {} -- [spell name] = { { id =, rank = }, ... } lowest rank first; wiped when you learn a spell
 
 local function db() return ns.db or {} end
 
@@ -101,33 +100,62 @@ function Ranks.rankOf(id)
 	return s and tonumber(s:match("(%d+)")) or nil
 end
 
--- Every rank of a spell you know, lowest first: the spells of the same name you know (found once per name).
+-- The spells of a name, known or not: which IDs they have never changes, so they are looked up once, for all the spells
+-- on the action bars together. Going over every ID takes too long for one frame: a piece of them each frame, from when
+-- Alt is held over a spell. The wheel turned before the end: that turn waits for it.
+local idsOf = {} -- [spell name] = its IDs, lowest first
+local pass       -- the look-up going on: { names = { [spell name] = its IDs so far }, at = the last ID, turn = the wheel's,
+                 -- slot = the action slot it was turned over }
+local function lookOn()
+	local getName = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
+	local names, last = pass.names, math.min(pass.at + Ranks.PIECE, Ranks.MAX_ID)
+	for i = pass.at + 1, last do
+		local ok, n = pcall(getName, i)
+		local ids = ok and n and names[n]
+		if ids then ids[#ids + 1] = i end
+	end
+	pass.at = last
+	if last < Ranks.MAX_ID then
+		C_Timer.After(0, lookOn)
+		return
+	end
+	local turn, slot = pass.turn, pass.slot
+	for n, ids in pairs(names) do idsOf[n] = ids end
+	pass = nil
+	if turn and Ranks.actionSlot(Ranks.focus()) == slot then Ranks.step(turn) end -- (not the spell the mouse is on by now)
+end
+
+-- Are the IDs of this spell's name here? If not, they are looked up.
+function Ranks.ready(name)
+	if idsOf[name] then return true end
+	if not pass then
+		pass = { names = { [name] = {} }, at = 0 }
+		for slot = 1, Ranks.SLOTS do
+			local n = ns.Core.spellName(Ranks.slotSpell(slot))
+			if n and not idsOf[n] then pass.names[n] = {} end
+		end
+		lookOn()
+	end
+	return idsOf[name] ~= nil
+end
+
+-- Every rank of a spell you know, lowest first: the spells of the same name you know. nil while they are looked up.
 function Ranks.ranksOf(id)
 	local name = ns.Core.spellName(id)
-	if not name then return nil end
-	local list = cache[name]
-	if list then return list end
-	list = {}
-	local getName = (C_Spell and C_Spell.GetSpellName) or GetSpellInfo
-	local seen = false
-	for i = 1, Ranks.MAX_ID do
-		local ok, n = pcall(getName, i)
-		if ok and n == name and ns.Core.spellKnown(i) then
+	if not name or not Ranks.ready(name) then return nil end
+	local list, seen = {}, false
+	for _, i in ipairs(idsOf[name]) do
+		if i == id or ns.Core.spellKnown(i) then -- (the one on the bar is known)
 			list[#list + 1] = { id = i, rank = Ranks.rankOf(i) }
 			if i == id then seen = true end
 		end
 	end
-	if not seen then list[#list + 1] = { id = id, rank = Ranks.rankOf(id) } end -- (the one on the bar is known)
+	if not seen then list[#list + 1] = { id = id, rank = Ranks.rankOf(id) } end
 	table.sort(list, function(a, b)
 		if a.rank and b.rank and a.rank ~= b.rank then return a.rank < b.rank end
 		return a.id < b.id
 	end)
-	cache[name] = list
 	return list
-end
-
-function Ranks.forget()
-	for k in pairs(cache) do cache[k] = nil end
 end
 
 -- One rank lower (dir -1) or higher (+1) on the action slot under the mouse.
@@ -140,6 +168,7 @@ function Ranks.step(dir)
 		return
 	end
 	local list = Ranks.ranksOf(id)
+	if not list and pass then pass.turn, pass.slot = dir, slot end
 	local at
 	for i, r in ipairs(list or {}) do
 		if r.id == id then at = i end
@@ -179,7 +208,7 @@ end
 -- The game's action bars kept up to date (Settings > General, each on by default):
 --   a spell you keep at its highest rank moves up when you learn a new rank (a lower rank you chose stays);
 --   the food, water, healing potion and mana potion on them become the best one in your bags, when it is better than
---   yours (a higher required level; buff food: the better one for your class) or when yours ran out.
+--   yours (a higher required level, up to your own; buff food: the better one for your class) or when yours ran out.
 -- A healthstone stays a healthstone and a mana gem a gem (their cooldowns are their own), buff food stays buff food.
 -- Out of combat only (a change in combat waits for its end), and not while something is on the cursor.
 
@@ -205,6 +234,7 @@ function Ranks.itemKind(id)
 end
 
 local function worth(kind, id)
+	if ns.Core.tooHigh(id) then return -1 end -- (the game refuses it: any you can use is better)
 	if kind == "buff" then return ns.Core.foodRank(id) end
 	return ns.Core.itemMinLevel(id)
 end
@@ -213,7 +243,7 @@ end
 local function bestOf(kind)
 	local best, bw
 	for _, id in ipairs(ns.bagOrder or {}) do
-		if ns.Core.count(id) > 0 and Ranks.itemKind(id) == kind then
+		if ns.Core.count(id) > 0 and Ranks.itemKind(id) == kind and not ns.Core.tooHigh(id) then
 			local w = worth(kind, id)
 			if not best or w > bw then best, bw = id, w end
 		end
@@ -313,8 +343,10 @@ end
 
 -- While Alt is held: bound over an action button with a spell, else not.
 function Ranks.check()
-	local want = db().rankWheel ~= false and IsAltKeyDown() and Ranks.slotSpell(Ranks.actionSlot(Ranks.focus())) ~= nil
-	bind(want and true or false)
+	local spell = db().rankWheel ~= false and IsAltKeyDown() and Ranks.slotSpell(Ranks.actionSlot(Ranks.focus())) or nil
+	local name = spell and not InCombatLockdown() and ns.Core.spellName(spell)
+	if name then Ranks.ready(name) end -- (its ranks, ready for the wheel)
+	bind(spell ~= nil)
 end
 
 local elapsed = 0
@@ -329,9 +361,6 @@ end
 owner:RegisterEvent("MODIFIER_STATE_CHANGED")
 owner:RegisterEvent("PLAYER_REGEN_DISABLED")
 owner:RegisterEvent("PLAYER_REGEN_ENABLED")
-pcall(owner.RegisterEvent, owner, "LEARNED_SPELL_IN_TAB") -- (WoW Forever: LEARNED_SPELL_IN_SKILL_LINE)
-pcall(owner.RegisterEvent, owner, "LEARNED_SPELL_IN_SKILL_LINE")
-owner:RegisterEvent("SPELLS_CHANGED")
 owner:SetScript("OnEvent", function(_, event, key)
 	if event == "PLAYER_REGEN_ENABLED" then
 		if pending then Ranks.queue() end -- the action bars, after combat
@@ -350,7 +379,5 @@ owner:SetScript("OnEvent", function(_, event, key)
 			ClearOverrideBindings(owner)
 			Ranks.bound = false
 		end
-	else -- a new rank learned
-		Ranks.forget()
 	end
 end)

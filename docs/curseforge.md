@@ -72,8 +72,11 @@ It happens out of combat, and each of them can be turned off.
 
 ![Every trinket, two clicks](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/05_trinkets.jpg)
 
-The trinkets in your bags are in the drawer too. One click puts one on, the next click uses it, and each keeps its place.
-If you swap a lot, turn on the trinket bar: all of them side by side on a dock of their own.
+Both trinket slots sit on a dock of their own, side by side or one under the other. Each slot has its own drawer with the
+trinkets in your bags: click one and it goes in that slot. It is only put on, never used, so choosing a trinket does not
+start its cooldown.
+
+The ones you wear have the game's green border for equipped items, and one you put on shows in the middle of the screen for a few seconds.
 
 ## What it has for your class
 
@@ -100,6 +103,7 @@ The items you use for a quest get a small bar of their own, only while that ques
 - **WoW Forever:** right click the quest in the quest tracker and choose Focus, or click it on the map.
 - **Classic Era:** select it in the quest log.
 - **With Questie:** focusing it in Questie's tracker works too, and the items of old quests are found as well.
+- **Using a quest item** from your bags or anywhere else picks its quest by itself, after the fight if you were in one.
 
 ## Up to four docks
 
@@ -143,7 +147,7 @@ and frequent item can have a key too. Mouse buttons work as well. Every characte
 1. Install and log in. The main dock is near the bottom of your screen, filled from your bags.
 2. Hold Alt and drag it where you want it.
 3. Alt + right click a dock: its menu has its shelves, rows, look, lock and a button to add another dock.
-4. Type `/docks` for the settings. The **Keys** tab gives your docks keys, the **Look** tab a look.
+4. Click the button at the minimap or type `/docks` for the settings. The **Keys** tab gives your docks keys, the **Look** tab a look.
 
 | Command | What it does |
 | --- | --- |
@@ -152,6 +156,7 @@ and frequent item can have a key too. Mouse buttons work as well. Every characte
 | `/docks lock` | locks or unlocks the position |
 | `/docks show`, `/docks hide` | shows or hides the docks |
 | `/docks mini` | minimizes or restores the main dock |
+| `/docks minimap` | shows or hides the button at the minimap |
 | `/docks vertical`, `/docks horizontal` | stands the main dock up or lays it down |
 | `/docks rows 2` | how many rows it has, 1 to 4 |
 | `/docks scale 85` | its size, 50 to 100 |
@@ -253,8 +258,10 @@ Bunlar savaş dışında olur, her biri ayrı ayrı kapatılabilir.
 
 ### Trinket'ler
 
-Çantanızdaki trinket'ler de çekmecededir. Bir tık takar, sonraki tık kullanır; her biri kendi yerinde durur. Sık
-değiştiriyorsanız trinket barını açın: hepsi yan yana, kendi dock'unda.
+İki trinket yuvası da kendi dock'unda durur, yan yana ya da alt alta. Her yuvanın çantanızdaki trinket'leri gösteren kendi
+çekmecesi vardır: tıkladığınız o yuvaya takılır. Sadece takılır, kullanılmaz; yani seçerken cooldown'a girmez.
+
+Takılı olanlarda oyunun kuşanılmış eşya için kullandığı yeşil çerçeve vardır; yeni taktığınız birkaç saniye ekranın ortasında görünür.
 
 ### Sınıfınız için
 
@@ -277,6 +284,7 @@ Bir görevde kullandığınız eşyalar, yalnızca o görevi takip ederken kendi
 - **WoW Forever:** görev listesinde göreve sağ tıklayıp Focus'u seçin ya da haritada göreve tıklayın.
 - **Classic Era:** görevi görev defterinde seçin.
 - **Questie varsa:** Questie'nin listesinde odaklamak da olur; eski görevlerin eşyaları da bulunur.
+- **Görev eşyasını kullanmak,** çantadan ya da başka yerden, görevini kendiliğinden seçer; savaştaysanız savaş bitince.
 
 ### Dört dock'a kadar
 
@@ -315,7 +323,7 @@ ayarları vardır.
 1. Kurun ve oyuna girin. Ana dock ekranın altına yakın yerde, çantanızdakilerle dolu gelir.
 2. Alt'a basılı tutup istediğiniz yere sürükleyin.
 3. Dock'a Alt + sağ tıklayın: menüsünde rafları, satırları, görünümü, kilidi ve yeni dock ekleme vardır.
-4. Ayarlar için `/docks` yazın. **Tuşlar** sekmesinden tuş, **Görünüm** sekmesinden görünüm seçin.
+4. Ayarlar için minimap'teki düğmeye tıklayın ya da `/docks` yazın. **Tuşlar** sekmesinden tuş, **Görünüm** sekmesinden görünüm seçin.
 
 | Komut | Ne yapar |
 | --- | --- |
@@ -324,6 +332,7 @@ ayarları vardır.
 | `/docks kilit` | konumu kilitler ya da açar |
 | `/docks goster`, `/docks gizle` | dock'ları gösterir ya da gizler |
 | `/docks mini` | ana dock'u küçültür ya da büyütür |
+| `/docks minimap` | minimap'teki düğmeyi gösterir ya da gizler |
 | `/docks dikey`, `/docks yatay` | ana dock'u dik ya da yatay yapar |
 | `/docks satir 2` | satır sayısı, 1 ile 4 arası |
 | `/docks boyut 85` | boyutu, 50 ile 100 arası |

@@ -18,6 +18,20 @@ for (const f of luaFiles(dir)) {
 	}
 }
 
+// Mistakes that reached players before (pitfalls.md in the wow-addon skill).
+const name = path.basename(path.resolve(dir));
+const toc = fs.readFileSync(path.join(dir, name + ".toc"), "utf8");
+function refuse(bad, what) {
+	if (!bad) return;
+	failed = true;
+	console.log("FAIL " + what);
+}
+refuse(/^\s*Bindings\.xml\s*$/im.test(toc), name + ".toc lists Bindings.xml: the game loads it by itself");
+for (const f of luaFiles(dir)) {
+	const src = fs.readFileSync(path.join(dir, f), "utf8").replace(/--.*$/gm, "");
+	refuse(/^\s*(ns\.)?lang\s*=\s*"tr"\s*,?\s*$/m.test(src), f + ": Turkish as the default language; it follows GetLocale()");
+}
+
 const unit = path.join(__dirname, "unit_test.lua");
 if (fs.existsSync(unit)) {
 	const L = lauxlib.luaL_newstate();

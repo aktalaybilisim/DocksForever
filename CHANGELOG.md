@@ -1,5 +1,35 @@
 # Changelog
 
+## 0.4.0
+
+- Trinkets: both slots show, side by side on a dock of their own, or one under the other (Settings > Drawers). Each slot has its own drawer with the trinkets in your bags: its arrow, a right click on the slot (in combat too) or its key opens it, and the trinket you click goes in that slot and the drawer closes.
+- A click in a trinket drawer only puts the trinket on, it never uses it: choosing one no longer starts a cooldown by mistake. Only a click on the slot itself uses a trinket.
+- The trinkets move to their own dock once, next to the main dock; Settings > Drawers puts them back on the main dock. This replaces the one trinket slot with its mixed drawer, the trinket bar and the right click swap menu. Up to 18 trinkets in a drawer (8 before).
+- Keys for trinkets: each slot and each slot's drawer has its own in Settings > Keys. The old "trinket on the dock" key still works: it uses the trinket with a Use:.
+- A button at the minimap: a click opens and closes the settings, dragging moves it round the minimap. Shift + left click hides it; `/docks minimap` or Settings > General brings it back. It is the same for all your characters.
+- A trinket you put on (from a dock, the character window or a gear set) shows its icon and name in the middle of the screen for a few seconds. Settings > Warnings turns it off.
+- The trinkets you wear have the game's own mark for an equipped item, a green border around the icon.
+- Using a quest item (from your bags, an action bar, anywhere) picks its quest: the game's arrow points to it (on Classic Era it is selected in the quest log) and the quest item bar shows its items. Used in combat, it happens when the fight ends. Questie's focus moves along when it is on another quest.
+- Fixed, after a review of every file:
+  - A new install spoke Turkish on every client. It follows the game's language now; the one you have stays.
+  - A key bound with Shift, Ctrl or Alt did nothing on the buttons you can drag (Shift) or conjured instead of eating (Ctrl). It uses the button like any other key.
+  - Foods share their spells, so eating one could count as a use of another one you only carried. The one there is less of afterwards counts.
+  - Food, water and potions above your level no longer take the dock's slot or your action bar from one you can use.
+  - WoW Forever: the pet food glows for an unhappy pet and its tooltip lists what it eats; the gold rim on an attack that is on (Attack, Auto Shot, Shoot) shows; worn class items are seen.
+  - The mount shelf no longer empties when the docks are laid out indoors, in water or on a flight path. Mounts your riding is too low for leave it as soon as you are outside, and stay off it at the next login indoors.
+  - Classic Era: the quest bar read the text of the quest selected in the quest log, not of the one it looked for. A quest picked in a fight or with the map open gets its items on the bar afterwards.
+  - Trinkets: a swap the game refused during a cast is tried again; one chosen while dead waits until you are alive; one chosen for both slots in a fight goes where you chose last.
+  - Drawers: the key of an empty drawer no longer opens an empty box or closes the open one; one whose items change while it is open still closes by itself, also when the mouse was never on it.
+  - After a fight the buffs on the docks are right at once, and Esc closes a drawer left open.
+  - The icon of a dragged item no longer stays on the mouse, and the scroll list you keep open stays so when the dock was minimized.
+  - After a reset of the places or another Edit Mode layout the drawers open toward the screen's middle.
+  - Edit Mode: a new layout, also one made from a preset (Modern, Classic), starts with the bars where they were instead of at their default places. Copying, renaming and deleting a layout carries the bars' places for all your characters, not only for the one you are on.
+  - An item looted in a fight whose text the game sent late stayed out of its drawer until something else changed in the bags. It comes when its text does.
+  - Fewer dropped frames: the docks are laid out again only when something on them changes, not for cloth or ore you loot, bags put in another order, another weapon, a stance, or a pet that is not a hunter's. What an item is gets looked up once instead of at every layout. No more layouts every 2 seconds for items whose tooltip has no "Use:" line, none for a quest log change that leaves the quest bar as it is.
+  - Less work in a fight: the buttons are refreshed at most once a frame, and the ones in closed drawers or on hidden docks only when they show again. Other players' auras and casts no longer reach the addon.
+  - Alt + mouse wheel on a spell: the first turn no longer freezes the game for a moment while the spell's ranks are looked up.
+  - A lower rank in the offense or defense drawer is cast by its rank also when the game sends the rank's name late (right after a login).
+
 ## 0.3.1
 
 - Missing buffs are gone from Docks Forever: they are an addon of their own now, Buff Up Forever. Gone with them: the buff buttons on the screen and beside the party frames, their settings (Settings > Warnings) and the "First missing buff" key.

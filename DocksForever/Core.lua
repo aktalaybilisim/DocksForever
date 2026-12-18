@@ -12,6 +12,7 @@ local function Print(msg)
 	DEFAULT_CHAT_FRAME:AddMessage("|cffffd100Docks Forever|r: " .. T(tostring(msg)))
 end
 Core.Print = Print
+ns.Print = Print -- (MinimapButton.lua)
 
 -- The action log (/docks log): what the addon did, so a block in a screenshot can be traced.
 local function log(msg)
@@ -115,15 +116,31 @@ end
 
 ns.bag = {}      -- [itemID] = { bag =, slot = (the first stack), count = (all stacks) }
 ns.bagOrder = {} -- item IDs in bag order
--- Spell -> item, for learning: the cast tells which item was used. Kept across scans, because the last potion is gone
--- from the bags by the time its cast arrives.
-local spellItem, spellNameItem = {}, {}
+-- Spell -> items ({ [itemID] = true }), for learning: the cast tells which item was used. Several items may share one
+-- spell (about 20 foods cast the same "Food"): see onSpell.
+local spellItems, spellNameItems = {}, {}
 
 local function learnSpell(id)
 	local name, spellID = Core.itemSpell(id)
-	if spellID then spellItem[spellID] = id end
-	if name then spellNameItem[name] = spellNameItem[name] or id end
+	local function note(t, k)
+		if not k then return end
+		t[k] = t[k] or {}
+		t[k][id] = true
+	end
+	note(spellItems, spellID)
+	note(spellNameItems, name)
 end
+
+-- How many uses of an item are left in the bags (the charges of an oil counted).
+local function usesLeft(id)
+	local fn = (C_Item and C_Item.GetItemCount) or GetItemCount
+	if fn then
+		local ok, n = pcall(fn, id, false, true)
+		if ok and not secret(n) and type(n) == "number" then return n end
+	end
+	return ns.bag[id] and ns.bag[id].count or 0
+end
+local bagBefore, scannedAt = {}, 0 -- the bags as the scan before the last one saw them, and when the last one was
 
 function Core.scan()
 	local bag, order = {}, {}
@@ -144,11 +161,15 @@ function Core.scan()
 			end
 		end
 	end
+	bagBefore, scannedAt = ns.bag, GetTime()
 	ns.bag, ns.bagOrder = bag, order
 	for id, use in pairs(useOf) do
 		if not use[1] then useOf[id] = nil end
 	end
-	for _, id in ipairs(order) do learnSpell(id) end
+	for _, id in ipairs(order) do
+		learnSpell(id)
+		if useOf[id] and useOf[id][1] then bag[id].uses = usesLeft(id) end
+	end
 	for _, slot in ipairs(ns.TRINKET_SLOTS) do
 		local id = Core.equippedTrinket(slot)
 		if id then learnSpell(id) end
@@ -160,11 +181,34 @@ function Core.count(id)
 	return ns.bag[id] and ns.bag[id].count or 0
 end
 
+-- What an item is (a buff food, a bandage...) never changes, and a layout asks it of every item in the bags, many times:
+-- the answer is kept once the item's Use: spell is known and its text is whole (gear needs no text). Not an answer given
+-- without a name the game had not loaded yet (guesses: how many there were).
+local tipCache = {}
+local kindOf, guesses = {}, 0 -- kindOf[itemID][test] = true / false
+local function remembered(test)
+	return function(id)
+		local kinds = id and kindOf[id]
+		if kinds and kinds[test] ~= nil then return kinds[test] end
+		local before = guesses
+		local is = test(id) and true or false
+		local use = id and useOf[id]
+		if not (use and use[1]) or guesses ~= before then return is end
+		if tipCache[id] == nil then
+			local name, _, loc = Core.itemInfo(id)
+			if not (name and isGear(loc)) then return is end
+		end
+		kindOf[id] = kindOf[id] or {}
+		kindOf[id][test] = is
+		return is
+	end
+end
+
 -- A scroll: "scroll" in its name and a Use: spell; not a quest item (Scroll of Myzrael: the quest item bar has it).
-function Core.isScroll(id)
+Core.isScroll = remembered(function(id)
 	local name = Core.itemInfo(id)
 	return name ~= nil and Parser.scrollFamily(name) ~= nil and Core.itemSpell(id) ~= nil and not Core.isQuestItem(id)
-end
+end)
 
 -- The scroll shelf: one per family, the highest rank in the bags (no quest items).
 function Core.scrolls()
@@ -197,7 +241,7 @@ function Core.mostUsedScroll(list)
 	return best
 end
 
--- Trinkets in the bags (for the swap menu), with a Use: spell first.
+-- Trinkets in the bags (for the trinket drawers), with a Use: spell first.
 function Core.bagTrinkets()
 	local active, passive = {}, {}
 	for _, id in ipairs(ns.bagOrder) do
@@ -254,38 +298,61 @@ local function tooltipLines(id)
 	return out
 end
 
--- [itemID] = the tooltip in lower case, kept once it is whole. The game sends an item's text a moment after it is
--- first asked for: a text read too early (no "Use:" line yet) is not kept, and the bags are read again (Core.tipPending).
-local tipCache = {}
+-- tipCache[itemID] = the tooltip in lower case, kept once it is whole. The game sends an item's text a moment after it
+-- is first asked for: a text read too early (no "Use:" line yet) is not kept. Every 2 seconds only the late ones are read
+-- again, and the docks are laid out once one has more to say (Core.readLate), whatever asked for it: a layout after a
+-- fight too. Some never have one (a key, a bijou: their Use: says nothing): after LATE_READS it is kept as it is, until
+-- the next loading screen (Core.askAgain). Reads, not seconds: a long loading screen does not use them up.
+local LATE_READS = 5
+local lateReads = {} -- [item ID, or "s" .. spell ID] = how many times it was read again
+local waiting = {}   -- [the same] = what there was of it then (false: nothing): the ones still awaited
+local lateTimer = false
+local barsDue = false -- a text came to a layout of its own: the game's action bars are to be looked at too
+local function late(key, text)
+	if (lateReads[key] or 0) >= LATE_READS then return false end
+	if waiting[key] == nil then waiting[key] = text or false end
+	if not lateTimer then
+		lateTimer = true
+		C_Timer.After(2, function() Core.readLate() end)
+	end
+	return true
+end
 local USE_WORD = (type(ITEM_SPELL_TRIGGER_ONUSE) == "string" and ITEM_SPELL_TRIGGER_ONUSE or "Use:"):lower()
 local RETRIEVING = type(RETRIEVING_ITEM_INFO) == "string" and RETRIEVING_ITEM_INFO:lower() or nil
 function Core.tipText(id)
 	local t = tipCache[id]
 	if t then return t end
 	if not Core.itemInfo(id) then
-		Core.tipPending = true
+		late(id)
 		return nil
 	end
 	local lines = tooltipLines(id)
-	if #lines < 2 then
-		Core.tipPending = true
-		return nil
-	end
+	if #lines < 2 and late(id) then return nil end
 	t = table.concat(lines, "\n"):lower()
-	if (RETRIEVING and t:find(RETRIEVING, 1, true)) or (Core.itemSpell(id) and not t:find(USE_WORD, 1, true)) then
-		Core.tipPending = true
+	if ((RETRIEVING and t:find(RETRIEVING, 1, true)) or (Core.itemSpell(id) and not t:find(USE_WORD, 1, true)))
+		and late(id, t) then
 		return t
 	end
 	tipCache[id] = t
 	return t
 end
 
--- A spell's tooltip in lower case (mount spells dragged from the spellbook are told apart by it).
+-- A spell's tooltip in lower case (mount spells dragged from the spellbook are told apart by it). nil while the game
+-- has not loaded the spell's description (its first lines alone would put it in the wrong drawer).
 local spellTipCache = {}
 function Core.spellText(id)
 	if not id then return nil end
 	local t = spellTipCache[id]
 	if t then return t end
+	local whole = true
+	if C_Spell and C_Spell.IsSpellDataCached then
+		local ok, loaded = pcall(C_Spell.IsSpellDataCached, id)
+		if ok and loaded == false then
+			whole = false
+			if C_Spell.RequestLoadSpellData then pcall(C_Spell.RequestLoadSpellData, id) end
+			if late("s" .. id) then return nil end
+		end
+	end
 	local out = {}
 	if C_TooltipInfo and C_TooltipInfo.GetSpellByID then
 		local ok, data = pcall(C_TooltipInfo.GetSpellByID, id)
@@ -310,8 +377,63 @@ function Core.spellText(id)
 	end
 	if #out == 0 then return nil end
 	t = table.concat(out, "\n"):lower()
-	spellTipCache[id] = t
+	if whole and t ~= "" then spellTipCache[id] = t end
 	return t
+end
+
+-- The texts that were late, read again: one that says more now is on its way to the docks.
+function Core.readLate()
+	lateTimer = false
+	local list, news = waiting, false
+	waiting = {}
+	for key, was in pairs(list) do
+		local t
+		lateReads[key] = (lateReads[key] or 0) + 1
+		if type(key) == "number" then
+			t = Core.tipText(key)
+			if t and t ~= was and Core.matters(key) then news = true end
+		else
+			t = Core.spellText(tonumber(key:sub(2)))
+			if not t or t == "" then late(key) else news = true end
+		end
+	end
+	if news then
+		Core.queueScan()
+	elseif barsDue then
+		ns.Ranks.queue()
+	end
+	barsDue = false
+end
+
+-- A layout has read them: the ones that are whole are no longer awaited. (The look over the action bars, part of a scan,
+-- may have been before: it comes with the timer, or with the next scan.)
+function Core.textsLaid()
+	for key in pairs(waiting) do
+		if tipCache[key] or (type(key) == "string" and spellTipCache[tonumber(key:sub(2))]) then
+			waiting[key], barsDue = nil, true
+		end
+	end
+end
+
+-- After a loading screen: the texts given up on are asked for once more.
+function Core.askAgain()
+	local news = false
+	for key, n in pairs(lateReads) do
+		if n >= LATE_READS then
+			lateReads[key] = nil
+			if type(key) == "number" and Core.itemNews(key) and Core.matters(key) then news = true end
+		end
+	end
+	if news then Core.queueScan() end
+end
+
+-- The game sent an item's data again: is anything new in it (its Use: spell, its text)?
+function Core.itemNews(id)
+	local t, use = tipCache[id], useOf[id]
+	tipCache[id], useOf[id], kindOf[id], lateReads[id] = nil, nil, nil, nil
+	local name, spell = Core.itemSpell(id)
+	local now = name and Core.tipText(id) or nil
+	return t == nil or now ~= t or not use or use[1] ~= name or use[2] ~= spell
 end
 
 -- "rideable", or "mount" as a word ("amount" is not one)
@@ -419,15 +541,23 @@ function Core.spellKnown(id)
 end
 
 -- The name of Well Fed: the one seen on you (Dock's buff reading notes it), else the game's name of the spell.
+-- Two of them can be on you, each with its own name: a name is news only the first time.
 local wellFed, seenFed
+local fedNames = {} -- [name seen on you] = true
 function Core.noteWellFed(n)
-	if type(n) == "string" and n ~= "" then seenFed = n end
+	if type(n) ~= "string" or n == "" or n == seenFed then return end
+	local news = not fedNames[n] and n ~= Core.wellFedName()
+	seenFed, fedNames[n] = n, true
+	if news then -- which food gives it is told by this name: asked again
+		kindOf = {}
+		Core.queueScan()
+	end
 end
 function Core.wellFedName()
 	if seenFed then return seenFed end
 	if not wellFed then
 		local n = Core.spellName(ns.WELL_FED_SPELL)
-		if type(n) == "string" and n ~= "" then wellFed = n end
+		if type(n) == "string" and n ~= "" then wellFed = n else guesses = guesses + 1 end
 	end
 	return wellFed or "Well Fed"
 end
@@ -435,29 +565,33 @@ end
 -- An item you can use from the bags, that is not gear and not a recipe. A recipe's text holds the text of what it
 -- makes: a cooking recipe says "well fed", one for an oil names weapons. Known by its class, or by "Use: Teaches you".
 local TEACHES = USE_WORD .. " teaches you"
-local function usable(id)
+local usable = remembered(function(id)
 	if not Core.itemSpell(id) then return false end
 	local _, _, loc = Core.itemInfo(id)
 	if isGear(loc) then return false end
 	if Core.itemClass(id) == 9 or tipHas(id, TEACHES) then return false end
 	return true
-end
+end)
 
 -- An item whose Use: is the spell spellID (Drink, Food), by the name the game gives it in its own language.
 local function spellIs(id, spellID, english)
 	local spell = Core.itemSpell(id)
 	if not spell then return false end
-	local name = Core.spellName(spellID) or english
+	local name = Core.spellName(spellID)
+	if not name then guesses = guesses + 1 end
 	return spell == name or spell == english
 end
 
 -- Food that makes you Well Fed, or food that "also increases" a stat for a while (Blessed Sunfruit, Runn Tum Tuber
 -- Surprise: their buff has another name).
-function Core.isBuffFood(id)
+Core.isBuffFood = remembered(function(id)
 	if not usable(id) then return false end
 	if tipHas(id, Core.wellFedName(), "well fed") then return true end
+	for n in pairs(fedNames) do
+		if tipHas(id, n) then return true end
+	end
 	return spellIs(id, ns.FOOD_SPELL, "Food") and tipHas(id, "also increases")
-end
+end)
 
 -- How good a buff food is for your class (higher first; 0: nothing your class wants, or the text is not here yet): its
 -- best stat for the class (ns.FOOD_WEIGHTS) first, then the sum of all of them (Stamina and Spirit beats Spirit alone).
@@ -487,21 +621,21 @@ end
 local NUM = "[%d,%.]+"
 
 -- Healing potions and healthstones: "Restores 1050 to 1750 health", "Instantly restores 1200 life". Food says "over".
-function Core.isHealPotion(id)
+Core.isHealPotion = remembered(function(id)
 	if not usable(id) or Core.isBuffFood(id) then return false end
 	local t = Core.tipText(id)
 	if not t then return false end
 	return (t:find("restores " .. NUM .. " to " .. NUM .. " health") or t:find("restores " .. NUM .. " to " .. NUM .. " life")
 		or t:find("instantly restores " .. NUM .. " health") or t:find("instantly restores " .. NUM .. " life")) ~= nil
-end
+end)
 
 -- Mana potions, mana gems and runes: "Restores 1350 to 2250 mana". Water says "over".
-function Core.isManaPotion(id)
+Core.isManaPotion = remembered(function(id)
 	if not usable(id) or Core.isBuffFood(id) then return false end
 	local t = Core.tipText(id)
 	if not t then return false end
 	return (t:find("restores " .. NUM .. " to " .. NUM .. " mana") or t:find("instantly restores " .. NUM .. " mana")) ~= nil
-end
+end)
 
 -- A mage's mana gem: conjured, and it restores mana. Gems go before mana potions in the mana drawer.
 function Core.isManaGem(id)
@@ -514,7 +648,7 @@ function Core.isConjured(id)
 end
 
 -- Engineering explosives: "Inflicts 300 to 500 Fire damage ... in a 3 yard radius", or a charge that "explodes".
-function Core.isExplosive(id)
+Core.isExplosive = remembered(function(id)
 	if not usable(id) then return false end
 	local t = Core.tipText(id)
 	if not t then return false end
@@ -522,12 +656,12 @@ function Core.isExplosive(id)
 		return true
 	end
 	return t:find("explodes", 1, true) ~= nil
-end
+end)
 
 -- Poisons, sharpening stones, weightstones, oils: a Use: that names a weapon.
-function Core.isWeaponBuff(id)
+Core.isWeaponBuff = remembered(function(id)
 	return usable(id) and not Core.isScroll(id) and not Core.isBuffFood(id) and tipHas(id, WEAPON, "weapon")
-end
+end)
 
 -- A weapon in the off hand: you fight with two (rogues; warriors and hunters too, from level 20), so a poison or a stone
 -- goes on either. Not a shield or an off hand item (a book, an orb): nothing goes on those.
@@ -541,7 +675,7 @@ end
 -- Quest items you click to use in a quest: a quest item (the item class Quest, or "Quest Item" in its text) with a
 -- Use:. Not the ones you only hand in, not an item that begins a quest, not a Craftsman's Writ (a crafting order).
 -- Not gear.
-function Core.isQuestItem(id)
+Core.isQuestItem = remembered(function(id)
 	if not Core.itemSpell(id) then return false end
 	local _, _, loc = Core.itemInfo(id)
 	if isGear(loc) then return false end
@@ -550,26 +684,27 @@ function Core.isQuestItem(id)
 	end
 	if Core.itemClass(id) == 12 then return true end
 	return tipHas(id, ITEM_BIND_QUEST, "quest item")
-end
+end)
 
 -- Bandages: their Use: spell is First Aid (spell 746 gives the name in the client's language).
-function Core.isBandage(id)
+Core.isBandage = remembered(function(id)
 	if not usable(id) then return false end
 	local spell = Core.itemSpell(id)
 	local firstAid = Core.spellName(746)
+	if not firstAid then guesses = guesses + 1 end
 	return (spell ~= nil and spell == firstAid) or tipHas(id, "bandage")
-end
+end)
 
 -- Mount items: the Mount item class, one you put on the mount shelf, or a tooltip that speaks of a rideable mount.
-function Core.isMountItem(id)
-	if db.mountItems[id] then return true end
+local mountItem = remembered(function(id)
 	if not Core.itemSpell(id) then return false end
 	local _, _, loc = Core.itemInfo(id)
 	if isGear(loc) then return false end
 	local classID, subID = Core.itemClass(id)
 	if classID == 15 and subID == 5 then return true end
 	return speaksOfMount(Core.tipText(id))
-end
+end)
+function Core.isMountItem(id) return db.mountItems[id] and true or mountItem(id) end
 
 -- An item you cannot use yet: a red line on its tooltip (a level, a riding skill, a reputation it requires).
 function Core.redRequirement(id)
@@ -628,9 +763,24 @@ function Core.ridingLevel()
 	return best
 end
 
--- A mount you can ride now. An item: the game shows what it needs in red (a level, a riding skill, a reputation), in
--- the client's own language. A spell (the collection): a class mount always; any other needs riding, and the mount
--- journal must not call it unusable (riding skill, faction).
+-- Where (or when) no mount can be used, whatever your riding: the mount journal calls every one unusable there.
+local function noMountHere()
+	for _, fn in ipairs({ IsIndoors or false, IsSwimming or false, IsFalling or false, UnitOnTaxi or false,
+		UnitIsDeadOrGhost or false, UnitAffectingCombat or false, InCombatLockdown or false }) do
+		if fn then
+			local ok, yes = pcall(fn, "player")
+			if ok and not secret(yes) and yes then return true end
+		end
+	end
+	return false
+end
+
+-- A mount your riding lets you ride. An item: the game shows what it needs in red (a level, a riding skill, a
+-- reputation), in the client's own language. A spell (the collection): a class mount always; any other needs riding,
+-- and the mount journal must not call it unusable (riding skill, faction), where you stand aside: indoors and the like it
+-- is what it was when last seen outside, with the riding you have now; never seen: it shows, until you are outside
+-- (Core.mountsNow).
+local rideable = {} -- [mount ID] = true: usable once, this session
 function Core.canRide(e)
 	if not e then return false end
 	if e.item then return not Core.redRequirement(e.item) end
@@ -642,7 +792,18 @@ function Core.canRide(e)
 		local ok, mid = pcall(C_MountJournal.GetMountFromSpell, e.spell)
 		if ok and mid and not secret(mid) then
 			local ok2, _, _, _, _, usable = pcall(C_MountJournal.GetMountInfoByID, mid)
-			if ok2 and not secret(usable) and usable == false then return false end
+			if not ok2 or secret(usable) then usable = nil end
+			if usable == false and C_MountJournal.GetMountUsabilityByID then -- (the same, but for being indoors)
+				local ok3, outside = pcall(C_MountJournal.GetMountUsabilityByID, mid, false)
+				if ok3 and not secret(outside) and outside then usable = true end
+			end
+			if usable then
+				rideable[mid], db.mountNo[mid] = true, nil
+			elseif usable == false and not rideable[mid] then
+				Core.mountsUnsure = true
+				if not noMountHere() then db.mountNo[mid] = Core.ridingLevel() end
+				return db.mountNo[mid] ~= Core.ridingLevel()
+			end
 		end
 	end
 	return true
@@ -690,14 +851,17 @@ local function speaksOfCompanion(t)
 end
 
 -- Companion pet items: the Companion Pets item class, one you put on the shelf, or a tooltip that summons a pet.
-function Core.isCompanionItem(id)
-	if db.companionItems[id] then return true end
-	if not Core.itemSpell(id) or Core.isMountItem(id) then return false end
+local companionItem = remembered(function(id)
+	if not Core.itemSpell(id) then return false end
 	local _, _, loc = Core.itemInfo(id)
 	if isGear(loc) then return false end
 	local classID, subID = Core.itemClass(id)
 	if classID == 15 and subID == 2 then return true end
 	return speaksOfCompanion(Core.tipText(id))
+end)
+function Core.isCompanionItem(id)
+	if db.companionItems[id] then return true end
+	return companionItem(id) and not Core.isMountItem(id)
 end
 
 -- The companion pets of the game's own list (clients with one).
@@ -736,9 +900,9 @@ function Core.isHunter() return Core.playerClass() == "HUNTER" end
 
 -- The item's Use: spell is the game's Drink (water) or Food (in the client's language).
 -- Water: its Use: is Drink (and it is not a buff food).
-function Core.isWater(id)
+Core.isWater = remembered(function(id)
 	return usable(id) and spellIs(id, ns.DRINK_SPELL, "Drink") and not Core.isBuffFood(id)
-end
+end)
 
 -- Food a mage conjured: plain food (no buff) whose tooltip says "Conjured Item". It goes with the water.
 function Core.isConjuredFood(id)
@@ -765,9 +929,9 @@ function Core.professions()
 end
 
 -- Pet food: plain food (its Use: is Food; buff food stays in the food drawer).
-function Core.isPetFood(id)
+Core.isPetFood = remembered(function(id)
 	return usable(id) and spellIs(id, ns.FOOD_SPELL, "Food") and not Core.isBuffFood(id)
-end
+end)
 
 -- The required level of an item (better water needs a higher level).
 function Core.itemMinLevel(id)
@@ -776,12 +940,20 @@ function Core.itemMinLevel(id)
 	return ok and type(minLevel) == "number" and minLevel or 0
 end
 
+-- An item of a higher level than yours: the game refuses it.
+function Core.tooHigh(id)
+	local level = UnitLevel and UnitLevel("player")
+	if secret(level) or type(level) ~= "number" or level <= 0 then return false end
+	return Core.itemMinLevel(id) > level
+end
+
 -- Is an item of a list in the bags (or worn: a Firestone, a Spellstone in the off hand)?
 function Core.haveAny(list)
 	for _, id in ipairs(list or {}) do
 		if Core.count(id) > 0 then return true end
-		if IsEquippedItem then
-			local ok, on = pcall(IsEquippedItem, id)
+		local worn = (C_Item and C_Item.IsEquippedItem) or IsEquippedItem
+		if worn then
+			local ok, on = pcall(worn, id)
 			if ok and on == true then return true end
 		end
 	end
@@ -839,6 +1011,15 @@ function Core.inDrawer(id)
 		or (db.showWater and Core.usesMana() and (Core.isWater(id) or Core.isConjuredFood(id)))
 		or (db.showPetFood and Core.isHunter() and Core.isPetFood(id))
 		or (db.showClass and Core.classItemKind(id) ~= nil) or false
+end
+
+-- Can this item be on a dock? One with a Use:, a trinket, your class's own (a reagent), a mount or a pet you dragged in.
+-- (One the game has not loaded is asked again when it has.)
+function Core.matters(id)
+	if Core.itemSpell(id) or Core.classItemKind(id) or db.mountItems[id] or db.companionItems[id] then return true end
+	local name, _, loc = Core.itemInfo(id)
+	if not name then late(id) end
+	return loc == "INVTYPE_TRINKET"
 end
 
 local function bagList(test, max)
@@ -915,35 +1096,13 @@ function Core.pickedQuest()
 	return idx, id
 end
 
--- What the quest log says about quest idx (id): its title, text and objectives, in lower case.
-local function questWords(idx, id)
+-- What the quest log says about quest idx (id), in lower case: its title and objectives.
+local function questLines(idx, id)
 	local parts = {}
 	local function add(v) if type(v) == "string" and not secret(v) then parts[#parts + 1] = v end end
 	local QL = C_QuestLog
 	if GetQuestLogTitle then pcall(function() add((GetQuestLogTitle(idx))) end) end
 	if id and QL and QL.GetTitleForQuestID then pcall(function() add(QL.GetTitleForQuestID(id)) end) end
-	if GetQuestLogQuestText then
-		pcall(function()
-			local text, objectives
-			local wm = _G.WorldMapFrame
-			local mapOpen = wm and wm.IsShown and wm:IsShown()
-			if id and QL and QL.SetSelectedQuest and QL.GetSelectedQuest
-				and not (InCombatLockdown and InCombatLockdown()) and not mapOpen then
-				local prev = QL.GetSelectedQuest()
-				if prev ~= id then
-					QL.SetSelectedQuest(id)
-					text, objectives = GetQuestLogQuestText(idx)
-					if prev and prev > 0 then QL.SetSelectedQuest(prev) end
-				else
-					text, objectives = GetQuestLogQuestText(idx)
-				end
-			else
-				text, objectives = GetQuestLogQuestText(idx)
-			end
-			add(text)
-			add(objectives)
-		end)
-	end
 	if id and QL and QL.GetQuestObjectives then
 		pcall(function()
 			for _, o in ipairs(QL.GetQuestObjectives(id) or {}) do add(type(o) == "table" and o.text) end
@@ -954,6 +1113,49 @@ local function questWords(idx, id)
 		end)
 	end
 	return table.concat(parts, "\n"):lower()
+end
+
+-- Its text, in lower case ("" when it cannot be read now). The game may give the text of the quest selected in its log
+-- whatever idx says: this one is selected for the moment of reading, but not in combat or with the map open. A quest's
+-- text does not change, so it is read once.
+Core.questTexts = {} -- [quest ID] = its text
+local readingQuest = false -- our own selecting, not yours
+local function questText(idx, id)
+	if id and Core.questTexts[id] then return Core.questTexts[id] end
+	if not GetQuestLogQuestText then return "" end
+	local QL = C_QuestLog
+	local get, set, key
+	if id and QL and QL.SetSelectedQuest and QL.GetSelectedQuest then
+		get, set, key = QL.GetSelectedQuest, QL.SetSelectedQuest, id
+	elseif GetQuestLogSelection and SelectQuestLogEntry then
+		get, set, key = GetQuestLogSelection, SelectQuestLogEntry, idx
+	end
+	local parts = {}
+	local function read()
+		local text, objectives = GetQuestLogQuestText(idx)
+		for _, v in ipairs({ text or "", objectives or "" }) do
+			if type(v) == "string" and not secret(v) then parts[#parts + 1] = v end
+		end
+	end
+	pcall(function()
+		local wm = _G.WorldMapFrame
+		local mapOpen = wm and wm.IsShown and wm:IsShown()
+		local prev = get and get()
+		if not get or prev == key then
+			read()
+		elseif not InCombatLockdown() and not mapOpen then
+			readingQuest = true
+			set(key)
+			read()
+			set(prev or 0) -- (0: none was selected)
+		else
+			Core.textWaits = true -- read when the fight is over or the map closes (Core.textsNow)
+		end
+	end)
+	readingQuest = false
+	local text = table.concat(parts, "\n"):lower()
+	if id and text:find("%S") then Core.questTexts[id] = text end
+	return text
 end
 
 -- Usable (clickable Use:) item linked to a quest in Questie's database (never passive turn-in drops, gear, or quest starters).
@@ -970,7 +1172,8 @@ end
 
 -- Optional runtime interop with Questie DB (finds Classic/Vanilla quest items like Horn of Hatetalon that
 -- Blizzard's GetQuestLogSpecialItemInfo does not populate and whose name may not appear in objective lines).
-local function addQuestieDbQuestItems(id, add)
+-- wanted: which items to look at.
+local function addQuestieDbQuestItems(id, add, wanted)
 	if not id or id <= 0 then return end
 	local loader = _G.QuestieLoader
 	if type(loader) ~= "table" or type(loader.ImportModule) ~= "function" then return end
@@ -978,7 +1181,7 @@ local function addQuestieDbQuestItems(id, add)
 	if not okDB or type(QDB) ~= "table" or type(QDB.QueryQuestSingle) ~= "function" then return end
 
 	local function tryItem(iid)
-		if isUsableQuestDbItem(iid) then add(iid) end
+		if wanted(iid) then add(iid) end
 	end
 
 	local okS, srcId = pcall(QDB.QueryQuestSingle, id, "sourceItemId")
@@ -997,6 +1200,20 @@ local function addQuestieDbQuestItems(id, add)
 	end
 end
 
+-- The item the game gives quest idx (the button by it in the game's quest tracker), or nil.
+local function specialItem(idx)
+	if not GetQuestLogSpecialItemInfo then return nil end
+	local ok, link = pcall(GetQuestLogSpecialItemInfo, idx)
+	if ok and not secret(link) and type(link) == "string" then return tonumber(link:match("item:(%d+)")) end
+end
+
+-- An item's name in lower case, to look for in a quest's words; nil while the game has not loaded it.
+local function nameInWords(item)
+	local name = Core.itemInfo(item)
+	if secret(name) or type(name) ~= "string" or name == "" then return nil end
+	return name:lower()
+end
+
 -- The quest bar holds the items of the quest you picked (Core.pickedQuest): the one the game gives it (the button by
 -- it in the game's quest tracker: GetQuestLogSpecialItemInfo), optional Questie DB usable items (sourceItemId /
 -- requiredSourceItems), then the quest items in your bags whose name the quest's text gives. None picked: hides.
@@ -1010,28 +1227,27 @@ function Core.pickedQuestItems()
 			out[#out + 1] = item
 		end
 	end
-	if GetQuestLogSpecialItemInfo then
-		local ok, link = pcall(GetQuestLogSpecialItemInfo, idx)
-		if ok and type(link) == "string" and not secret(link) then add(tonumber(link:match("item:(%d+)"))) end
-	end
-	addQuestieDbQuestItems(id, add)
-	local words = questWords(idx, id)
-	if words ~= "" then
-		for _, item in ipairs(Core.questItems()) do
-			local name = Core.itemInfo(item)
-			if type(name) == "string" and name ~= "" and not secret(name) and words:find(name:lower(), 1, true) then add(item) end
-		end
+	add(specialItem(idx))
+	addQuestieDbQuestItems(id, add, isUsableQuestDbItem)
+	local words = questLines(idx, id) .. "\n" .. questText(idx, id)
+	for _, item in ipairs(Core.questItems()) do
+		local name = nameInWords(item)
+		if name and words:find(name, 1, true) then add(item) end
 	end
 	return out
 end
 
--- Another quest picked (or its items changed): the quest bar is laid out again, once, when what it holds changes.
+-- Another quest picked (or its items changed): the quest bar is laid out again, once, when what it holds changes
+-- (Core.questLaid: what the last layout put on it). Nothing to do while the bar is off.
 local pickedKey, pickQueued
+function Core.questLaid(list) pickedKey = table.concat(list, ",") end
 function Core.questPicked()
-	if pickQueued or not db then return end
+	if pickQueued or readingQuest or not (db and db.showQuest) then return end
 	pickQueued = true
 	C_Timer.After(0.1, function()
 		pickQueued = false
+		if not db.showQuest then return end
+		Core.textWaits = nil
 		local key = table.concat(Core.pickedQuestItems(), ",")
 		if key == pickedKey then return end
 		pickedKey = key
@@ -1039,14 +1255,104 @@ function Core.questPicked()
 	end)
 end
 
--- Items that pass test, the highest required level first (the best one), then bag order.
+-- A fight ended or the map closed: a quest text that could not be read then.
+function Core.textsNow()
+	if Core.textWaits then Core.questPicked() end
+end
+
+-- The quests in your log: { idx =, id = } each.
+local function questLog()
+	local out = {}
+	local QL = C_QuestLog
+	local count = (QL and QL.GetNumQuestLogEntries) or GetNumQuestLogEntries
+	local okN, n = pcall(count or function() return 0 end)
+	for i = 1, (okN and not secret(n) and type(n) == "number") and n or 0 do
+		local id
+		if QL and QL.GetInfo then
+			local ok, q = pcall(QL.GetInfo, i)
+			if ok and type(q) == "table" and not q.isHeader and not q.isHidden then id = q.questID end
+		elseif GetQuestLogTitle then
+			local ok, _, _, _, isHeader, _, _, _, qid = pcall(GetQuestLogTitle, i)
+			if ok and not isHeader then id = qid end
+		end
+		if not secret(id) and type(id) == "number" and id > 0 then out[#out + 1] = { idx = i, id = id } end
+	end
+	return out
+end
+
+-- The quest in your log a quest item is used for ({ idx =, id = }), or nil: the picked one when it has to do with it;
+-- else the first one the game or Questie ties it to, or whose title or objectives name it, or whose text does.
+local function questOf(item)
+	local name = nameInWords(item)
+	local tests = {
+		function(q)
+			local found = specialItem(q.idx) == item
+			addQuestieDbQuestItems(q.id, function() found = true end, function(x) return x == item end)
+			return found
+		end,
+		function(q) return name and questLines(q.idx, q.id):find(name, 1, true) end,
+		function(q) return name and questText(q.idx, q.id):find(name, 1, true) end,
+	}
+	local quests = questLog()
+	local _, picked = Core.pickedQuest()
+	for _, q in ipairs(quests) do
+		for _, test in ipairs(tests) do
+			if q.id == picked and test(q) then return q end
+		end
+	end
+	for _, test in ipairs(tests) do
+		for _, q in ipairs(quests) do
+			if test(q) then return q end
+		end
+	end
+end
+
+-- Makes quest q the picked one: the game's focus (WoW Forever), or the one selected in the quest log (Classic Era).
+-- Questie's own focus moves along when it is on another quest (one it cannot focus: it lets go of the old one).
+local function pickQuest(q)
+	local loader = _G.QuestieLoader
+	if questieFocusedQuestId() and type(loader) == "table" then
+		pcall(function()
+			local TU, tracker = loader:ImportModule("TrackerUtils"), loader:ImportModule("QuestieTracker")
+			if not TU:FocusQuest(q.id) then
+				TU:UnFocus()
+				pcall(function() loader:ImportModule("MapIconVisibility").ToggleQuestNotes(true) end) -- (the others on the map again)
+			end
+			tracker:Update()
+		end)
+	end
+	local ST = C_SuperTrack
+	if ST and ST.SetSuperTrackedQuestID then
+		pcall(ST.SetSuperTrackedQuestID, q.id)
+	elseif SelectQuestLogEntry then
+		pcall(SelectQuestLogEntry, q.idx)
+	end
+	Core.questPicked()
+end
+
+-- You used a quest item (in the bags, on an action bar, anywhere): its quest is picked, so the quest bar shows the
+-- item. In combat it waits for the end of it, as the bar does (called again then, with no item).
+local usedInCombat
+function Core.questItemUsed(item)
+	item = item or usedInCombat
+	if not (item and db.showQuest and Core.isQuestItem(item)) then return end -- (not food a quest speaks of)
+	usedInCombat = InCombatLockdown() and item or nil
+	if usedInCombat then return end
+	local _, picked = Core.pickedQuest()
+	local q = questOf(item)
+	if not q or q.id == picked then return end
+	log("quest item " .. item .. ": quest " .. q.id .. " picked")
+	pickQuest(q)
+end
+
+-- Items that pass test, the highest required level first (the best one; those you cannot use yet last), then bag order.
 local function bestFirst(test)
 	local out = {}
 	for _, id in ipairs(ns.bagOrder) do
 		if test(id) then out[#out + 1] = id end
 	end
 	local pos, lvl = {}, {}
-	for i, id in ipairs(out) do pos[id], lvl[id] = i, Core.itemMinLevel(id) end
+	for i, id in ipairs(out) do pos[id], lvl[id] = i, Core.tooHigh(id) and -1 or Core.itemMinLevel(id) end
 	table.sort(out, function(a, b)
 		if lvl[a] ~= lvl[b] then return lvl[a] > lvl[b] end
 		return pos[a] < pos[b]
@@ -1077,8 +1383,12 @@ end
 function Core.petFoods()
 	local refused = db.petRefused[Core.petFamily()] or {}
 	local out = {}
+	local level = UnitLevel and UnitLevel("pet")
+	if secret(level) or type(level) ~= "number" then level = nil end
 	for _, id in ipairs(ns.bagOrder) do
-		if Core.isPetFood(id) and not refused[id] then out[#out + 1] = id end
+		local no = refused[id] -- (a number: too low a food for a pet of that level; a younger one may eat it)
+		if type(no) == "number" then no = not level or level >= no end
+		if Core.isPetFood(id) and not no then out[#out + 1] = id end
 	end
 	sortByUse(out)
 	for i, id in ipairs(out) do
@@ -1120,7 +1430,8 @@ local function onUiError(a, b)
 	feeding = nil
 	local fam = Core.petFamily()
 	db.petRefused[fam] = db.petRefused[fam] or {}
-	db.petRefused[fam][id] = true
+	local level = msg == SPELL_FAILED_FOOD_LOWLEVEL and UnitLevel and UnitLevel("pet")
+	db.petRefused[fam][id] = not secret(level) and type(level) == "number" and level > 0 and level or true
 	if db.lastPetFood == id then db.lastPetFood = nil end
 	log("pet refused " .. id .. " (" .. fam .. ")")
 	Print(L("Petin bunu yemiyor, çekmeceden çıkardım: ", "Your pet will not eat this; taken out of the drawer: ")
@@ -1209,6 +1520,26 @@ function Core.collection(kind)
 	return out
 end
 function Core.mounts() return Core.collection("mount") end
+
+-- The place changed (you went outside, landed, left the water): are the mounts you can ride still the ones the shelf
+-- was laid out with (Core.mountsLaid)? Looked at a second later, and only while the game refuses one of them.
+local laidMounts, mountsQueued
+local function mountsKey(list)
+	local keys = {}
+	for i, e in ipairs(list) do keys[i] = tostring(Core.mountKey(e)) end
+	return table.concat(keys, ",")
+end
+function Core.mountsLaid(list) laidMounts = mountsKey(list) end
+function Core.mountsNow()
+	if mountsQueued or not Core.mountsUnsure or not db.showMounts then return end
+	mountsQueued = true
+	C_Timer.After(1, function()
+		mountsQueued = false
+		if noMountHere() or not db.showMounts then return end
+		Core.mountsUnsure = nil
+		if mountsKey(Core.mounts()) ~= laidMounts then Core.queueScan() end
+	end)
+end
 
 -- Something you dragged onto a collection's shelf (a spell from the spellbook or an item from the bags); a mount or
 -- pet you took out comes back. main: it becomes the one on the dock.
@@ -1501,7 +1832,7 @@ function Core.autoSpells()
 			and not Core.isAttack(id) then
 			local text = Core.spellText(id)
 			if not text or text == "" then
-				Core.tipPending = true -- (the scan comes again, a few times, for the text)
+				late("s" .. id) -- (looked at again when its text is here)
 			elseif Core.spellKind(id) == "strike" then
 				put("strike", id, name)
 			else
@@ -1545,6 +1876,59 @@ function Core.favs()
 	return out
 end
 
+-- What a layout makes of your things, as keys: it is done again only when one of them is another than the last time.
+-- The bags (whatever their order) and what you wear: the trinkets, a weapon in the off hand, the ranged weapon's attack,
+-- the stones a warlock has none of. Cloth, armor and the like are on no dock.
+function Core.thingsKey()
+	local ids = {}
+	for _, id in ipairs(ns.bagOrder) do
+		if Core.matters(id) then ids[#ids + 1] = id end
+	end
+	table.sort(ids)
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do ids[#ids + 1] = "t" .. tostring(Core.equippedTrinket(slot)) end
+	ids[#ids + 1] = Core.offHandWeapon() and "two" or "one"
+	for _, id in ipairs(Core.attacks()) do ids[#ids + 1] = "a" .. id end
+	for _, id in ipairs((select(2, Core.classItems()))) do ids[#ids + 1] = "m" .. id end
+	return table.concat(ids, ",")
+end
+
+-- Your spells: the ones in the drawers (and their highest rank: a lower one is cast by its rank), the professions, the
+-- conjures, the mounts and pets.
+function Core.spellsKey()
+	local ids = {}
+	local function add(id) ids[#ids + 1] = tostring(id) end
+	for _, kind in ipairs({ "strike", "guard" }) do
+		add(kind)
+		for _, id in ipairs(Core.spellDrawer(kind)) do
+			local name = Core.spellName(id)
+			add(name and id)
+			add(name and ns.Ranks.topRank(name))
+			add(name and (ns.Ranks.lower(id))) -- (its rank's text may come later: SPELL_TEXT_UPDATE)
+		end
+	end
+	for _, id in ipairs(Core.attacks()) do add(id) end
+	for _, p in ipairs(Core.professions()) do add(p.spell) end
+	for _, list in ipairs({ ns.CONJURE_WATER, ns.CONJURE_FOOD, ns.CONJURE_GEM, ns.HEALTHSTONE.spells }) do add(Core.bestConjure(list)) end
+	for _, m in ipairs((ns.CLASS_ITEMS[Core.playerClass() or ""] or {}).make or {}) do add(Core.bestConjure(m.spells)) end
+	add(Core.spellKnown(ns.COMPREHEND_SCROLL))
+	for _, e in ipairs(db.showMounts and Core.mounts() or {}) do add(Core.mountKey(e)) end
+	for _, e in ipairs(db.showCompanions and Core.collection("companion") or {}) do add(Core.mountKey(e)) end
+	return table.concat(ids, ",")
+end
+
+-- What goes by how much you use it: the frequent items and (scrolls) the scroll list and the one on the dock.
+local function usesKey(scrolls)
+	local ids = {}
+	for _, f in ipairs(Core.favs()) do ids[#ids + 1] = f.id end
+	if scrolls then
+		local list = ns.Dock.sortScrolls(Core.scrolls())
+		local main = Core.mostUsedScroll(list)
+		ids[#ids + 1] = "s" .. (main and main.id or 0)
+		for _, s in ipairs(list) do ids[#ids + 1] = s.id end
+	end
+	return table.concat(ids, ",")
+end
+
 -- The add menu (right click on the dock): items in the bags you can use that the dock does not reach yet (not a
 -- frequent item, not on the scroll shelf, not in a drawer, not gear), most used first.
 function Core.addable(onDock)
@@ -1582,24 +1966,75 @@ end
 
 -- ---------------------------------------------------------------------------------------------
 -- Learning: every successful cast of an item's Use: spell counts one use of that item, wherever it was clicked.
+-- What is eaten up is counted a moment later, when there is less of it: foods share their spells, and on WoW Forever a
+-- buff food also casts the plain "Food" of others you only carry.
 
-local function onSpell(unit, _, spellID)
-	if secret(spellID) or unit ~= "player" or not spellID then return end
-	local id = spellItem[spellID]
-	if not id then
-		local name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID))
-			or (GetSpellInfo and GetSpellInfo(spellID))
-		id = name and spellNameItem[name]
-	end
-	if not id then return end
+local function countUse(id)
+	local family = Core.isScroll(id) and Parser.scrollFamily((Core.itemInfo(id)))
+	local was = usesKey(family)
 	db.uses[id] = (db.uses[id] or 0) + 1
 	log("use " .. id .. " (" .. db.uses[id] .. ")")
-	local family = Core.isScroll(id) and Parser.scrollFamily((Core.itemInfo(id)))
 	if family then db.scrollUses[family] = (db.scrollUses[family] or 0) + 1 end
-	-- scrolls and frequent items go by use: laid out again at the next scan (a drawer keeps its order)
-	if family or not Core.inDrawer(id) then Core.usesMoved = true end
-	if db.autoLearn and db.uses[id] == db.minUses then ns.Dock.relayout() end -- it may come onto the dock now
+	-- scrolls and frequent items go by use (a drawer keeps its order): laid out again at the next scan when their order
+	-- is another now, at once when this one comes onto the dock
+	if usesKey(family) ~= was then
+		if db.autoLearn and db.uses[id] == db.minUses then ns.Dock.relayout() else Core.usesMoved = true end
+	end
 	ns.Dock.update()
+	Core.questItemUsed(id)
+end
+
+local waitingCasts = {} -- the casts not counted yet: { the items each may have been = { id =, had = uses before } }
+local lastCast = 0 -- their number: they are counted a second after the last one (the bags come late)
+local function settleCasts()
+	local list, gone, casts, any = waitingCasts, {}, {}, false
+	waitingCasts = {}
+	for _, items in ipairs(list) do
+		for _, x in ipairs(items) do
+			local less = x.had and x.had - usesLeft(x.id) or 0
+			casts[x.id] = (casts[x.id] or 0) + 1
+			if less > 0 then gone[x.id], any = math.max(gone[x.id] or 0, less), true end
+		end
+	end
+	if any then
+		for id, n in pairs(gone) do
+			for _ = 1, math.min(n, casts[id]) do countUse(id) end
+		end
+	else -- nothing went (the bags come late): only a cast that can be one item alone
+		for _, items in ipairs(list) do
+			if #items == 1 and not items.byName then countUse(items[1].id) end
+		end
+	end
+	if Core.usesMoved then Core.queueScan("things") end
+end
+
+local function onSpell(unit, _, spellID)
+	if secret(spellID) or not spellID or not (secret(unit) or unit == "player") then return end
+	local ids, byName = spellItems[spellID], false
+	if not ids then -- (the cast of an item may have another ID than its Use: spell; not a spell of yours by that name)
+		local name = (C_Spell and C_Spell.GetSpellName and C_Spell.GetSpellName(spellID))
+			or (GetSpellInfo and GetSpellInfo(spellID))
+		if secret(name) or not name or Core.spellKnown(spellID) then return end
+		ids, byName = spellNameItems[name], true
+	end
+	local items, onYou = { byName = byName }, nil
+	for id in pairs(ids or {}) do
+		-- (read again just now: it may be gone from the bags already, so what there was before counts)
+		local now, before = ns.bag[id], GetTime() - scannedAt < 0.4 and bagBefore[id] or nil
+		local had = (now or before) and math.max(now and now.uses or 0, before and before.uses or 0) or nil
+		local worn = false
+		for _, slot in ipairs(ns.TRINKET_SLOTS) do worn = worn or Core.equippedTrinket(slot) == id end
+		if had or worn then items[#items + 1] = { id = id, had = had } end
+		if worn then onYou = id end
+	end
+	if onYou or (#items == 1 and Core.itemClass(items[1].id) ~= 0) then -- a trinket you wear, or not a consumable: at once
+		countUse(onYou or items[1].id)
+	elseif #items > 0 then
+		waitingCasts[#waitingCasts + 1] = items
+		lastCast = lastCast + 1
+		local n = lastCast
+		C_Timer.After(1, function() if n == lastCast then settleCasts() end end)
+	end
 end
 Core.onSpell = onSpell
 
@@ -1611,16 +2046,32 @@ local pendingSwap = {} -- [slot] = itemID
 
 function Core.pending(slot) return pendingSwap[slot] end
 
--- The slot a trinket from the bags waits for (to be put on after combat), or nil.
-function Core.pendingItem(id)
-	for slot, x in pairs(pendingSwap) do
-		if x == id then return slot end
+-- The game refuses a swap while you cast (nothing tells): looked at again a moment later, three tries in all, while
+-- the slot still holds what it held and no other trinket was chosen for it. Any other refusal (its level, its "binds
+-- when equipped" question) is yours to see, once.
+local lastSwap = {} -- [slot] = itemID
+local function checkSwap(id, slot, try)
+	local was, casting = Core.equippedTrinket(slot), false
+	lastSwap[slot] = id
+	for _, fn in ipairs({ UnitCastingInfo or false, UnitChannelInfo or false }) do
+		local ok, spell = pcall(fn or function() end, "player")
+		if ok and (secret(spell) or spell) then casting = true end
 	end
-	return nil
+	if not casting then return end
+	C_Timer.After(1.5, function()
+		if try >= 3 or lastSwap[slot] ~= id or pendingSwap[slot] or not ns.bag[id] then return end
+		for _, s in ipairs(ns.TRINKET_SLOTS) do
+			if Core.equippedTrinket(s) == id then return end
+		end
+		if Core.equippedTrinket(slot) == was then Core.equip(id, slot, try + 1) end
+	end)
 end
 
-function Core.equip(id, slot)
+function Core.equip(id, slot, try)
 	if not (id and slot) then return end
+	for s, x in pairs(pendingSwap) do -- chosen for the other slot before: it goes where you chose last
+		if x == id and s ~= slot then pendingSwap[s] = nil end
+	end
 	if InCombatLockdown() or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then
 		pendingSwap[slot] = id
 		log("swap queued " .. id .. " -> " .. slot)
@@ -1631,7 +2082,9 @@ function Core.equip(id, slot)
 	end
 	pendingSwap[slot] = nil
 	log("equip " .. id .. " -> " .. slot)
-	local ok = EquipItemByName and pcall(EquipItemByName, id, slot)
+	local byName = (C_Item and C_Item.EquipItemByName) or EquipItemByName
+	checkSwap(id, slot, try or 1)
+	local ok = byName and pcall(byName, id, slot)
 	if not ok then
 		local e = ns.bag[id]
 		local pickup = (C and C.PickupContainerItem) or PickupContainerItem
@@ -1644,7 +2097,7 @@ function Core.equip(id, slot)
 end
 
 function Core.applyPending()
-	if InCombatLockdown() then return end
+	if InCombatLockdown() or (UnitIsDeadOrGhost and UnitIsDeadOrGhost("player")) then return end
 	for slot, id in pairs(pendingSwap) do Core.equip(id, slot) end
 end
 
@@ -1654,10 +2107,15 @@ end
 local frame = CreateFrame("Frame")
 local handlers = {}
 
-local function on(event, fn)
+-- unit: only that unit's event (a raid's auras and casts stay out).
+local function on(event, fn, unit)
 	handlers[event] = fn
+	if unit and frame.RegisterUnitEvent and pcall(frame.RegisterUnitEvent, frame, event, unit) then return end
 	pcall(frame.RegisterEvent, frame, event)
 end
+
+-- Is an event's unit you? (One the game hides from addons is: only yours come, see on.)
+local function isYou(unit) return secret(unit) or unit == "player" end
 
 -- An error is printed (and logged) once: an event that fires all the time must not flood the chat.
 local reported = {}
@@ -1677,56 +2135,60 @@ frame:SetScript("OnEvent", function(_, event, ...)
 end)
 
 -- Bags change in bursts: one scan and one layout a moment after the last change. The layout (and the look over the action
--- bars) is slow enough to drop frames, so a change of the bags alone (why "bags") that left the same items in the same
--- order, only other counts (loot onto a stack, a drink), refreshes the buttons and no more.
+-- bars) is slow enough to drop frames, so it comes only when something on the docks changes. why: "things" (the bags,
+-- what you wear) and "spells" (the spellbook): when Core.thingsKey / Core.spellsKey says another thing than at the last
+-- one; else only the buttons are refreshed (other counts: loot onto a stack, a drink). No why: a layout, whatever they say.
 local scanQueued
-local layoutDue, lastBags = true, nil -- layoutDue: something else than the bags changed; lastBags: the items laid out
-local textRetries = 0 -- item texts that came late: the bags are read again, at most 10 times in a row
+local layoutDue, spellsDue = true, false
+local laidThings, laidSpells -- the keys at the last layout
 local function queueScan(why)
-	if why ~= "bags" then layoutDue = true end
+	if why == "spells" then spellsDue = true elseif why ~= "things" then layoutDue = true end
 	if scanQueued then return end
 	scanQueued = true
 	C_Timer.After(0.2, function()
 		scanQueued = false
 		Core.scan()
-		local bags = table.concat(ns.bagOrder, ",")
-		if bags ~= lastBags then
-			textRetries = 0 -- (a new item's text may come late too)
-		elseif not layoutDue and not Core.usesMoved then
-			ns.Dock.update()
-			return
+		local things = Core.thingsKey()
+		local due, book = layoutDue or Core.usesMoved or things ~= laidThings, layoutDue or spellsDue
+		layoutDue, spellsDue, Core.usesMoved = false, false, nil
+		if due or book then Core.autoSpells() end -- your class's spells you know, into the drawers
+		if book then
+			local spells = Core.spellsKey()
+			due, laidSpells = due or spells ~= laidSpells, spells
 		end
-		layoutDue, lastBags, Core.usesMoved = false, bags, nil
-		Core.tipPending = false
-		Core.autoSpells() -- your class's spells you know, into the drawers
-		ns.Dock.relayout()
-		if ns.Ranks and ns.Ranks.queue then ns.Ranks.queue() end -- the game's action bars, up to date
-		if not Core.tipPending then
-			textRetries = 0
-		elseif textRetries < 10 then
-			textRetries = textRetries + 1
-			C_Timer.After(2, queueScan)
+		if due then
+			laidThings = things
+			ns.Dock.relayout()
+		else
+			ns.Dock.update()
+		end
+		if (due or book) and ns.Ranks and ns.Ranks.queue then -- the game's action bars, up to date
+			barsDue = false
+			ns.Ranks.queue()
 		end
 	end)
 end
 Core.queueScan = queueScan
 
 -- The game sent an item's data: only for an item on the docks or in the bags (other addons ask for items all the time),
--- and not when it has none (ok false: nothing new to read).
+-- not when it has none (ok false: nothing new to read), nor when it says what we know.
 local function onItemInfo(id, ok)
 	if ok == false then return end
-	local mine = secret(id) or id == nil or ns.bag[id] ~= nil
-	for _, slot in ipairs(ns.TRINKET_SLOTS) do mine = mine or Core.equippedTrinket(slot) == id end
-	for _, p in ipairs(db.pinned) do mine = mine or p == id end
-	if mine then queueScan() end
+	if secret(id) or id == nil then queueScan() return end
+	local onDock = false
+	for _, slot in ipairs(ns.TRINKET_SLOTS) do onDock = onDock or Core.equippedTrinket(slot) == id end
+	for _, p in ipairs(db.pinned) do onDock = onDock or p == id end
+	if not (onDock or ns.bag[id]) then return end
+	if Core.itemNews(id) and (onDock or Core.matters(id)) then queueScan() end
 end
 
--- Each character has its own settings: DocksForeverDB.chars["Name-Realm"] (Core.findKey). The interface language is
--- the account's (Core.SHARED: kept in DocksForeverDB itself, read and written through the character's settings). A character seen for
+-- Each character has its own settings: DocksForeverDB.chars["Name-Realm"] (Core.findKey). The interface language
+-- and the minimap button are the account's (Core.SHARED: kept in DocksForeverDB itself, read and written through the
+-- character's settings). A character seen for
 -- the first time starts with the defaults. The settings from before (one set for every character) stay with the
 -- first character that logs in; every other one gets from them only what was already its own there: its spells in
 -- the drawers, the mounts and companion pets it dragged in, its bars' places.
-Core.SHARED = { lang = true, realLetters = true }
+Core.SHARED = { lang = true, realLetters = true, minimap = true, minimapAngle = true }
 Core.OWN = { "spellDrawers", "mountSpells", "companionSpells", "places" } -- [character] = ... in the old settings
 function Core.profile(root, key)
 	if type(root.chars) ~= "table" then
@@ -1826,34 +2288,58 @@ local function start()
 
 	Core.scan()
 	ns.Dock.build(db)
+	ns.MinimapButton.build({ name = "DocksForeverMinimapButton", title = "Docks Forever", icon = ns.LOGO, db = db,
+		angle = ns.DEFAULTS.minimapAngle, slash = "/docks minimap", open = ns.Dock.toggleOptions,
+		changed = ns.Dock.refreshOptions })
 
-	on("BAG_UPDATE", function() queueScan("bags") end)
-	on("PLAYER_EQUIPMENT_CHANGED", function() queueScan() end)
-	on("PLAYER_LEVEL_UP", function() queueScan() end) -- a mount you can ride now
-	on("GET_ITEM_INFO_RECEIVED", onItemInfo)
-	on("BAG_UPDATE_COOLDOWN", function() ns.Dock.update() end)
-	on("SPELL_UPDATE_COOLDOWN", function() ns.Dock.update() end)
-	on("UNIT_AURA", function(unit) if unit == "player" then ns.Dock.onAura() end end)
-	on("UNIT_SPELLCAST_SUCCEEDED", function(unit, guid, spellID)
-		if not secret(spellID) and unit == "player" and spellID == ns.FEED_PET then Core.fedPet() end
-		onSpell(unit, guid, spellID)
+	on("BAG_UPDATE", function() queueScan("things") end)
+	on("PLAYER_EQUIPMENT_CHANGED", function(slot)
+		queueScan("things")
+		ns.Dock.wornChanged(slot)
 	end)
+	on("PLAYER_LEVEL_UP", function() queueScan() end) -- a mount you can ride now
+	for _, event in ipairs({ "MOUNT_JOURNAL_USABILITY_CHANGED", "ZONE_CHANGED", "ZONE_CHANGED_INDOORS",
+		"ZONE_CHANGED_NEW_AREA", "PLAYER_CONTROL_GAINED" }) do
+		on(event, Core.mountsNow)
+	end
+	on("GET_ITEM_INFO_RECEIVED", onItemInfo)
+	on("BAG_UPDATE_COOLDOWN", ns.Dock.updateSoon)
+	on("SPELL_UPDATE_COOLDOWN", ns.Dock.updateSoon)
+	on("UNIT_AURA", function(unit) if isYou(unit) then ns.Dock.onAura() end end, "player")
+	on("UNIT_SPELLCAST_SUCCEEDED", function(unit, guid, spellID)
+		if isYou(unit) and not secret(spellID) and spellID == ns.FEED_PET then Core.fedPet() end
+		onSpell(unit, guid, spellID)
+	end, "player")
 	on("UI_ERROR_MESSAGE", onUiError) -- "Your pet doesn't like that food."
-	on("UNIT_PET", function(unit) if unit == "player" then queueScan() end end) -- another pet eats other food
-	on("UNIT_HAPPINESS", function() ns.Dock.update() end)
-	on("PLAYER_ENTERING_WORLD", function() ns.Dock.refreshSkin() end) -- the game's frames are laid out now
-	on("PLAYER_REGEN_DISABLED", function() ns.Dock.update() end)
+	on("UNIT_PET", function(unit) if isYou(unit) and Core.isHunter() then queueScan() end end, "player") -- another pet eats other food
+	on("UNIT_HAPPINESS", ns.Dock.updateSoon)
+	on("PLAYER_ENTERING_WORLD", function()
+		ns.Dock.refreshSkin() -- the game's frames are laid out now
+		ns.Dock.noteWorn()
+		Core.askAgain()
+	end)
+	on("PLAYER_REGEN_DISABLED", ns.Dock.updateSoon)
 	on("PLAYER_REGEN_ENABLED", function()
 		Core.applyPending()
 		ns.Dock.afterCombat()
+		Core.questItemUsed() -- one used in combat
+		Core.textsNow()
 	end)
-	on("SPELLS_CHANGED", function() queueScan() end)
-	on("UNIT_INVENTORY_CHANGED", function(unit) if unit == "player" then ns.Dock.update() end end) -- weapon enchants
-	on("WEAPON_ENCHANT_CHANGED", function() ns.Dock.update() end)
-	on("START_AUTOREPEAT_SPELL", function() ns.Dock.update() end)
-	on("STOP_AUTOREPEAT_SPELL", function() ns.Dock.update() end)
-	on("PLAYER_ENTER_COMBAT", function() ns.Dock.update() end) -- auto attack on
-	on("PLAYER_LEAVE_COMBAT", function() ns.Dock.update() end)
+	if WorldMapFrame and WorldMapFrame.HookScript then WorldMapFrame:HookScript("OnHide", Core.textsNow) end
+	on("SPELLS_CHANGED", function() queueScan("spells") end) -- (also a stance, a pet, a loading screen)
+	on("SPELL_TEXT_UPDATE", function(id) -- a spell's rank is here: one in the offense and defense drawers is cast by it
+		for _, kind in ipairs({ "strike", "guard" }) do
+			for _, own in ipairs(Core.spellDrawer(kind)) do
+				if secret(id) or own == id then queueScan("spells") return end
+			end
+		end
+	end)
+	on("UNIT_INVENTORY_CHANGED", function(unit) if isYou(unit) then ns.Dock.updateSoon() end end, "player") -- weapon enchants
+	on("WEAPON_ENCHANT_CHANGED", ns.Dock.updateSoon)
+	on("START_AUTOREPEAT_SPELL", ns.Dock.updateSoon)
+	on("STOP_AUTOREPEAT_SPELL", ns.Dock.updateSoon)
+	on("PLAYER_ENTER_COMBAT", ns.Dock.updateSoon) -- auto attack on
+	on("PLAYER_LEAVE_COMBAT", ns.Dock.updateSoon)
 	on("PLAYER_UNGHOST", Core.applyPending)
 	on("PLAYER_ALIVE", Core.applyPending)
 	on("UPDATE_BINDINGS", function() ns.Dock.updateKeys() end)
@@ -1900,6 +2386,7 @@ local function help()
 		{ "/docks lock", L("yerini kilitle / aç (taşımak: Alt + sürükle)", "lock / unlock its position (to move it: Alt + drag)") },
 		{ "/docks show | hide", L("dock'u göster / gizle", "show / hide the dock") },
 		{ "/docks mini", L("dock'u küçült / büyüt", "minimize / restore the dock") },
+		{ "/docks minimap", L("minimap düğmesini göster / gizle", "show / hide the minimap button") },
 		{ "/docks dikey | yatay", L("dock dikey ya da yatay", "dock vertical or horizontal") },
 		{ "/docks satir 1-4", L("buton dizilimi: 1-4 satır (dikeyde sütun)", "button layout: 1-4 rows (columns when vertical)") },
 		{ "/docks tema forever | klasik | horde | tww | ...", L("görünüm (Ayarlar > Görünüm: hepsi)", "look (Settings > Look: all of them)") },
@@ -1967,6 +2454,9 @@ SlashCmdList.DOCKSFOREVER = function(input)
 		ns.Dock.setVertical(false)
 	elseif cmd == "mini" or cmd == "kucult" then
 		ns.Dock.setCollapsed(not db.collapsed)
+	elseif cmd == "minimap" then
+		ns.MinimapButton.show(not db.minimap)
+		ns.Dock.refreshOptions()
 	elseif cmd == "satir" or cmd == "sutun" or cmd == "rows" or cmd == "columns" then
 		ns.Dock.setRows(tonumber(rest))
 		Print((db.vertical and L("Sütun: ", "Columns: ") or L("Satır: ", "Rows: ")) .. ns.Dock.rows())

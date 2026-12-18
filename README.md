@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Version 0.3.1 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Version 0.4.0 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
 
@@ -12,7 +12,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 
 ### Shelves and drawers
 
-- **Trinkets**: the trinket you use on the dock; in its drawer the other one and the trinkets in your bags. A click on one from the bags puts it on, the next click uses it: each trinket keeps its place. Or a trinket bar: all of them side by side on a dock of their own (Settings > Drawers).
+- **Trinkets**: both trinket slots on a dock of their own, side by side or one under the other (Settings > Drawers; or on the main dock). Each slot has its own drawer with the trinkets in your bags: open it with its arrow or a right click on the slot, and the one you click goes in that slot. It is only put on, never used, so choosing one does not start its cooldown; a click on the slot uses it. In combat the swap waits for its end. One you put on shows in the middle of the screen for a few seconds.
 - **Frequent items**: the items you pin, and if you like, the ones you use most.
 - **Attack, offense and defense**: your main attack (Auto Shot, Attack...) on the dock, your other attack and protection spells in drawers. Your class's spells come in by themselves, at their highest rank: its protection and buff spells (Demon Armor, Ice Armor, Power Word: Fortitude, the aspects, the blessings...) into the protection drawer, the damage spells of your spellbook into the offense drawer. One you take out stays out. While a buff your class keeps on itself is not on you (Demon Armor, an armor and Arcane Intellect, Fortitude and Inner Fire, Mark of the Wild, an aura, an aspect, Lightning Shield), the protection slot shows it and glows, out of combat: one click puts it back. With Buff Up Forever installed, that addon shows it instead.
 - **Potions and food**: healing potions and a warlock's healthstones, mana potions and a mage's mana gems, buff food, water and food. The food drawer holds only food that gives a buff (no recipes, no plain food), the best one for your class first: spell damage and Intellect for mages, Strength for warriors, Agility for rogues and hunters. The water slot glows out of combat when your mana is below half. Mages: when you have no water, no conjured food or not your best mana gem, its conjure spell waits faded in the water or mana drawer, one click away; a mana gem goes before the potions.
@@ -25,7 +25,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Spell ranks on your action bars**: hold Alt over a spell on an action bar and turn the mouse wheel: down puts a lower rank of it there (a cheaper Frostbolt when mana runs low, rank 1 to stack a slow), up a higher one. Every class, out of combat; Alt + wheel stays yours everywhere else. A lower rank you drag onto a dock casts that rank; the dock's spell tooltips show the rank at the top right, like the action bars.
 - **Scrolls**: your most used scroll on the dock, all of them in its list, and a key for the next scroll whose buff you are missing. The list puts attack and crowd control scrolls (Cryoblast, Polymorph...) first, then weapon buffs (Imbue...), the rest, and teleports last, your most used first in each. A weapon buff goes straight onto your weapon, like a poison. Mages in WoW Forever: Comprehend Scroll stays on the scroll slot, and hovering over it opens your scrolls. With no scroll in your bags (and no Comprehend Scroll) the scroll slot stays off.
 - **Professions**: the professions you know (and Smelting, Disenchant, Find Herbs, Find Minerals, Poisons) one click away: one on the dock, the others in its drawer.
-- **Quest item bar**: the usable items of the quest you picked, on a small bar of their own. To see a quest's item, pick the quest: on WoW Forever right click it in the quest tracker and choose Focus, or click it on the map (the game's arrow then points to it); on Classic Era select it in the quest log. With Questie, focusing it in Questie's tracker works too, and Questie's database finds the items of old quests. No quest picked, or nothing to use for it: no bar, so it takes no room.
+- **Quest item bar**: the usable items of the quest you picked, on a small bar of their own. To see a quest's item, pick the quest: on WoW Forever right click it in the quest tracker and choose Focus, or click it on the map (the game's arrow then points to it); on Classic Era select it in the quest log. With Questie, focusing it in Questie's tracker works too, and Questie's database finds the items of old quests. Using a quest item, from your bags or anywhere else, picks its quest by itself and its item comes onto the bar (after combat, when you used it in a fight). No quest picked, or nothing to use for it: no bar, so it takes no room.
 
 ### Several docks
 
@@ -45,7 +45,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Order**: Shift + drag a button onto another of its kind; they swap places.
 - **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode, where each dock and the quest bar have the game's own box: click it for Size and Reset Position. With Edit Mode's Snap on, a dock dropped near the screen's edges or middle, the grid or another frame's box lines up with it, as the game's bars do. Each character keeps its own places of the docks, and each Edit Mode layout its own. Alt + right click opens the dock's menu.
 - **Lock**: each dock has its own position lock in its menu.
-- **Each character its own**: every character has its own settings, docks and drawers; one you play for the first time starts with the defaults. The interface language is the same for all.
+- **Each character its own**: every character has its own settings, docks and drawers; one you play for the first time starts with the defaults. The interface language and the minimap button are the same for all.
 
 ### Look and keys
 
@@ -58,6 +58,8 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 
 `/docks` opens the settings, in the game's own window with six tabs: General, Drawers, Minimized, Warnings, Keys and Look.
 
+The button at the minimap opens and closes them too: click it. Drag it to move it round the minimap; Shift + left click hides it, and `/docks minimap` or Settings > General brings it back.
+
 <p align="center"><img src="media/settings_1_general.png" width="32%" alt="Settings: General"> <img src="media/settings_2_drawers.png" width="32%" alt="Settings: Drawers"> <img src="media/settings_3_minimized.png" width="32%" alt="Settings: Minimized"><br><img src="media/settings_4_warnings.png" width="32%" alt="Settings: Warnings"> <img src="media/settings_5_keys.png" width="32%" alt="Settings: Keys"></p>
 
 ## What it does not do
@@ -67,7 +69,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 ## Getting started
 
 1. Install and log in. The main dock appears near the bottom of the screen with what it finds in your bags.
-2. Alt + right click the dock for its menu; `/docks` opens the settings (also in the game's addon menu).
+2. Alt + right click the dock for its menu; `/docks` or the button at the minimap opens the settings (also in the game's addon menu).
 3. Hold Alt, drag the dock where you want it, and lock it from the menu.
 
 ## Commands
@@ -76,6 +78,7 @@ The game lets an addon change what is on a button, and move a frame, only out of
 - `/docks lock`: lock or unlock the position
 - `/docks show` | `hide`: show or hide the docks
 - `/docks mini`: minimize or restore
+- `/docks minimap`: show or hide the button at the minimap
 - `/docks dikey` | `yatay`: vertical or horizontal
 - `/docks satir 1-4`: rows (columns when vertical)
 - `/docks tema <name>`: look (`forever`, `bar`, `klasik`, `horde`, `tww`...)

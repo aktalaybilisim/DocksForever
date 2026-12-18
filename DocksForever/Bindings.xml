@@ -1,6 +1,9 @@
 <Bindings>
-	<Binding name="CLICK DocksForeverTrinketMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverTrinket13:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverTrinketDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverTrinket14:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverTrinket2Drawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
+	<Binding name="CLICK DocksForeverTrinketMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverSpellMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverSpellDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverStrikeMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
@@ -33,8 +36,6 @@
 	<Binding name="CLICK DocksForeverScrollToggle:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverProfMain:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverProfDrawer:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverTrinket13:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
-	<Binding name="CLICK DocksForeverTrinket14:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverSpell2:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest1:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>
 	<Binding name="CLICK DocksForeverQuest2:LeftButton" category="BINDING_HEADER_DOCKSFOREVER"/>

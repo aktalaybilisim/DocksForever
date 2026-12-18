@@ -1,6 +1,7 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.3.1"
+ns.VERSION = "0.4.0"
+ns.LOGO = "Interface\\AddOns\\DocksForever\\Media\\Logo" -- the emblem (tools/make_logo.py)
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
 -- writes them as s, g, i (ç, ö, ü are in the fonts and stay). ns.realLetters = true (/docks harf) keeps them.
@@ -16,7 +17,7 @@ end
 
 -- Interface language, "tr" or "en" (/docks lang tr|en). Texts are written in both where they are used:
 -- ns.L("Türkçe", "English"). The dock is built once, so a change needs a /reload.
-ns.lang = "tr"
+ns.lang = "en" -- (until the settings are read at login)
 function ns.L(tr, en)
 	if ns.lang == "tr" or en == nil then return tr end
 	return en
@@ -28,9 +29,12 @@ function ns.secret(v)
 	return issecretvalue ~= nil and issecretvalue(v) == true
 end
 
-ns.DEFAULTS = {
-	lang = "tr",
+ns.DEFAULTS = { -- (no lang: until you choose one, the game client's language; Core's start)
 	realLetters = false,
+	-- the button at the minimap (MinimapButton.lua): shown, and where (degrees; our other addons start at 200, 215,
+	-- 225, 245 and 265). The same for every character (Core.SHARED).
+	minimap = true,
+	minimapAngle = 180,
 	locked = false,
 	scale = 1,
 	labels = true,      -- group names above the buttons
@@ -95,11 +99,14 @@ ns.DEFAULTS = {
 	mainCompanion = nil, -- the companion pet on the dock, like mainMount
 	hiddenCompanions = {}, companionSpells = {}, companionItems = {}, companionOrder = {}, -- like the mounts' ones
 	order = {},         -- [drawer] = item IDs (scrolls: kinds) in the order you set (Shift + drag); the first is on the dock
-	mainTrinket = nil,  -- the trinket slot on the dock (Shift + drag); nil: the first with a Use:
-	trinketOrder = {},  -- trinket item IDs: where each sits in the drawer, the ones in the bags too (Shift + drag)
-	trinketBar = false, -- the trinkets side by side on a dock of their own, not in a drawer (Settings > Drawers)
+	mainTrinket = nil,  -- the slot the key "The trinket with a Use:" uses: the one you had put on the dock before 0.4.0
+	                    -- (it had one trinket slot then); nil: the first with a Use:
+	trinketOrder = {},  -- trinket item IDs: where each sits in the trinket drawers, the ones you wear too (Shift + drag)
+	trinketsMoved = nil, -- true: the trinkets got their own dock once (0.4.0); after that where they sit is your choice
+	trinketSplash = true, -- a trinket just put on: its icon and name in the middle of the screen for a few seconds
 	mainScroll = nil,   -- the scroll kind on the dock (Shift + drag onto it); nil: the one you use most
-	petRefused = {},    -- [pet family] = { [itemID] = true }: food your pet would not eat
+	petRefused = {},    -- [pet family] = { [itemID] = true, or the pet's level when it was too low a food for it }
+	mountNo = {},       -- [mount ID] = your riding level when the game last refused it where mounts can be used
 	lastPetFood = nil,  -- the food your pet ate last (first in the drawer)
 	autoLearn = true,   -- the items you use most come onto the dock by themselves
 	autoCount = 6,      -- at most this many learned items
@@ -123,7 +130,7 @@ ns.DEFAULTS = {
 
 -- Trinket slots (inventory slot IDs).
 ns.TRINKET_SLOTS = { 13, 14 }
-ns.MAX_BAG_TRINKETS = 8 -- trinkets from the bags in the trinket drawer
+ns.MAX_BAG_TRINKETS = 18 -- trinkets from the bags in each slot's drawer (3 lines of 6)
 ns.MAX_FAVS = 12
 ns.MAX_SCROLLS = 8
 ns.COMPREHEND_SCROLL = 1296017 -- WoW Forever, mages: Comprehend Scroll (reads an undeciphered scroll); on the scroll slot
@@ -260,9 +267,11 @@ ns.RIDING_SPELLS = { [33388] = 1, [33391] = 2, [34090] = 2, [34091] = 2, [824] =
 BINDING_HEADER_DOCKSFOREVER = "Docks Forever"
 -- The drawers in their order on the dock: { key, button name, Turkish, English, its arrow's name (...Drawer for a
 -- drawer, ...Toggle for a shelf), the slot on the dock in Turkish, in English }. Settings > Keys lists these: a key
--- for the slot on the dock (it uses what is on it) and one that opens / closes the drawer.
+-- for the slot on the dock (it uses what is on it) and one that opens / closes the drawer. main: the slot's button, when
+-- it is not ...Main.
 ns.KEY_ROWS = {
-	{ "trinket", "Trinket", "Trinket", "Trinket", "Drawer", "Dock'taki trinket", "The trinket on the dock" },
+	{ "trinket", "Trinket", "Üst trinket", "Top trinket", "Drawer", "Üst trinket (yuva 13)", "Top trinket (slot 13)", main = "Trinket13" },
+	{ "trinket2", "Trinket2", "Alt trinket", "Bottom trinket", "Drawer", "Alt trinket (yuva 14)", "Bottom trinket (slot 14)", main = "Trinket14" },
 	{ "spell", "Spell", "Atak", "Attack", "Drawer", "İlk atak", "First attack" },
 	{ "strike", "Strike", "Saldırı büyüsü", "Offense spell", "Drawer", "Dock'taki saldırı büyüsü", "The offense spell on the dock" },
 	{ "guard", "Guard", "Koruma büyüsü", "Defense spell", "Drawer", "Dock'taki koruma büyüsü", "The protection spell on the dock" },
@@ -282,7 +291,7 @@ ns.KEY_ROWS = {
 }
 -- A row's two key commands: the slot on the dock, its drawer.
 function ns.keyCommands(row)
-	return "CLICK DocksForever" .. row[2] .. "Main:LeftButton", "CLICK DocksForever" .. row[2] .. row[5] .. ":LeftButton"
+	return "CLICK DocksForever" .. (row.main or row[2] .. "Main") .. ":LeftButton", "CLICK DocksForever" .. row[2] .. row[5] .. ":LeftButton"
 end
 function ns.setBindingNames()
 	local T, L = ns.T, ns.L
@@ -291,8 +300,7 @@ function ns.setBindingNames()
 		_G["BINDING_NAME_" .. main] = T(L(row[6], row[7]))
 		_G["BINDING_NAME_" .. drawer] = T(L(row[3] .. " çekmecesini aç / kapat", "Open / close the " .. row[4]:lower() .. " drawer"))
 	end
-	_G["BINDING_NAME_CLICK DocksForeverTrinket13:LeftButton"] = T(L("Üst trinket (yuva 13)", "Top trinket (slot 13)"))
-	_G["BINDING_NAME_CLICK DocksForeverTrinket14:LeftButton"] = T(L("Alt trinket (yuva 14)", "Bottom trinket (slot 14)"))
+	_G["BINDING_NAME_CLICK DocksForeverTrinketMain:LeftButton"] = T(L("Kullanılabilen trinket (hangi yuvadaysa)", "The trinket with a Use: (in either slot)"))
 	_G["BINDING_NAME_CLICK DocksForeverSpell2:LeftButton"] = T(L("İkinci atak", "Second attack"))
 	for i = 1, 4 do
 		_G["BINDING_NAME_CLICK DocksForeverQuest" .. i .. ":LeftButton"] = T(L("Görev eşyası ", "Quest item ")) .. i
