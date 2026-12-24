@@ -257,6 +257,8 @@ end }
 UnitName = function(u) if u == "player" then return "Rogue" end end
 UnitGUID = function(u) if u == "player" then return "Player-1-ROGUE" end end
 GetRealmName = function() return "Realm" end
+gameBuild = 16001 -- WoW Forever; Classic Era: 11509
+GetBuildInfo = function() return "1.60.1", "71542", "Dec 10 2026", gameBuild end
 UnitClass = function() return playerClass, playerClass end
 UnitPower = function() return mana end
 UnitPowerMax = function() return 100 end
@@ -712,10 +714,45 @@ do
 	wear(nil, 21180)
 	expect(not splash:IsShown(), "a weapon changed, a trinket taken off: nothing")
 	wear(11815, 22954)
-	expect(splash:IsShown() and splash.cells[1]:IsShown() and splash.cells[2]:IsShown() and splash.cells[1]._pt[4] == -100 and splash.cells[2]._pt[4] == 100
+	expect(splash:IsShown() and splash.cells[1]:IsShown() and splash.cells[2]:IsShown() and splash.cells[1]._pt[4] == -135 and splash.cells[2]._pt[4] == 135
 		and splash.cells[1].name._text == "Hand of Justice" and splash.cells[2].name._text == "Kiss of the Spider", "both at once: side by side")
 	wear(11815, 21180, 14)
 	expect(splash.cells[1].name._text == "Earthstrike" and splash.cells[1]._pt[4] == 0 and not splash.cells[2]:IsShown(), "then one: alone in the middle")
+	do -- one of the game's frames in the color of the item's quality, by chance; Classic Era does not have all of them
+		local c, q, again = splash.cells[1], ITEMS[11815].q, 0
+		local function arts(build, quality)
+			local seen, out, last = {}, {}, nil
+			gameBuild, ITEMS[11815].q = build, quality
+			for _ = 1, 200 do
+				ns.Dock.showWorn({ 11815 })
+				local art = c.art._tex
+				if art == last then again = again + 1 end
+				if not seen[art] then out[#out + 1] = art end
+				seen[art], last = true, art
+				if c.name._pt[3] ~= "CENTER" or c.name._pt[5] > -40 then out[#out + 1] = 0 end -- (the name on the art)
+			end
+			table.sort(out)
+			return table.concat(out, " ")
+		end
+		local white, gold = "629738 1016659 4861475 4880072", "629198 629480 1016651 1016655 4861476 4880073"
+		expect(arts(16001, 1) == white and arts(16001, 0) == white and arts(16001, nil) == white, "WoW Forever: plain frames for a white, a gray and an unknown one")
+		expect(arts(16001, 2) == "629203 1466424 1589183", "green ones for a green one")
+		expect(arts(16001, 3) == "774879 796702 1016656 4861473 4880074", "blue ones for a rare one")
+		expect(arts(16001, 4) == "629202 1016654 4861474 5907243", "violet ones for an epic one")
+		expect(arts(16001, 5) == gold and arts(16001, 7) == gold, "gold ones for a legendary one and above")
+		expect(arts(11509, 1) == "629738 1016659" and arts(11509, 2) == "629203 1466424 1589183" and arts(11509, 3) == "774879 796702 1016656"
+			and arts(11509, 4) == "629202 1016654" and arts(11509, 5) == "629198 629480 1016651 1016655", "Classic Era: only frames it has")
+		expect(again == 0, "never the same frame twice in a row")
+		ITEMS[11815].q, gameBuild = 4, 16001
+		local same = 0
+		for _ = 1, 50 do
+			ns.Dock.showWorn({ 11815, 22954 })
+			if c.art._tex == splash.cells[2].art._tex then same = same + 1 end
+		end
+		expect(same == 0, "two epic ones at once: two frames")
+		expect(c.icon._w < c._h / 2 and c.icon._w > 50, "the icon fills the hole of the frame")
+		ITEMS[11815].q = q
+	end
 	splash:Hide()
 	db.trinketSplash = false
 	wear(22954, 21180)

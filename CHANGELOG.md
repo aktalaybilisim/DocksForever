@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- The trinket you put on shows in the middle of the screen in one of the game's own frames, in the color of its quality: white, green, blue, violet or gold. Each quality has a few, and a different one comes up each time. Before, it was a plain square.
+
 ## 0.4.0
 
 - Trinkets: both slots show, side by side on a dock of their own, or one under the other (Settings > Drawers). Each slot has its own drawer with the trinkets in your bags: its arrow, a right click on the slot (in combat too) or its key opens it, and the trinket you click goes in that slot and the drawer closes.

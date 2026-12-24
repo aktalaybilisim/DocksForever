@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.4.0"
+ns.VERSION = "0.4.1"
 ns.LOGO = "Interface\\AddOns\\DocksForever\\Media\\Logo" -- the emblem (tools/make_logo.py)
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which

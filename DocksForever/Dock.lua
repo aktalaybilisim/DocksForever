@@ -2608,11 +2608,23 @@ function Dock.fitWorn(b)
 	b.worn:SetSize(line / b.wornArt, line / b.wornArt)
 end
 
--- A trinket just put on (from a dock, the character window, a gear set...): its icon and name in the middle of the
--- screen for a few seconds (db.trinketSplash, Settings > Warnings); both at once: side by side. One that only went to
--- the other slot is not new. Nothing secure, and the mouse goes through it.
+-- A trinket just put on (from a dock, the character window, a gear set...): its icon in one of the game's own frames and
+-- its name, in the middle of the screen for a few seconds (db.trinketSplash, Settings > Warnings); both at once: side by
+-- side. One that only went to the other slot is not new. Nothing secure, and the mouse goes through it.
 do
-	local STAY, FADE, ICON, WIDE = 2.5, 0.5, 56, 200 -- seconds, seconds, pixels, pixels for each one's name
+	local STAY, FADE, WIDE = 2.5, 0.5, 270 -- seconds, seconds, pixels for each one
+	-- The frames are the game's extra action button art (Spell Forever puts a buff's icon in them too): for each item
+	-- quality a few in its color, one of them by chance. { file ID, how far it reaches below its middle, `new`: not in
+	-- Classic Era }
+	local ART = 288 / 256 -- how large they are drawn; their files are 256 x 128
+	local FRAMES = {
+		{ { 4861475, 47, new = true }, { 4880072, 44, new = true }, { 1016659, 47 }, { 629738, 50 } }, -- white storm, air, blades, keg
+		{ { 1466424, 53 }, { 629203, 39 }, { 1589183, 52 } }, -- fel, Emerald Dream, soul cage
+		{ { 4861473, 49, new = true }, { 1016656, 60 }, { 4880074, 37, new = true }, { 796702, 51 }, { 774879, 48 } }, -- blue storm, mage crystal, water, spirits, gears
+		{ { 4861474, 49, new = true }, { 629202, 37 }, { 5907243, 41, new = true }, { 1016654, 58 } }, -- violet storm, twilight, web, hearthstone
+		{ { 1016651, 55 }, { 4880073, 42, new = true }, { 629198, 42 }, { 4861476, 49, new = true }, { 629480, 43 }, { 1016655, 50 } }, -- golden burst, fire, light, golden storm, stars, wolves
+	}
+	local lastFrame = {} -- [quality] = the one shown last
 	local worn = {}        -- [slot] = the trinket's item ID at the last look
 	local quiet = 0        -- until then (login, a loading screen) the game may still be loading what you wear
 	local queued = false
@@ -2620,31 +2632,37 @@ do
 
 	local function cell(i)
 		local c = CreateFrame("Frame", nil, splash)
-		c:SetSize(ICON, ICON)
-		c.edge = c:CreateTexture(nil, "BACKGROUND", nil, 0)
-		c.edge:SetColorTexture(0, 0, 0, 1)
-		c.edge:SetPoint("TOPLEFT", c, "TOPLEFT", -1, 1)
-		c.edge:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", 1, -1)
-		c.rim = c:CreateTexture(nil, "BACKGROUND", nil, 1) -- in the item's quality color
-		c.rim:SetAllPoints()
-		c.icon = c:CreateTexture(nil, "ARTWORK")
-		c.icon:SetPoint("TOPLEFT", c, "TOPLEFT", 2, -2)
-		c.icon:SetPoint("BOTTOMRIGHT", c, "BOTTOMRIGHT", -2, 2)
+		c:SetSize(256 * ART, 128 * ART)
+		c.icon = c:CreateTexture(nil, "BORDER") -- behind the hole, which is at the same place in all of the frames
+		c.icon:SetPoint("CENTER", c, "CENTER", 1.5 * ART, -1.5 * ART)
+		c.icon:SetSize(49 * ART, 49 * ART)
 		c.icon:SetTexCoord(0.07, 0.93, 0.07, 0.93)
+		c.art = c:CreateTexture(nil, "ARTWORK")
+		c.art:SetAllPoints()
 		local file = GameFontNormal and GameFontNormal.GetFont and GameFontNormal:GetFont() -- (its letters in any language)
 		c.name = text(c, 18, 1, 1, 1, "OUTLINE", "CENTER", type(file) == "string" and file or FONT)
-		c.name:SetPoint("TOP", c, "BOTTOM", 0, -6)
 		c.name:SetWidth(WIDE - 10)
 		cells[i] = c
 		return c
+	end
+
+	-- One of the quality's frames this client has, but not the last one again (so two at once differ too).
+	local function frameFor(quality)
+		local q = math.max(1, math.min(quality or 1, #FRAMES))
+		local era, can = select(4, GetBuildInfo()) < 16000, {}
+		for _, f in ipairs(FRAMES[q]) do
+			if f ~= lastFrame[q] and not (era and f.new) then can[#can + 1] = f end
+		end
+		lastFrame[q] = can[math.random(#can)]
+		return lastFrame[q]
 	end
 
 	function Dock.showWorn(ids)
 		if not splash then
 			splash = CreateFrame("Frame", "DocksForeverTrinketSplash", UIParent)
 			splash.cells = cells
-			splash:SetSize(ICON, ICON)
-			splash:SetPoint("CENTER", UIParent, "CENTER", 0, 110) -- (over your character, not on it)
+			splash:SetSize(256 * ART, 128 * ART)
+			splash:SetPoint("CENTER", UIParent, "CENTER", 0, 130) -- (over your character, not on it)
 			splash:SetFrameStrata("HIGH")
 			splash:EnableMouse(false)
 			splash:Hide()
@@ -2667,7 +2685,10 @@ do
 				c:ClearAllPoints()
 				c:SetPoint("CENTER", splash, "CENTER", (i - (#ids + 1) / 2) * WIDE, 0)
 				c.icon:SetTexture(icon or QUESTION)
-				c.rim:SetColorTexture(r, g, b, 1)
+				local frame = frameFor(quality)
+				c.art:SetTexture(frame[1])
+				c.name:ClearAllPoints()
+				c.name:SetPoint("TOP", c, "CENTER", 0, -frame[2] * ART - 6)
 				c.name:SetTextColor(r, g, b)
 				setText(c.name, name or "")
 			end

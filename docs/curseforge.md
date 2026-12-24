@@ -27,7 +27,7 @@ ranks of a spell you left on a bar ten levels ago.
 
 ## One out, the rest in a drawer
 
-![The best one out, the rest in its drawer](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/02_drawers.jpg)
+![The rest in a drawer](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/02_drawers.gif)
 
 - **Click a button:** it is used, cast or put on.
 - **Click the small arrow on its corner:** its drawer opens with the others of its kind. It opens and closes in a fight
@@ -40,7 +40,7 @@ weapon buffs.
 
 ## A place for everything
 
-![A place for everything you use](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/03_shelves.jpg)
+![A place for everything](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/03_shelves.jpg)
 
 - **Healing and mana:** potions, healthstones and mana gems. A gem goes before the potions.
 - **Bandages:** left click for you, right click for your target.
@@ -57,7 +57,7 @@ Shelves you do not want can be turned off.
 
 ## Your action bars keep up
 
-![Your action bars keep up by themselves](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/04_action_bars.jpg)
+![Bars that keep up](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/04_action_bars.jpg)
 
 This one is about the game's own action bars:
 
@@ -70,13 +70,13 @@ It happens out of combat, and each of them can be turned off.
 
 ## Trinkets
 
-![Every trinket, two clicks](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/05_trinkets.jpg)
+![Swap a trinket](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/05_trinkets.gif)
 
 Both trinket slots sit on a dock of their own, side by side or one under the other. Each slot has its own drawer with the
 trinkets in your bags: click one and it goes in that slot. It is only put on, never used, so choosing a trinket does not
 start its cooldown.
 
-The ones you wear have the game's green border for equipped items, and one you put on shows in the middle of the screen for a few seconds.
+The ones you wear have the game's green border for equipped items, and one you put on shows in the middle of the screen for a few seconds, in one of the game's own frames, in the color of its quality.
 
 ## What it has for your class
 
@@ -96,7 +96,7 @@ Your class's spells come in by themselves at their highest rank. One you take ou
 
 ## Quest items
 
-![Quest items, only while you need them](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/07_quest.jpg)
+![Quest items, when needed](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/07_quest.gif)
 
 The items you use for a quest get a small bar of their own, only while that quest is the one you follow:
 
@@ -107,7 +107,7 @@ The items you use for a quest get a small bar of their own, only while that ques
 
 ## Up to four docks
 
-![Up to four docks, wherever you like](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/08_docks.jpg)
+![Up to four docks](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/08_docks.gif)
 
 - **Split them as you like:** spells by your hand, potions in a column, mounts and professions in the corner. Each shelf
   can go to any dock.
@@ -118,7 +118,7 @@ The items you use for a quest get a small bar of their own, only while that ques
 
 ## Warnings
 
-![Told before Well Fed runs out](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/09_warnings.jpg)
+![Before your food runs out](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/09_warnings.jpg)
 
 - **Well Fed:** a line in the middle of your screen before it ends, when it ends, and every few minutes while it is missing
   and you carry buff food. It names the food to eat. You choose how early and how often.
@@ -128,7 +128,7 @@ Both can be turned off.
 
 ## 23 looks
 
-![23 looks, drawn with the game's own art](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/10_looks.jpg)
+![23 looks](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/10_looks.jpg)
 
 WoW Forever's own bronze, the game's action bar, the old dialog box, the dwarven main bar with or without its gryphons,
 Horde with wyverns and Alliance with gryphons, siege and natural vehicles, the pet battle bar, the garrison, the class
@@ -137,7 +137,7 @@ be hidden. Classic Era has the art of some of them.
 
 ## Keys and settings
 
-![Set up once, with keys if you like](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/11_settings.jpg)
+![A key for each](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/11_settings.jpg)
 
 Every drawer can have two keys: one uses what is on the dock, the other opens the drawer. Each trinket, quest item, scroll
 and frequent item can have a key too. Mouse buttons work as well. Every character has its own docks, drawers and settings.
@@ -195,7 +195,8 @@ Yes. Then Buff Up Forever shows your missing buffs, and the docks do not light u
 Bugs and ideas: write a comment on this page or open an issue on
 [GitHub](https://github.com/aktalaybilisim/DocksForever/issues). A screenshot of `/docks log` or `/docks buff` helps a lot.
 
-The docks in the pictures are real ones from the game. Pictures drawn to show how a feature works say so in their corner.
+Pictures that say "Drawn illustration" in their corner are drawn with the game's own art, to show how a feature works. The
+others are taken from the game.
 
 Docks Forever includes LibEditMode by p3lim, unmodified, under its own license.
 
@@ -261,7 +262,7 @@ Bunlar savaş dışında olur, her biri ayrı ayrı kapatılabilir.
 İki trinket yuvası da kendi dock'unda durur, yan yana ya da alt alta. Her yuvanın çantanızdaki trinket'leri gösteren kendi
 çekmecesi vardır: tıkladığınız o yuvaya takılır. Sadece takılır, kullanılmaz; yani seçerken cooldown'a girmez.
 
-Takılı olanlarda oyunun kuşanılmış eşya için kullandığı yeşil çerçeve vardır; yeni taktığınız birkaç saniye ekranın ortasında görünür.
+Takılı olanlarda oyunun kuşanılmış eşya için kullandığı yeşil çerçeve vardır; yeni taktığınız birkaç saniye ekranın ortasında, oyunun kendi çerçevelerinden birinde ve kalitesinin renginde görünür.
 
 ### Sınıfınız için
 
@@ -370,7 +371,7 @@ Evet. O zaman eksik buff'larınızı Buff Up Forever gösterir, dock'lar onlar i
 Hatalar ve öneriler: bu sayfaya yorum yazın ya da [GitHub](https://github.com/aktalaybilisim/DocksForever/issues) üzerinde
 bir kayıt açın. `/docks log` ya da `/docks buff` çıktısının ekran görüntüsü çok yardımcı olur.
 
-Resimlerdeki dock'lar oyundan gerçek görüntülerdir. Bir özelliğin nasıl çalıştığını göstermek için çizilenlerin köşesinde
-"Drawn illustration" yazar.
+Köşesinde "Drawn illustration" yazan resimler, bir özelliğin nasıl çalıştığını göstermek için oyunun kendi görselleriyle
+çizilmiştir. Diğerleri oyundan alınmıştır.
 
 Docks Forever, p3lim'in LibEditMode kütüphanesini değiştirmeden, kendi lisansıyla içerir.

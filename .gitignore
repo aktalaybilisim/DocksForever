@@ -4,3 +4,4 @@ node_modules/
 .claude/
 graphify-out/
 tools/test/out.txt
+tools/gallery/src/_*
