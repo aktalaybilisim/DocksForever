@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Version 0.4.2 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Version 0.4.3 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
 
@@ -42,7 +42,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 
 - **Add**: drag an item, a spell or a mount onto a dock, or use Add an item... in its menu.
 - **Remove**: Shift + right click. `/docks unhide` brings back what you took off.
-- **Order**: Shift + drag a button onto another of its kind; they swap places.
+- **Order**: Shift + drag a button onto another of its kind; they swap places. A better item that is new to its drawer goes ahead of the weaker ones by itself.
 - **Move**: hold Alt and drag a dock, or drag it in the game's Edit Mode, where each dock and the quest bar have the game's own box: click it for Size and Reset Position. With Edit Mode's Snap on, a dock dropped near the screen's edges or middle, the grid or another frame's box lines up with it, as the game's bars do. Each character keeps its own places of the docks, and each Edit Mode layout its own. Alt + right click opens the dock's menu.
 - **Lock**: each dock has its own position lock in its menu.
 - **Each character its own**: every character has its own settings, docks and drawers; one you play for the first time starts with the defaults. The interface language and the minimap button are the same for all.

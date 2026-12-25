@@ -32,7 +32,7 @@ ranks of a spell you left on a bar ten levels ago.
 - **Click a button:** it is used, cast or put on.
 - **Click the small arrow on its corner:** its drawer opens with the others of its kind. It opens and closes in a fight
   too.
-- **Shift + drag** one onto another of its kind: they swap places. The order is yours and stays as you left it.
+- **Shift + drag** one onto another of its kind: they swap places. The order stays as you left it; only a better item that is new to the drawer goes ahead of the weaker ones.
 - **Add** something: drag an item, a spell or a mount onto a dock. **Remove** it: Shift + right click.
 
 Cooldowns and counts show on the buttons as on your action bars, and so does the time left on your food, scroll and
@@ -227,7 +227,7 @@ eski büyü rankları yok.
 
 - **Butona tıklayın:** eşya kullanılır, büyü yapılır ya da trinket takılır.
 - **Köşesindeki küçük oka tıklayın:** aynı türden diğerlerinin çekmecesi açılır. Savaşta da açılır ve kapanır.
-- **Shift + sürükleyin:** aynı türden iki buton yer değiştirir. Sıra sizindir, bıraktığınız gibi kalır.
+- **Shift + sürükleyin:** aynı türden iki buton yer değiştirir. Sıra bıraktığınız gibi kalır; yalnızca çekmeceye yeni gelen daha iyi bir eşya zayıf olanların önüne geçer.
 - **Eklemek için** eşyayı, büyüyü ya da bineği dock'a sürükleyin. **Çıkarmak için** Shift + sağ tıklayın.
 
 Bekleme süreleri ve sayılar butonlarda aksiyon barlarınızdaki gibi görünür; yemek, scroll ve silah buff'larınızın kalan

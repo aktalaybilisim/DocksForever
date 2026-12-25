@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.4.3
 
 - Fixed: a better item you found went to the end of its drawer, so the dock kept showing the weaker one you had first. The best one goes on the dock now, in every drawer of items:
   - healing and mana potions by how much they restore, bandages by how much they heal, water and pet food by their level;

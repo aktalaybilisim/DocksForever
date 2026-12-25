@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Sürüm 0.4.2 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Sürüm 0.4.3 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında.** WoW Forever (1.60) ve WoW Classic Era (1.15) için.
 
@@ -42,7 +42,7 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 
 - **Ekle**: bir eşyayı, büyüyü ya da bineği dock'a sürükle ya da menüdeki Eşya ekle... satırını kullan.
 - **Çıkar**: Shift + sağ tık. `/docks unhide` çıkardıklarını geri getirir.
-- **Sırala**: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler.
+- **Sırala**: bir butonu Shift + sürükle ile kendi türünden bir başkasının üstüne bırak; yer değiştirirler. Çekmeceye yeni gelen daha iyi bir eşya zayıf olanların önüne kendiliğinden geçer.
 - **Taşı**: Alt'a basılı tutup dock'u sürükle ya da oyunun Düzen Modu'nda sürükle; orada her dock'un ve görev barının oyunun kendi kutusu var, tıklayınca Boyut ve Konumu Sıfırla çıkar. Düzen Modu'nun Snap seçeneği açıkken ekranın kenarına ya da ortasına, ızgaraya veya başka bir çerçevenin kutusuna yakın bırakılan dock, oyunun barları gibi ona hizalanır. Her karakterin dock yerleri kendine, her Düzen Modu düzeninin de. Alt + sağ tık dock'un menüsünü açar.
 - **Kilitle**: her dock'un kendi konum kilidi menüsünde.
 - **Her karaktere kendi**: her karakterin kendi ayarları, dock'ları ve çekmeceleri var; ilk kez oynadığın karakter varsayılanlarla başlar. Arayüz dili ve minimap düğmesi hepsinde aynı.
