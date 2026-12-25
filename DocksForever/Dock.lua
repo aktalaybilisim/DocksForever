@@ -1390,6 +1390,149 @@ local function corner()
 	return (v == "UP" and "BOTTOM" or "TOP"), (h == "RIGHT" and "LEFT" or "RIGHT")
 end
 
+-- ---------------------------------------------------------------------------------------------
+-- A poison, a bleeding or a disease on you, and what First Aid makes against it (ns.CURES). Out of a fight it comes on the
+-- bandage slot by itself (Dock.relayout). In a fight no slot may change, and WoW Forever tells no addon what is on you: the
+-- slot keeps its bandage, and a button for the Anti-Venom waits next to the dock beside it, with nothing drawn on it. While
+-- you are poisoned the game itself shows our picture over it: its aura container, which takes a kind (it has none for a
+-- bleeding; tourniquets and poultices cannot be used in a fight anyway). Nobody may touch such a picture then: it is made
+-- and filled before.
+do
+	local KIND = { Poison = "poison", Disease = "disease" } -- (the game's words, in every language)
+	local button, veil, face -- the secure button, the frame over it, the picture in that
+	local boxed = false      -- the game shows and hides the picture (its aura container)
+	local fighting = false
+
+	local function debuff(i)
+		if C_UnitAuras and C_UnitAuras.GetAuraDataByIndex then
+			local a = C_UnitAuras.GetAuraDataByIndex("player", i, "HARMFUL")
+			if secret(a) then return true end
+			if type(a) ~= "table" then return false end
+			return true, a.dispelName, a.spellId
+		elseif UnitDebuff then
+			local name, _, _, word, _, _, _, _, _, id = UnitDebuff("player", i)
+			return secret(name) or name ~= nil, word, id
+		end
+		return false
+	end
+	-- [kind] = true for what is on you; nil: the game does not tell now
+	function Dock.ails()
+		if aurasHidden() then return nil end
+		local out = {}
+		for i = 1, 60 do
+			local ok, is, word, id = pcall(debuff, i)
+			if not ok then return nil end
+			if not is then break end
+			if not secret(id) and id ~= nil and ns.BLEEDS[id] then out.bleed = true end
+			if not secret(word) and word ~= nil and KIND[word] then out[KIND[word]] = true end
+		end
+		return out
+	end
+
+	-- The item that belongs on the bandage slot now; nil: none.
+	function Dock.cureNow()
+		if fighting or not (db and db.showBandage) then return nil end
+		local any = false
+		for id in pairs(ns.CURE_OF) do any = any or ns.bag[id] ~= nil end
+		if not any then return nil end
+		local ails = Dock.ails()
+		if not ails then return Dock.cureShown end -- (hidden: as it was)
+		for _, kind in ipairs(ns.CURE_KINDS) do
+			local id = ails[kind] and Core.cureFor(kind)
+			if id then return id end
+		end
+	end
+
+	local function build()
+		button = CreateFrame("Button", "DocksForeverCure", G.bandage.main, "SecureActionButtonTemplate")
+		button:RegisterForClicks("LeftButtonUp", "LeftButtonDown")
+		button:SetSize(SIZE, SIZE)
+		button:Hide()
+		veil = CreateFrame("Frame", nil, UIParent)
+		veil:SetSize(SIZE, SIZE)
+		veil:SetPoint("CENTER", button, "CENTER", 0, 0)
+		veil:SetFrameStrata(STRATA)
+		veil:SetFrameLevel((dock:GetFrameLevel() or 1) + 1) -- (under an open drawer)
+		veil:EnableMouse(false)
+		veil:SetAlpha(0) -- (never hidden: the game keeps its container up to date)
+		local function picture(parent)
+			face = makeButton(nil, parent)
+			painted[#painted] = nil -- (painted by us: the game may refuse it)
+			face:ClearAllPoints()
+			face:SetPoint("CENTER", parent, "CENTER", 0, 0)
+			face:EnableMouse(false)
+		end
+		boxed = pcall(function()
+			local load = C_AddOns and C_AddOns.LoadAddOn
+			if load then pcall(load, "Blizzard_AuraContainer") end
+			local box = CreateFrame("AuraContainer", nil, veil, "CustomAuraContainerTemplate")
+			box:SetAllPoints(veil)
+			box:SetUnit("player")
+			box:AddAuraSlot("poison", "HARMFUL", { candidateFilters = { includeDispelTypes = { Poison = true } }, initializeFrame = function(f)
+				f:SetAllPoints(veil)
+				f:EnableMouse(false)
+				picture(f)
+			end })
+		end) and face ~= nil
+		if not face then picture(veil) end
+		button.veil, button.face = veil, face
+	end
+
+	-- The picture: any time, in a fight too.
+	function Dock.cureFace()
+		if not button then return end
+		local on = fighting and button:IsVisible() and Core.count(button.item) > 0
+		if on and not boxed then
+			local ails = Dock.ails()
+			on = ails ~= nil and ails.poison == true
+		end
+		veil:SetAlpha(on and 1 or 0)
+		if on then pcall(refreshButton, face) end
+	end
+
+	-- The last moment a button may change.
+	function Dock.fightStarts()
+		if not dock or InCombatLockdown() then return end
+		fighting = true
+		local main = G.bandage.main
+		local id = db.showBandage and main:IsShown() and Core.cureFor("poison")
+		if id and not button then build() end
+		-- (WoW Forever without its container: nothing could show it, an Anti-Venom on the slot stays there)
+		if id and not boxed and select(4, GetBuildInfo()) >= 16000 then id = nil end
+		if Dock.cureShown and (id or ns.CURE_OF[Dock.cureShown] ~= "poison") then Dock.relayout() end -- the slot gets its bandage back
+		if not id then return end
+		local D = main.dockAt or dock
+		local side = D.away or away
+		local x, y = 0, 0
+		local mx, my = main:GetCenter()
+		local dx, dy = D:GetCenter()
+		if type(mx) == "number" and type(dx) == "number" then x, y = mx - dx, my - dy end
+		button:ClearAllPoints()
+		if vertical(side) then
+			button:SetPoint(OPPOSITE[side] == "DOWN" and "BOTTOM" or "TOP", D, side == "UP" and "TOP" or "BOTTOM", x, side == "UP" and 14 or -14)
+		else
+			button:SetPoint(OPPOSITE[side], D, side, side == "RIGHT" and 14 or -14, y)
+		end
+		button.item = id
+		button:SetAttribute("type1", "item")
+		button:SetAttribute("item1", "item:" .. id)
+		button:SetAttribute("unit1", "player")
+		button:Show()
+		veil:SetScale((D:GetEffectiveScale() or 1) / (UIParent:GetEffectiveScale() or 1))
+		face.entry = { item = id, cure = "poison" }
+		face.glows = function() return true end
+		pcall(paintButton, face)
+		pcall(refreshButton, face)
+		Dock.cureFace()
+	end
+	function Dock.fightOver()
+		fighting = false
+		if not button then return end
+		if not InCombatLockdown() then button:Hide() end
+		veil:SetAlpha(0)
+	end
+end
+
 -- From a slot's edge to the dock's edge, on the side popups open: past the other lines of buttons on that side.
 -- Line 0 is the top row (the left column when vertical).
 local function edgeGap(slot)
@@ -1997,7 +2140,7 @@ local function drawerTip(b, g)
 		tipLine(L("Sağ el: ", "Main hand: ") .. (mh and Parser.fmtTime(mh) or L("yok", "none")), mh and 0.4 or 1, mh and 1 or 0.6, mh and 0.4 or 0.2)
 		tipLine(L("Sol el: ", "Off hand: ") .. (oh and Parser.fmtTime(oh) or L("yok", "none")), oh and 0.4 or 1, oh and 1 or 0.6, oh and 0.4 or 0.2)
 	elseif g.key == "bandage" then
-		tipLine(L("Bandaj: ", "Bandages: ") .. total(g))
+		tipLine(L("Bandaj, panzehir, turnike: ", "Bandages, Anti-Venoms, tourniquets: ") .. total(g))
 	elseif g.key == "prof" then
 		tipLine(L("Bildiğin meslek: ", "Professions you know: ") .. total(g))
 	elseif g.key == "spell" then
@@ -2202,6 +2345,11 @@ local function itemHints(b, g, e)
 		local id = b.kind == "main" and b.extraItem and b.extraItem()
 		if id and not (e and e.item == id) then tipLine((Core.itemInfo(id) or "?") .. ": " .. Core.count(id), 0.8, 0.6, 1) end
 	elseif key == "bandage" then
+		if e and e.cure then
+			tipLine(e.cure == "poison" and L("Zehirlendin: bu onu kaldırır", "You are poisoned: this takes it off")
+				or e.cure == "bleed" and L("Kanaman var: bu onu durdurur", "You are bleeding: this stops it")
+				or L("Hastalık kaptın: bu onu kaldırır", "You have a disease: this takes it off"), 1, 0.82, 0)
+		end
 		tipLine(L("Sol tık: kendine · Sağ tık: hedefine", "Left click: yourself · Right click: your target"))
 	elseif key == "prof" then
 		tipLine(L("Sol tık: meslek penceresini aç (ya da kullan)", "Left click: open its window (or use it)"))
@@ -2897,8 +3045,9 @@ end
 -- new one goes at the end. Only Shift + drag changes it. (Items not in the bags keep their places for when they come
 -- back; the oldest of them go once the list is long.) Food: a new one goes before the first food that is worse for
 -- your class (Core.foodRank), so the best one is on the dock. Mana: a mage's gems always before the potions.
+function Dock.bandageRank(id) return ns.CURE_OF[id] and 0 or 1 end -- (a new bandage comes before the Anti-Venoms)
 local function fixedOrder(key, list)
-	local rankOf = key == "food" and Core.foodRank or nil
+	local rankOf = key == "food" and Core.foodRank or key == "bandage" and Dock.bandageRank or nil
 	local firstOf = key == "mana" and Core.isManaGem or nil
 	key = Dock.orderKey(key)
 	local saved = db.order[key]
@@ -3311,8 +3460,22 @@ function Dock.relayout()
 	-- the heal drawer: a warlock's Create Healthstone waits in it while no healthstone is in the bags
 	local cStone = Core.bestConjure(ns.HEALTHSTONE.spells)
 	drawer(G.heal, db.showHeal, Core.healPotions(), nil, (cStone and not Core.haveAny(ns.HEALTHSTONE.items)) and { cStone } or nil)
-	-- bandages: left click on you, right click on your target
-	drawer(G.bandage, db.showBandage, Core.bandages(), SCROLL_UNITS)
+	-- bandages: left click on you, right click on your target. While you have a poison, a bleeding or a disease on you, what
+	-- takes it off is on the slot, glowing (for now: your order stays).
+	do
+		local g, entries = G.bandage, db.showBandage and items(fixedOrder("bandage", Core.bandages())) or {}
+		Dock.cureShown = Dock.cureNow()
+		for i, e in ipairs(entries) do
+			if e.item == Dock.cureShown then
+				e.cure = ns.CURE_OF[e.item]
+				table.insert(entries, 1, table.remove(entries, i))
+				break
+			end
+		end
+		assign(g.main, entries[1], SCROLL_UNITS)
+		g.current = without(entries, entries[1])
+		fillColumn(g, g.current, SCROLL_UNITS)
+	end
 	-- the mana drawer: a mage's gems first (one that comes goes on top), then potions. The gem of your best Conjure Mana
 	-- spell, while it is not in the bags: after them, faded, a click makes it (on the dock when there is no potion either).
 	do
@@ -3631,6 +3794,7 @@ function Dock.update()
 	for _, b in ipairs(shown) do
 		if not Dock.unseen(b) then refreshButton(b) end
 	end
+	Dock.cureFace()
 end
 
 -- For the events: several of them come in one frame (a cast: cooldowns, a buff, the bags), the buttons are refreshed
@@ -3649,7 +3813,7 @@ function Dock.onAura()
 	readBuffs()
 	if dock and not InCombatLockdown() then
 		updateNext()
-		if Dock.upkeepChanged() then
+		if Dock.upkeepChanged() or Dock.cureNow() ~= Dock.cureShown then
 			Dock.relayout()
 			return
 		end
@@ -3668,6 +3832,7 @@ function Dock.upkeepChanged()
 end
 
 function Dock.afterCombat()
+	Dock.fightOver()
 	for _, g in pairs(G) do
 		if g.pop.closeAfterCombat then g.pop:Hide() end
 	end
@@ -5854,6 +6019,7 @@ function Dock.build(savedDb)
 		b.extraItem = function() return Dock.classCount end
 	end
 	G.guard.main.glows = function(e) return e ~= nil and e.upkeep == true end -- a buff of yours is missing
+	G.bandage.main.glows = function(e) return e ~= nil and e.cure ~= nil end -- what it takes off is on you
 	G.water.main.buffLeft = function() return drinkLeft() end
 	G.water.main.glows, G.water.main.liveGlow = manaLow, true
 	G.petfood.main.glows, G.petfood.main.liveGlow = petUnhappy, true

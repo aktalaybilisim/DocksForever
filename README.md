@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Version 0.4.1 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Version 0.4.2 · WoW Forever (1.60.1) & Classic Era (1.15.9) · [Türkçe README](README.tr.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Your consumables, trinkets, spells and mounts on docks in WoW Forever's own look, each one click away.** For WoW Forever (1.60) and WoW Classic Era (1.15).
 
@@ -19,7 +19,7 @@ Docks Forever reads your bags, your spellbook and your mounts and lays out what 
 - **Class items**: your class's own items in a drawer. A warlock's Soulstone, Spellstone and Firestone, with the Soul Shard count on the slot; with none of a stone in your bags, its create spell waits faded in the drawer (a click makes it), and Ctrl + click on a stone makes a new one. Healthstones stay in the heal drawer the same way (Create Healthstone while you have none, Ctrl + click there makes one). The other classes' reagents (Ankh, Arcane Powder and runes, candles, seeds, symbols) with their counts.
 - **Pet food** (hunters): a click feeds your pet; food it refuses leaves the drawer.
 - **Poisons and weapon buffs**: poisons for rogues, sharpening stones, weightstones and oils for everyone. A click puts it straight on your weapon; with a weapon in each hand, a left click on the off hand and a right click on the main hand.
-- **Bandages and explosives**: a bandage goes on you with a left click, on your target with a right click; its slot sits next to the heal slot.
+- **Bandages and explosives**: a bandage goes on you with a left click, on your target with a right click; its slot sits next to the heal slot. First Aid's Anti-Venoms, tourniquets and poultices are in the same drawer: while you are poisoned, bleeding or have a disease, the one that helps comes onto the slot by itself and glows (in a fight the Anti-Venom shows beside it).
 - **Mounts and companion pets**: your chosen mount on the dock, the others in its drawer. Drag mounts in from the spellbook or your bags. Only the mounts your riding skill lets you ride show; with no riding skill the mount slot stays off (class mounts need none).
 - **Action bars that keep up**: learn a new rank and the spell you keep at its highest rank on your action bars moves up to it (a lower rank you chose stays); the food, water, healing potion and mana potion on your bars become the best one in your bags, when it is better than yours or when yours ran out. A healthstone stays a healthstone, a mana gem a gem. Out of combat; each one can be turned off in Settings > General.
 - **Spell ranks on your action bars**: hold Alt over a spell on an action bar and turn the mouse wheel: down puts a lower rank of it there (a cheaper Frostbolt when mana runs low, rank 1 to stack a slow), up a higher one. Every class, out of combat; Alt + wheel stays yours everywhere else. A lower rank you drag onto a dock casts that rank; the dock's spell tooltips show the rank at the top right, like the action bars.

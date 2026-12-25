@@ -2,7 +2,7 @@
 
 # Docks Forever
 
-Sürüm 0.4.1 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
+Sürüm 0.4.2 · WoW Forever (1.60.1) ve Classic Era (1.15.9) · [English README](README.md) · [CurseForge](https://www.curseforge.com/wow/addons/docks-forever)
 
 **Tüketilebilirlerin, trinket'lerin, büyülerin ve bineklerin WoW Forever'ın kendi görünümündeki dock'larda, hepsi tek tık uzağında.** WoW Forever (1.60) ve WoW Classic Era (1.15) için.
 
@@ -19,7 +19,7 @@ Docks Forever çantanı, büyü kitabını ve bineklerini okur, kullandıkların
 - **Sınıf eşyaları**: sınıfının kendi eşyaları bir çekmecede. Warlock'un Soulstone, Spellstone ve Firestone'u, yuvada Soul Shard sayısı; bir taş çantanda yoksa yaratma büyüsü çekmecede soluk bekler (tıklayınca yaratır), bir taşa Ctrl + tık yenisini yaratır. Healthstone'lar aynı şekilde heal çekmecesinde (yoksa Create Healthstone, orada Ctrl + tık yenisini yaratır). Diğer sınıfların reagent'ları (Ankh, Arcane Powder ve rune'lar, mumlar, tohumlar, semboller) sayılarıyla.
 - **Pet yemeği (hunter)**: bir tık petini besler; petin yemediği yemek çekmeceden çıkar.
 - **Zehir ve silah buff'ları**: rogue için zehirler, herkes için bileği taşları, ağırlık taşları ve yağlar. Tık doğrudan silahına sürer; iki elinde silah varsa sol tık sol el silahına, sağ tık sağ el silahına.
-- **Bandajlar ve patlayıcılar**: bandaj sol tıkla sana, sağ tıkla hedefine sarılır; yuvası heal yuvasının yanında durur.
+- **Bandajlar ve patlayıcılar**: bandaj sol tıkla sana, sağ tıkla hedefine sarılır; yuvası heal yuvasının yanında durur. First Aid'in Anti-Venom'ları, turnikeleri ve lapaları da aynı çekmecede: zehirlendiğinde, kanaman ya da hastalığın olduğunda işe yarayanı kendiliğinden yuvaya gelir ve parlar (savaşta Anti-Venom yanında görünür).
 - **Binekler ve süs petleri**: seçtiğin binek dock'ta, diğerleri çekmecesinde. Binekleri büyü kitabından ya da çantadan sürükleyip ekle. Yalnızca riding yeteneğinin yettiği binekler görünür; riding yeteneğin yoksa binek yuvası kapalı kalır (sınıf bineklerine gerekmez).
 - **Kendini güncelleyen action bar'lar**: yeni bir rütbe öğrenince action bar'da en yüksek rütbesiyle duran büyü ona geçer (seçtiğin alt rütbe yerinde kalır); bar'daki yemek, su, heal pot ve mana pot çantandaki en iyisiyle değişir: seninkinden iyiyse ya da seninki bittiyse. Healthstone healthstone, mana taşı mana taşı olarak kalır. Savaş dışında; her biri Ayarlar > Genel'den kapatılabilir.
 - **Action bar'da büyü rütbesi**: action bar'daki bir büyünün üzerinde Alt'a basılı tutup fare tekerleğini çevir: aşağı alt rütbesini koyar (mana azalınca daha ucuz Frostbolt, yavaşlatmayı yığmak için rank 1), yukarı üst rütbesini. Bütün sınıflar, savaş dışında; başka her yerde Alt + tekerlek senin. Dock'a sürüklediğin alt rütbe o rütbeyi yapar; dock'taki büyülerin ipucunda rütbe, action bar'daki gibi sağ üstte yazar.

@@ -175,6 +175,9 @@ local ITEMS = {
 	[8928] = { name = "Instant Poison VI", q = 1, loc = "", spell = 11340, spellName = "Instant Poison VI", tip = "Use: Coats a weapon with poison that lasts for 30 minutes." },
 	[8927] = { name = "Instant Poison V", q = 1, loc = "", spell = 11339, spellName = "Instant Poison V", tip = "Use: Coats a weapon with poison that lasts for 30 minutes." },
 	[14530] = { name = "Heavy Runecloth Bandage", q = 1, loc = "", spell = 18610, spellName = "First Aid", tip = "Use: Heals 2000 damage over 8 sec." },
+	[6452] = { name = "Anti-Venom", q = 1, loc = "", spell = 7932, spellName = "Anti-Venom", tip = "Use: Target is cured of poisons up to level 25." },
+	[19440] = { name = "Powerful Anti-Venom", q = 1, loc = "", spell = 23786, spellName = "Powerful Anti-Venom", tip = "Use: Target is cured of poisons up to level 65." },
+	[255721] = { name = "Leather Tourniquet", q = 1, loc = "", spell = 1259336, spellName = "Leather Tourniquet", tip = "Use: Target is cured of bleeds up to level 45. Not usable in combat." },
 	[18796] = { name = "Horn of the Swift Brown Wolf", q = 4, loc = "", spell = 23250, spellName = "Swift Brown Wolf", class = 15, sub = 5,
 		tip = "Use: Summons and dismisses a rideable Swift Brown Wolf." },
 	[1132] = { name = "Horn of the Timber Wolf", q = 3, loc = "", spell = 580, spellName = "Timber Wolf", tip = "Use: Summons and dismisses a rideable Timber Wolf." },
@@ -464,8 +467,13 @@ GetCurrentBindingSet = function() return 2 end
 IsControlKeyDown = function() return ctrl end
 StaticPopup_Show = function(which, text, _, data) shownPopup = { which = which, text = text, data = data } end
 -- auras: refused like WoW Forever does in combat ("Auras cannot be accessed when secret while tainted")
-C_UnitAuras = { GetAuraDataByIndex = function(_, i)
+debuffs = {} -- on you: { name, id, kind }
+C_UnitAuras = { GetAuraDataByIndex = function(_, i, filter)
 	if secretAuras then error("GetAuraDataByIndex(): Auras cannot be accessed when secret while tainted by 'DocksForever'") end
+	if filter == "HARMFUL" then
+		local d = debuffs[i]
+		return d and { name = d.name, spellId = d.id, dispelName = d.kind } or nil
+	end
 	local a = auras[i]
 	if a then return { name = a.name, expirationTime = a.exp, spellId = a.id, icon = a.icon } end
 end }
@@ -1119,6 +1127,80 @@ do
 	local after
 	for k, key in ipairs(ns.Dock.SHELVES) do if key == "heal" then after = ns.Dock.SHELVES[k + 1] end end
 	expect(after == "bandage", "the bandage slot comes right after the heal slot")
+end
+
+print("-- First Aid against a poison and a bleeding: in the bandage drawer, on its slot while you have one")
+do
+	local main, g, real = DocksForeverBandageMain, DocksForeverBandageMain.group, bags[4]
+	bags[4] = { { id = 255721, n = 2 }, { id = 6452, n = 3 }, { id = 19440, n = 1 } }
+	local function bagsChanged() fire("BAG_UPDATE", 4) fire("BAG_UPDATE_DELAYED") runTimers() end
+	local function ail(...) debuffs = { ... } fire("UNIT_AURA", "player") runTimers() end
+	local function fight(on)
+		if on then fire("PLAYER_REGEN_DISABLED") combat, secretAuras = true, true
+		else combat, secretAuras = false, false fire("PLAYER_REGEN_ENABLED") end
+		runTimers()
+	end
+	local POISON, BLEED = { name = "Poison", id = 744, kind = "Poison" }, { name = "Rend", id = 772 }
+	bagsChanged()
+	local function drawerHas(id) for _, e in ipairs(g.current) do if e.item == id then return true end end return false end
+	expect(attr(main, "item1") == "item:14530" and drawerHas(255721) and drawerHas(6452) and drawerHas(19440) and not main.glowOn,
+		"nothing on you: a bandage on the slot, the others in its drawer")
+	expect(ns.Core.inDrawer(6452) and not table.concat(ns.Core.foods(), " "):find("6452"), "not among the frequent items")
+	ail({ name = "Weakened Soul", id = 6788 })
+	expect(attr(main, "item1") == "item:14530", "another debuff: no change")
+	ail(POISON)
+	expect(attr(main, "item1") == "item:19440" and attr(main, "unit1") == "player" and main.glowOn and drawerHas(14530), "poisoned: the best Anti-Venom on the slot, glowing")
+	ail(BLEED)
+	expect(attr(main, "item1") == "item:255721" and main.glowOn, "bleeding: the tourniquet")
+	ail()
+	expect(attr(main, "item1") == "item:14530" and not main.glowOn, "gone: the bandage is back")
+	-- a fight on WoW Forever: the game's aura container shows the picture
+	local make, slots = CreateFrame, {}
+	CreateFrame = function(kind, ...)
+		local f = make(kind, ...)
+		if kind == "AuraContainer" then
+			f.AddAuraSlot = function(_, key, filter, how)
+				slots[#slots + 1] = { key = key, filter = filter, only = how.candidateFilters.includeDispelTypes }
+				how.initializeFrame(make("Frame"))
+			end
+		end
+		return f
+	end
+	ail(BLEED)
+	fight(true)
+	local b = DocksForeverCure
+	expect(attr(main, "item1") == "item:14530", "a fight begins: a tourniquet cannot be used in it, the bandage is back")
+	expect(b:IsShown() and attr(b, "item1") == "item:19440" and attr(b, "unit1") == "player" and b.veil._alpha == 1
+		and #slots == 1 and slots[1].filter == "HARMFUL" and slots[1].only.Poison, "the Anti-Venom waits beside it, the game shows its picture")
+	expect(b.face.icon._tex == "Interface\\Icons\\Item19440" and b._pt[5] ~= 0, "with its icon, off the dock")
+	bags[4][3] = nil
+	bagsChanged()
+	expect(b.veil._alpha == 0, "the last one used: no picture")
+	bags[4][3] = { id = 19440, n = 1 }
+	bagsChanged()
+	debuffs = { POISON }
+	fight(false)
+	expect(not b:IsShown() and b.veil._alpha == 0 and attr(main, "item1") == "item:19440", "the fight is over and you are still poisoned: on the slot")
+	fight(true)
+	expect(attr(main, "item1") == "item:14530" and b:IsShown(), "the next fight: beside the bandage again")
+	debuffs = {}
+	fight(false)
+	CreateFrame = make
+	-- switched off, or none in the bags
+	db.showBandage = false
+	relay() runTimers()
+	fight(true)
+	expect(not b:IsShown(), "the bandage drawer is off: no button in a fight")
+	fight(false)
+	db.showBandage = true
+	bags[4] = real
+	bagsChanged()
+	relay() runTimers()
+	ail(POISON)
+	expect(attr(main, "item1") == "item:14530" and not main.glowOn, "nothing against it in the bags: the bandage")
+	ail()
+	db.order.bandage = nil
+	ns.Dock.relayout()
 end
 
 print("-- potions and explosives")

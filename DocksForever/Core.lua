@@ -1004,7 +1004,7 @@ end
 -- In a drawer (so not among the frequent items and not offered in the add menu).
 function Core.inDrawer(id)
 	return (db.showQuest and Core.isQuestItem(id)) or (db.showFood and Core.isBuffFood(id)) or (db.showWeapon and Core.isWeaponBuff(id))
-		or (db.showBandage and Core.isBandage(id)) or (db.showMounts and Core.isMountItem(id))
+		or (db.showBandage and (Core.isBandage(id) or ns.CURE_OF[id])) or (db.showMounts and Core.isMountItem(id))
 		or (db.showCompanions and Core.isCompanionItem(id))
 		or (db.showHeal and Core.isHealPotion(id)) or (db.showMana and Core.usesMana() and Core.isManaPotion(id))
 		or (db.showBombs and Core.isExplosive(id))
@@ -1035,8 +1035,17 @@ end
 -- The food drawer: every buff food in the bags, most used first.
 function Core.foods() return bagList(Core.isBuffFood, ns.MAX_DRAWER) end
 
--- The bandage drawer.
-function Core.bandages() return bagList(Core.isBandage, ns.MAX_BANDAGES) end
+-- The bandage drawer: bandages, and what First Aid makes against a poison, a bleeding and a disease.
+function Core.bandages()
+	return bagList(function(id) return Core.isBandage(id) or ns.CURE_OF[id] ~= nil end, ns.MAX_BANDAGES)
+end
+
+-- The best one in your bags for a kind (ns.CURE_KINDS) that you can use (your level, your First Aid); nil: none.
+function Core.cureFor(kind)
+	for _, id in ipairs(ns.CURES[kind]) do
+		if ns.bag[id] and Core.count(id) > 0 and not Core.tooHigh(id) and not Core.redRequirement(id) then return id end
+	end
+end
 
 -- The quest item bar: the quest items you use, most used first.
 function Core.questItems() return bagList(Core.isQuestItem, ns.MAX_DRAWER) end
@@ -2318,7 +2327,10 @@ local function start()
 		ns.Dock.noteWorn()
 		Core.askAgain()
 	end)
-	on("PLAYER_REGEN_DISABLED", ns.Dock.updateSoon)
+	on("PLAYER_REGEN_DISABLED", function()
+		ns.Dock.fightStarts()
+		ns.Dock.updateSoon()
+	end)
 	on("PLAYER_REGEN_ENABLED", function()
 		Core.applyPending()
 		ns.Dock.afterCombat()

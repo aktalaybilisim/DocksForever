@@ -1,6 +1,6 @@
 local ADDON, ns = ...
 
-ns.VERSION = "0.4.1"
+ns.VERSION = "0.4.2"
 ns.LOGO = "Interface\\AddOns\\DocksForever\\Media\\Logo" -- the emblem (tools/make_logo.py)
 
 -- The game's fonts have no ş, ğ, ı, Ş, Ğ, İ: they show as boxes. Every text the addon shows goes through ns.T, which
@@ -135,7 +135,31 @@ ns.MAX_FAVS = 12
 ns.MAX_SCROLLS = 8
 ns.COMPREHEND_SCROLL = 1296017 -- WoW Forever, mages: Comprehend Scroll (reads an undeciphered scroll); on the scroll slot
 ns.MAX_DRAWER = 12 -- buttons in a drawer (food, weapon, spells, mounts)
-ns.MAX_BANDAGES = 6
+ns.MAX_BANDAGES = 12 -- (what First Aid makes against a poison, a bleeding and a disease is among them)
+
+-- What First Aid makes to take something off you, the best first. In the bandage drawer; on its slot while you have one on
+-- you. Classic Era has only three of the Anti-Venoms. In a fight only the Anti-Venoms can be used.
+ns.CURE_KINDS = { "poison", "bleed", "disease" }
+ns.CURES = {
+	poison = { 19440, 255715, 6453, 6452 },          -- Powerful, Potent, Strong Anti-Venom, Anti-Venom
+	bleed = { 255722, 255721, 255720 },              -- Surgical, Leather, Woolen Tourniquet
+	disease = { 255719, 255718, 255717, 255716 },    -- Powerful, Superior, Clever, Simple Poultice
+}
+ns.CURE_OF = {} -- [item ID] = the kind
+for kind, list in pairs(ns.CURES) do
+	for _, id in ipairs(list) do ns.CURE_OF[id] = kind end
+end
+-- The bleedings, by their spells: the game has no word for them as it has for a poison. From its own tables (mechanic 15).
+ns.BLEEDS = {}
+for id in ("703 772 1079 1822 1823 1824 1943 3147 4102 4244 5597 5598 6546 6547 6548 8631 8632 8633 8639 8640 8818 9007 9492 9493"
+	.. " 9752 9824 9826 9894 9896 9904 10266 11273 11274 11275 11289 11290 11572 11573 11574 11977 12054 12721 13318 13443"
+	.. " 13445 13738 14087 14118 14331 14874 14903 15583 15976 16095 16393 16403 16406 16509 17153 17504 18075 18078 18106"
+	.. " 18200 18202 19771 21949 24118 24119 24120 24192 24331 24332 27555 27556 27638 28911 28913 29915 30285 407794 412096"
+	.. " 412609 414644 417441 417448 424573 424785 430723 436332 458436 458481 458482 462724 462726 462727 462728 462729 462730"
+	.. " 468076 1213176 1213442 1231094 1231317 1231387 1231775 1232390 1233361 1235826 1235827 1236125 1245164 1250421 1252000"
+	.. " 1263129 1265038 1265039 1265040 1265041 1265042 1265065 1265066 1265067 1265068 1265069 1265883 1271514 1272982"
+	.. " 1285903 1287976 1288524 1289140 1289141 1289250 1292029 1293682 1294426 1299332 1299739 1300787 1309069 1310243"
+	.. " 1310536 1320824 1323184 1328616 1328617 1334689"):gmatch("%d+") do ns.BLEEDS[tonumber(id)] = true end
 
 -- Spells whose names the game gives in its own language: Drink (water), Food, Feed Pet.
 ns.DRINK_SPELL, ns.FOOD_SPELL, ns.FEED_PET = 430, 433, 6991

@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.2
+
+- The bandage drawer has what First Aid makes against poisons, bleedings and diseases too: Anti-Venoms, tourniquets and poultices. While you have one of those on you, the best item against it comes onto the bandage slot by itself and glows; after that the bandage is back.
+- In a fight an Anti-Venom shows next to the dock, beside the bandage, while you are poisoned: a click uses it. Tourniquets and poultices cannot be used in a fight (the game's rule), so they come after it.
+
 ## 0.4.1
 
 - The trinket you put on shows in the middle of the screen in one of the game's own frames, in the color of its quality: white, green, blue, violet or gold. Each quality has a few, and a different one comes up each time. Before, it was a plain square.

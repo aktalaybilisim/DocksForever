@@ -43,7 +43,8 @@ weapon buffs.
 ![A place for everything](https://raw.githubusercontent.com/aktalaybilisim/DocksForever/main/media/gallery/03_shelves.jpg)
 
 - **Healing and mana:** potions, healthstones and mana gems. A gem goes before the potions.
-- **Bandages:** left click for you, right click for your target.
+- **Bandages:** left click for you, right click for your target. Anti-Venoms, tourniquets and poultices are in the same
+  drawer: while you are poisoned, bleeding or have a disease, the one that helps comes up by itself.
 - **Food:** only food that gives a buff, the best for your class first. **Water** glows when your mana is below half.
 - **Spells:** your attack, your offense spells, and your shields, armors and blessings.
 - **Poisons, oils and stones:** one click puts it on your weapon. With two weapons, left click is the off hand and right
@@ -235,7 +236,8 @@ süresi de öyle.
 ### Her şeyin bir yeri var
 
 - **Can ve mana:** iksirler, healthstone'lar ve mana taşları. Mana taşı iksirlerden önce gelir.
-- **Bandajlar:** sol tık size, sağ tık hedefinize.
+- **Bandajlar:** sol tık size, sağ tık hedefinize. Anti-Venom'lar, turnikeler ve lapalar da aynı çekmecede:
+  zehirlendiğinizde, kanamanız ya da hastalığınız olduğunda işe yarayanı kendiliğinden çıkar.
 - **Yemek:** yalnızca buff veren yemekler, sınıfınıza en uygunu önde. **Su** butonu mananız yarının altına inince parlar.
 - **Büyüler:** atağınız, saldırı büyüleriniz; kalkan, zırh ve kutsamalarınız.
 - **Zehirler, yağlar ve taşlar:** bir tıkla silahınıza sürülür. İki silahınız varsa sol tık sol el, sağ tık sağ el içindir.
