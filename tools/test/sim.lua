@@ -4150,6 +4150,88 @@ do
 	scan()
 	ITEMS[3928] = nil
 
+	-- the best potion and water on the dock: a better new one goes first, your Shift + drag stays
+	do
+		local wasOrder, wasBags, wasItems, wasClass = db.order, bags[0], {}, playerClass
+		local function potion(id, name, lvl, low, high, what, made)
+			wasItems[id] = ITEMS[id] or false
+			ITEMS[id] = { name = name, q = 1, loc = "", spell = 17534, spellName = "Healing Potion", lvl = lvl,
+				tip = (made and "Conjured Item " or "") .. "Use: Restores " .. low .. " to " .. high .. " " .. (what or "health") .. "." }
+			ns.Core.itemNews(id)
+		end
+		local function drink(id, name, lvl, food)
+			wasItems[id] = ITEMS[id] or false
+			ITEMS[id] = { name = name, q = 1, loc = "", spell = food and 1131 or ITEMS[8079].spell, lvl = lvl,
+				spellName = food and "Food" or "Drink", tip = (food and "Conjured Item " or "") .. "Use: Restores 100 mana over 30 sec." }
+			ns.Core.itemNews(id)
+		end
+		local function carry(...)
+			bags[0] = {}
+			for _, id in ipairs({ ... }) do table.insert(bags[0], { id = id, n = 5 }) end
+			scan()
+		end
+		local function order(key) return table.concat(db.order[key] or {}, " ") end
+		potion(858, "Lesser Healing Potion", 3, 140, 180)
+		potion(1710, "Greater Healing Potion", 21, 455, 585)
+		potion(3928, "Superior Healing Potion", 35, 700, 900)
+		potion(11951, "Whipper Root Tuber", 45, 700, 900)
+		potion(13446, "Major Healing Potion", 45, "1,050", "1,750")
+		expect(ns.Core.restored(13446) == 1400 and ns.Core.restored(19013) == 1200 and ns.Core.restored(8932) == 0,
+			"what a potion gives back, read from its text (a food: nothing)")
+
+		db.order = {}
+		carry(3928)
+		carry(3928, 1710, 858)
+		carry(3928, 1710, 858, 11951, 13446)
+		expect(attr(DocksForeverHealMain, "item1") == "item:13446" and order("heal") == "13446 3928 11951 1710 858",
+			"a better healing potion comes: it goes on the dock, before a tuber of its level too")
+
+		shift, DocksForeverHeal4._over = true, true -- the Lesser one is dragged onto the dock (they swap)
+		DocksForeverHealMain._OnDragStart(DocksForeverHealMain)
+		DocksForeverHealMain._OnDragStop(DocksForeverHealMain)
+		shift, DocksForeverHeal4._over = false, nil
+		scan()
+		expect(attr(DocksForeverHealMain, "item1") == "item:858", "the one you dragged onto the dock is there")
+		carry(858, 3928, 1710)
+		carry(13446, 11951, 3928, 1710, 858)
+		expect(attr(DocksForeverHealMain, "item1") == "item:858", "and stays there: the others ran out and came back")
+
+		-- one that ran out and that the game has not loaded (nil) is not taken for a worse one
+		db.order = { heal = { 13446, 858 } }
+		local major = ITEMS[13446]
+		ITEMS[13446] = nil
+		ns.Core.itemNews(13446)
+		carry(858, 3928)
+		expect(order("heal") == "13446 3928 858" and attr(DocksForeverHealMain, "item1") == "item:3928",
+			"not in the bags and not loaded: it keeps its place before the new one")
+		ITEMS[13446] = major
+		ns.Core.itemNews(13446)
+		carry(858, 3928, 13446)
+		expect(attr(DocksForeverHealMain, "item1") == "item:13446", "back in the bags: on the dock")
+
+		playerClass = "MAGE"
+		potion(3827, "Mana Potion", 22, 455, 585, "mana")
+		potion(13443, "Superior Mana Potion", 41, 900, 1500, "mana")
+		potion(8007, "Mana Citrine", 48, 775, 925, "mana", true)
+		potion(8008, "Mana Ruby", 58, 1000, 1200, "mana", true)
+		drink(1645, "Moonberry Juice", 35)
+		drink(8078, "Conjured Sparkling Water", 45)
+		drink(8075, "Conjured Sourdough", 35, true)
+		drink(8076, "Conjured Sweet Roll", 45, true)
+		db.order = {}
+		carry(3827, 8007, 1645, 8075)
+		carry(3827, 8007, 1645, 8075, 13443, 8008, 8076, 8078, 8079)
+		expect(attr(DocksForeverManaMain, "item1") == "item:8008" and attr(DocksForeverMana1, "item1") == "item:8007"
+			and attr(DocksForeverMana2, "item1") == "item:13443" and attr(DocksForeverMana3, "item1") == "item:3827",
+			"mana: the better gem on the dock, then the other one, then the better potion")
+		expect(attr(DocksForeverWaterMain, "item1") == "item:8079" and order("water") == "8079 8078 1645 8076 8075",
+			"water: the best one on the dock, the conjured food after every water, the best first")
+
+		for id, was in pairs(wasItems) do ITEMS[id] = was or nil ns.Core.itemNews(id) end
+		playerClass, db.order, bags[0] = wasClass, wasOrder, wasBags
+		scan(relay)
+	end
+
 	-- an item whose Use: never says so
 	ITEMS[95004] = { name = "Odd Bijou", q = 1, loc = "", spell = 95005, spellName = "Odd", tip = "Throw it at the altar." }
 	local whole = " A bijou."
@@ -4601,6 +4683,19 @@ do
 	expect(login("enUS") == "en" and login("trTR") == "tr", "a new install: English on an English client, Turkish on a Turkish one")
 	expect(login("enUS", { lang = "tr" }) == "tr", "the one you chose (or had) stays")
 	expect(DocksForeverMinimapButton._shown and DocksForeverDB.minimap == true, "settings from before the minimap button: it shows")
+	-- the orders from before 0.4.3 (a better potion went last): dropped once, the other drawers' stay
+	local function orders(bestFirst)
+		login("enUS", { chars = {}, bestFirst = nil })
+		local key = next(DocksForeverDB.chars)
+		login("enUS", { chars = { [key] = { bestFirst = bestFirst, order = { heal = { 19013, 13446 }, bomb = { 10646, 15993 } } } } })
+		runTimers()
+		local o = DocksForeverDB.chars[key]
+		return o.bestFirst, o.order.heal and o.order.heal[1], o.order.bomb[1]
+	end
+	local done, heal, bomb = orders(nil)
+	expect(done == true and heal == 13446 and bomb == 10646, "an old heal order: the best potion first, once; the explosives' order stays")
+	done, heal = orders(true)
+	expect(done == true and heal == 19013, "at the next login the order you set since stays")
 	login("enUS", { minimap = false, chars = {} })
 	expect(not DocksForeverMinimapButton._shown and DocksForeverDB.minimap == false, "hidden, it stays hidden at the next login")
 end

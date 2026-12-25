@@ -1379,6 +1379,21 @@ function Core.waters()
 end
 function Core.healPotions() return bestFirst(Core.isHealPotion) end
 function Core.manaPotions() return bestFirst(Core.isManaPotion) end
+
+-- How good a new one is for its drawer's order (higher first; Dock's fixedOrder). A healing or mana potion: what it gives
+-- back, the middle of "1050 to 1750" (a Whipper Root Tuber needs the level of a Major Healing Potion and heals less than
+-- it). 0 while its text is not here.
+function Core.restored(id)
+	local t = Core.tipText(id) or ""
+	local function num(s) return s and tonumber((s:gsub("[,%.]", ""))) end
+	local low, high = t:match("restores (" .. NUM .. ") to (" .. NUM .. ") ")
+	low = num(low or t:match("instantly restores (" .. NUM .. ") "))
+	return low and (low + (num(high) or low)) / 2 or 0
+end
+-- The water drawer: every water before the conjured food, each by its required level.
+function Core.waterRank(id)
+	return Core.itemMinLevel(id) + (Core.isConjuredFood(id) and 0 or 1000)
+end
 function Core.explosives() return bestFirst(Core.isExplosive) end
 
 -- The pet's family ("Wolf", "Cat"...): what a pet eats depends on it.

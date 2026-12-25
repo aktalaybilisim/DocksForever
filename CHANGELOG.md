@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Fixed: a better healing potion, mana potion or water you found went to the end of its drawer, so the dock kept showing the weaker one you had first. The better one goes on the dock now: potions by how much they restore, water by its level. What you put first with Shift + drag stays until a better one than it comes that the drawer has not had before.
+- The order of these three drawers starts again once, the best first. If you had set it by hand, drag it again.
+
 ## 0.4.2
 
 - The bandage drawer has what First Aid makes against poisons, bleedings and diseases too: Anti-Venoms, tourniquets and poultices. While you have one of those on you, the best item against it comes onto the bandage slot by itself and glows; after that the bandage is back.

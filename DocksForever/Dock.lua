@@ -3043,11 +3043,13 @@ end
 
 -- A drawer's order stays as it is, so the item on the dock does not change by itself: items keep their places and a
 -- new one goes at the end. Only Shift + drag changes it. (Items not in the bags keep their places for when they come
--- back; the oldest of them go once the list is long.) Food: a new one goes before the first food that is worse for
--- your class (Core.foodRank), so the best one is on the dock. Mana: a mage's gems always before the potions.
+-- back; the oldest of them go once the list is long.) Food, healing potions, mana potions and water: a new one goes
+-- before the first one that is worse (food: for your class, Core.foodRank), so the best one is on the dock. One the game
+-- has not loaded (not in the bags) is not known to be worse. Mana: a mage's gems always before the potions.
 function Dock.bandageRank(id) return ns.CURE_OF[id] and 0 or 1 end -- (a new bandage comes before the Anti-Venoms)
 local function fixedOrder(key, list)
-	local rankOf = key == "food" and Core.foodRank or key == "bandage" and Dock.bandageRank or nil
+	local rankOf = ({ food = Core.foodRank, bandage = Dock.bandageRank, heal = Core.restored, mana = Core.restored,
+		water = Core.waterRank })[key]
 	local firstOf = key == "mana" and Core.isManaGem or nil
 	key = Dock.orderKey(key)
 	local saved = db.order[key]
@@ -3064,7 +3066,7 @@ local function fixedOrder(key, list)
 			if rankOf then
 				local r = rankOf(id)
 				for i, s in ipairs(saved) do
-					if rankOf(s) < r then at = i break end
+					if Core.itemInfo(s) and rankOf(s) < r then at = i break end
 				end
 			end
 			table.insert(saved, at, id)
@@ -5900,6 +5902,10 @@ end
 function Dock.build(savedDb)
 	db, Core = savedDb, ns.Core
 	Dock.convertPlaces()
+	if not db.bestFirst then -- once: until 0.4.2 a better potion or water went last; these orders start again, the best first
+		db.order.heal, db.order.mana, db.order.water = nil, nil, nil
+		db.bestFirst = true
+	end
 	Dock.noteWorn()
 	if db.questScale == nil then db.questScale = db.scale or 1 end -- the quest bar's own size: the main dock's at first
 	dock = Dock.makeDock(1)
