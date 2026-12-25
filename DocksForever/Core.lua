@@ -594,7 +594,8 @@ Core.isBuffFood = remembered(function(id)
 end)
 
 -- How good a buff food is for your class (higher first; 0: nothing your class wants, or the text is not here yet): its
--- best stat for the class (ns.FOOD_WEIGHTS) first, then the sum of all of them (Stamina and Spirit beats Spirit alone).
+-- best stat for the class (ns.FOOD_WEIGHTS) first, then the sum of all of them (Stamina and Spirit beats Spirit alone),
+-- then how much it gives (12 Stamina beats 4).
 -- Read from its Use: line on, not from the name or a quest line above it.
 function Core.foodRank(id, class)
 	local weights = ns.FOOD_WEIGHTS[class or Core.playerClass() or ""]
@@ -614,7 +615,8 @@ function Core.foodRank(id, class)
 			end
 		end
 	end
-	return best * 100 + sum
+	local gives = tonumber(t:match("gain (%d+)") or t:match(" by (%d+)") or t:match(" by up to (%d+)")) or 0
+	return best * 100 + sum + (best > 0 and math.min(gives, 999) / 1000 or 0)
 end
 
 -- Numbers in tooltips ("1050", "1,050").
@@ -940,8 +942,10 @@ function Core.itemMinLevel(id)
 	return ok and type(minLevel) == "number" and minLevel or 0
 end
 
--- An item of a higher level than yours: the game refuses it.
+-- An item of a higher level than yours, or a bandage or an explosive that asks for more First Aid or Engineering than you
+-- have: the game refuses it.
 function Core.tooHigh(id)
+	if (Core.isBandage(id) or Core.isExplosive(id)) and Core.redRequirement(id) then return true end
 	local level = UnitLevel and UnitLevel("player")
 	if secret(level) or type(level) ~= "number" or level <= 0 then return false end
 	return Core.itemMinLevel(id) > level
@@ -1394,6 +1398,46 @@ end
 function Core.waterRank(id)
 	return Core.itemMinLevel(id) + (Core.isConjuredFood(id) and 0 or 1000)
 end
+-- The bandage drawer: a bandage by what it heals, the biggest number of its Use: line ("Heals 378 damage over 7 sec.", so in
+-- every language); every one before the Anti-Venoms. nil while its text is not here: it is a bandage by its spell already.
+function Core.bandageRank(id)
+	if ns.CURE_OF[id] then return 0 end
+	local t, heals = Core.tipText(id) or "", 0
+	local use = t:find(USE_WORD, 1, true)
+	for n in (use and t:match("[^\n]*", use) or ""):gmatch("%d[%d,%.]*") do
+		heals = math.max(heals, tonumber((n:gsub("[,%.]", ""))) or 0)
+	end
+	if heals == 0 and not tipCache[id] then return nil end
+	return 1 + heals
+end
+-- An explosive: by its damage, the middle of "300 to 500". One that hurts you too (a Goblin Sapper Charge) after them all:
+-- it does not come onto the dock by itself.
+function Core.explosiveRank(id)
+	local t = Core.tipText(id) or ""
+	if t:find("damage to you", 1, true) then return 0 end
+	local low, high = t:match("(" .. NUM .. ") to (" .. NUM .. ") %a* ?damage")
+	low, high = tonumber(((low or ""):gsub("[,%.]", ""))), tonumber(((high or ""):gsub("[,%.]", "")))
+	return 1 + ((low or 0) + (high or 0)) / 2
+end
+-- A poison, an oil or a stone: by its level, then its rank, among those of its kind.
+function Core.weaponRank(id)
+	local name = Core.itemInfo(id)
+	local _, rank = Parser.rankFamily(name)
+	return Core.itemMinLevel(id) * 100 + (rank or 0), Parser.weaponKind(name)
+end
+-- An item of your class: a stone by its place among the ranks its create spell makes; any other is a kind of its own.
+function Core.classRank(id)
+	for _, m in ipairs((ns.CLASS_ITEMS[Core.playerClass() or ""] or {}).make or {}) do
+		for rank, x in ipairs(m.items) do
+			if x == id then return rank, m end
+		end
+	end
+	return 0, id
+end
+-- [drawer] = how good an item is there: higher first; nil: not known yet. A second value: its kind, it is compared with
+-- the ones of that kind only (an Instant Poison is no better than a Crippling one). Dock's fixedOrder.
+Core.RANKS = { food = Core.foodRank, heal = Core.restored, mana = Core.restored, water = Core.waterRank, bandage = Core.bandageRank,
+	bomb = Core.explosiveRank, petfood = Core.itemMinLevel, weapon = Core.weaponRank, class = Core.classRank }
 function Core.explosives() return bestFirst(Core.isExplosive) end
 
 -- The pet's family ("Wolf", "Cat"...): what a pet eats depends on it.

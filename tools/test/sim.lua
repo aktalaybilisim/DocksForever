@@ -4227,6 +4227,106 @@ do
 		expect(attr(DocksForeverWaterMain, "item1") == "item:8079" and order("water") == "8079 8078 1645 8076 8075",
 			"water: the best one on the dock, the conjured food after every water, the best first")
 
+		-- the bandages the same way, by what they heal
+		local function bandage(id, name, heals, more)
+			wasItems[id] = ITEMS[id] or false
+			ITEMS[id] = { name = name, q = 1, loc = "", spell = 18610, spellName = "First Aid", tip = "Use: Heals " .. heals .. " damage over 7 sec." }
+			for k, v in pairs(more or {}) do ITEMS[id][k] = v end
+			ns.Core.itemNews(id)
+		end
+		local slot = DocksForeverBandageMain
+		bandage(1251, "Linen Bandage", 77)
+		bandage(3530, "Wool Bandage", 203)
+		bandage(3531, "Heavy Wool Bandage", 378)
+		bandage(8545, "Heavy Mageweave Bandage", "1,104")
+		expect(ns.Core.bandageRank(3531) == 379 and ns.Core.bandageRank(8545) == 1105 and ns.Core.bandageRank(6452) == 0, "what a bandage heals, read from its text")
+		ITEMS[3531].tip = "Benutzen: Heilt 378 Punkt(e) Schaden im Verlauf von 7 Sek. Use: Heilt 378 Schaden, 7 Sek."
+		ns.Core.itemNews(3531)
+		expect(ns.Core.bandageRank(3531) == 379, "in another language too")
+		db.order = {}
+		carry(3530, 6452)
+		carry(3530, 6452, 3531, 1251)
+		expect(attr(slot, "item1") == "item:3531" and order("bandage") == "3531 3530 1251 6452",
+			"a better bandage comes: it goes on the dock, the Anti-Venom after them all")
+		shift, DocksForeverBandage1._over = true, true -- Wool is dragged onto the dock (they swap)
+		slot._OnDragStart(slot)
+		slot._OnDragStop(slot)
+		shift, DocksForeverBandage1._over = false, nil
+		carry(3530, 6452)
+		carry(3530, 6452, 3531, 1251)
+		expect(attr(slot, "item1") == "item:3530", "the bandage you dragged onto the dock stays there")
+		-- one that asks for more First Aid than you have
+		ITEMS[8545].redLine = "Requires First Aid (175)"
+		carry(3530, 3531, 8545)
+		expect(attr(slot, "item1") == "item:3530" and attr(DocksForeverBandage2, "item1") == "item:8545" and db.order.bandage[1] == 8545,
+			"more First Aid than yours: last until you have it")
+		ITEMS[8545].redLine = nil
+		scan(relay)
+		expect(attr(slot, "item1") == "item:8545", "you have it: on the dock")
+		-- its spell says it is a bandage, what it heals comes later: its place is found then
+		db.order = {}
+		bandage(8544, "Mageweave Bandage", 800, { lateUntil = clock + 1 })
+		carry(8544, 3530)
+		expect(attr(slot, "item1") == "item:3530" and attr(DocksForeverBandage1, "item1") == "item:8544" and order("bandage") == "3530",
+			"its text is not here yet: after the others, its place not saved")
+		for _ = 1, 3 do clock = clock + 2 runTimers() end
+		expect(attr(slot, "item1") == "item:8544" and order("bandage") == "8544 3530", "its text is here: on the dock")
+
+		-- and the other drawers of items
+		local function thing(id, name, lvl, spellName, tip, spell)
+			wasItems[id] = ITEMS[id] or false
+			ITEMS[id] = { name = name, q = 1, loc = "", spell = spell or id + 500000, spellName = spellName or name, lvl = lvl, tip = "Use: " .. tip }
+			ns.Core.itemNews(id)
+		end
+		thing(4390, "Iron Grenade", nil, nil, "Inflicts 132 to 218 Fire damage and stuns targets for 3 sec in a 3 yard radius.")
+		thing(16005, "Dark Iron Bomb", nil, nil, "Inflicts 225 to 675 Fire damage and stuns targets for 4 sec in a 5 yard radius.")
+		db.order = {}
+		carry(4390, 10646)
+		carry(4390, 10646, 15993, 16005)
+		expect(order("bomb") == "16005 15993 4390 10646" and attr(DocksForeverBombMain, "item1") == "item:16005",
+			"explosives: the most damage on the dock, the one that hurts you last")
+		ITEMS[16005].redLine = "Requires Engineering (285)"
+		scan(relay)
+		expect(attr(DocksForeverBombMain, "item1") == "item:15993", "more Engineering than yours: not on the dock")
+
+		local poison = "Coats a weapon with poison that lasts for 30 minutes."
+		thing(6947, "Instant Poison", 20, nil, poison)
+		thing(6949, "Instant Poison II", 28, nil, poison)
+		thing(3775, "Crippling Poison", 20, nil, poison)
+		thing(3776, "Crippling Poison II", 50, nil, poison)
+		thing(20746, "Lesser Wizard Oil", 30, nil, "While applied to target weapon it increases spell damage by up to 16.")
+		thing(20750, "Wizard Oil", 40, nil, "While applied to target weapon it increases spell damage by up to 24.")
+		playerClass, db.order = "ROGUE", {}
+		carry(6947, 20746)
+		carry(6947, 20746, 3775)
+		carry(6947, 20746, 3775, 6949, 3776, 20750)
+		expect(order("weapon") == "6949 6947 20750 20746 3776 3775" and attr(DocksForeverWeaponMain, "item1") == "item:6949",
+			"poisons and oils: the better one takes the place of the worse one of its kind, not of another kind")
+
+		thing(4594, "Rockscale Cod", 35, "Food", "Restores 1392 health over 30 sec.", 1131)
+		thing(4592, "Longjaw Mud Snapper", 5, "Food", "Restores 243 health over 21 sec.", 1131)
+		playerClass, db.order = "HUNTER", {}
+		carry(4592)
+		carry(4592, 4594)
+		expect(order("petfood") == "4594 4592", "pet food: the one of the highest level first")
+
+		local fed = " If you spend at least 10 seconds eating you will become well fed and gain "
+		thing(2888, "Beer Basted Boar Ribs", 1, "Food", "Restores 61 health over 18 sec." .. fed .. "2 Stamina and Spirit for 15 min.", 1131)
+		thing(3728, "Tasty Lion Steak", 20, "Food", "Restores 874 health over 24 sec." .. fed .. "8 Stamina and Spirit for 15 min.", 1131)
+		playerClass, db.order = "WARRIOR", {}
+		carry(2888)
+		carry(2888, 3728)
+		expect(order("food:WARRIOR") == "3728 2888" and attr(DocksForeverFoodMain, "item1") == "item:3728",
+			"buff food with the same stats: the one that gives more first")
+		expect(ns.Core.foodRank(3728, "MAGE") < ns.Core.foodRank(13931, "MAGE"), "(a better stat for the class still beats a bigger number)")
+
+		playerClass, db.order = "WARLOCK", { class = { 5232, 1254 } }
+		thing(16892, "Lesser Soulstone", 30, nil, "Stores the target's soul.")
+		thing(1254, "Lesser Firestone", 28, nil, "Fire.")
+		carry(1254, 16892)
+		expect(order("class") == "16892 5232 1254" and attr(DocksForeverClassMain, "item1") == "item:16892",
+			"class items: the better Soulstone takes the place of the one before it (not in the bags, not loaded)")
+
 		for id, was in pairs(wasItems) do ITEMS[id] = was or nil ns.Core.itemNews(id) end
 		playerClass, db.order, bags[0] = wasClass, wasOrder, wasBags
 		scan(relay)
@@ -4683,19 +4783,23 @@ do
 	expect(login("enUS") == "en" and login("trTR") == "tr", "a new install: English on an English client, Turkish on a Turkish one")
 	expect(login("enUS", { lang = "tr" }) == "tr", "the one you chose (or had) stays")
 	expect(DocksForeverMinimapButton._shown and DocksForeverDB.minimap == true, "settings from before the minimap button: it shows")
-	-- the orders from before 0.4.3 (a better potion went last): dropped once, the other drawers' stay
-	local function orders(bestFirst)
+	-- the orders from before 0.4.3 (a better item went last): dropped once, the quest items' stays
+	local function orders(bestFirst, allBestFirst)
 		login("enUS", { chars = {}, bestFirst = nil })
 		local key = next(DocksForeverDB.chars)
-		login("enUS", { chars = { [key] = { bestFirst = bestFirst, order = { heal = { 19013, 13446 }, bomb = { 10646, 15993 } } } } })
+		login("enUS", { chars = { [key] = { bestFirst = bestFirst, allBestFirst = allBestFirst,
+			order = { heal = { 19013, 13446 }, bomb = { 10646, 15993 }, quest = { 5, 6 }, ["food:MAGE"] = { 7 }, ["food:ROGUE"] = { 8 } } } } })
 		runTimers()
 		local o = DocksForeverDB.chars[key]
-		return o.bestFirst, o.order.heal and o.order.heal[1], o.order.bomb[1]
+		return o.bestFirst and o.allBestFirst, o.order.heal and o.order.heal[1], o.order.bomb[1], o.order
 	end
-	local done, heal, bomb = orders(nil)
-	expect(done == true and heal == 13446 and bomb == 10646, "an old heal order: the best potion first, once; the explosives' order stays")
-	done, heal = orders(true)
-	expect(done == true and heal == 19013, "at the next login the order you set since stays")
+	local done, heal, bomb, all = orders(nil)
+	expect(done == true and heal == 13446 and bomb == 15993, "old orders: the best potion and the best explosive first, once")
+	expect(all["food:MAGE"] == nil and all["food:ROGUE"][1] ~= 8 and all.quest[1] == 5, "the food orders of every class too; the quest items' stays")
+	done, heal, bomb = orders(true)
+	expect(done == true and heal == 19013 and bomb == 15993, "the potions done before, the others not yet: only those")
+	done, heal, bomb, all = orders(true, true)
+	expect(done == true and heal == 19013 and bomb == 10646 and all["food:MAGE"][1] == 7, "at the next login the orders you set since stay")
 	login("enUS", { minimap = false, chars = {} })
 	expect(not DocksForeverMinimapButton._shown and DocksForeverDB.minimap == false, "hidden, it stays hidden at the next login")
 end

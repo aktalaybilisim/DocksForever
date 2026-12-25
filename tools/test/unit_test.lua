@@ -42,6 +42,11 @@ fam, rank = P.rankFamily("Instant Poison VI")
 case(fam, "Instant Poison", "family of Instant Poison VI")
 case(rank, 6, "rank of Instant Poison VI")
 case(select(1, P.rankFamily("Dense Sharpening Stone")), "Dense Sharpening Stone", "a stone without a rank keeps its name")
+case(P.weaponKind("Dense Sharpening Stone"), "Sharpening Stone", "kind of a stone")
+case(P.weaponKind("Heavy Weightstone"), "Weightstone", "kind of a weightstone")
+case(P.weaponKind("Lesser Wizard Oil"), P.weaponKind("Wizard Oil"), "oils of one kind")
+case(P.weaponKind("Shadow Oil"), "Shadow Oil", "an oil of its own kind")
+case(P.weaponKind("Instant Poison VI"), "Instant Poison", "kind of a poison")
 local poisons = P.bestByFamily({
 	{ id = 8928, name = "Instant Poison VI", count = 10 },
 	{ id = 8927, name = "Instant Poison V", count = 5 },

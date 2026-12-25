@@ -100,6 +100,7 @@ ns.DEFAULTS = { -- (no lang: until you choose one, the game client's language; C
 	hiddenCompanions = {}, companionSpells = {}, companionItems = {}, companionOrder = {}, -- like the mounts' ones
 	order = {},         -- [drawer] = item IDs (scrolls: kinds) in the order you set (Shift + drag); the first is on the dock
 	bestFirst = nil,    -- true: the heal, mana and water orders of 0.4.2 and before (a better one went last) were dropped once
+	allBestFirst = nil, -- true: the same for the food, bandage, explosive, pet food, weapon and class orders
 	mainTrinket = nil,  -- the slot the key "The trinket with a Use:" uses: the one you had put on the dock before 0.4.0
 	                    -- (it had one trinket slot then); nil: the first with a Use:
 	trinketOrder = {},  -- trinket item IDs: where each sits in the trinket drawers, the ones you wear too (Shift + drag)

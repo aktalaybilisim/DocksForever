@@ -2,8 +2,14 @@
 
 ## Unreleased
 
-- Fixed: a better healing potion, mana potion or water you found went to the end of its drawer, so the dock kept showing the weaker one you had first. The better one goes on the dock now: potions by how much they restore, water by its level. What you put first with Shift + drag stays until a better one than it comes that the drawer has not had before.
-- The order of these three drawers starts again once, the best first. If you had set it by hand, drag it again.
+- Fixed: a better item you found went to the end of its drawer, so the dock kept showing the weaker one you had first. The best one goes on the dock now, in every drawer of items:
+  - healing and mana potions by how much they restore, bandages by how much they heal, water and pet food by their level;
+  - buff food by the best stats for your class, then by how much it gives;
+  - explosives by their damage. One that hurts you too (a Goblin Sapper Charge) comes after the others;
+  - poisons, oils, stones and a warlock's stones among their own kind: Instant Poison VI takes the place of V, it does not go before your Crippling Poison.
+- A bandage or an explosive that asks for more First Aid or Engineering than you have goes last until you can use it.
+- What you put first with Shift + drag stays until a better one than it comes that the drawer has not had before.
+- The order of these drawers starts again once, the best first. If you had set one by hand, drag it again.
 
 ## 0.4.2
 

@@ -14,6 +14,16 @@ function Parser.rankFamily(name)
 	return name, 1
 end
 
+-- What a poison, an oil or a stone is, whatever its rank or quality: "Instant Poison VI" -> "Instant Poison", "Lesser
+-- Wizard Oil" -> "Wizard Oil", "Dense Weightstone" -> "Weightstone".
+local QUALITY = {}
+for word in ("Minor Lesser Greater Superior Major Brilliant Rough Coarse Heavy Solid Dense"):gmatch("%a+") do QUALITY[word] = true end
+function Parser.weaponKind(name)
+	local base = Parser.rankFamily(name)
+	local first, rest = (base or ""):match("^(%a+)%s+(.+)$")
+	return QUALITY[first] and rest or base
+end
+
 -- "Scroll of Agility IV" -> "Scroll of Agility", 4. A scroll with no rank -> its whole name, 1. Not a scroll -> nil.
 -- A scroll is any item with the word "scroll" in its name (the caller checks it has a Use: spell).
 function Parser.scrollFamily(name)

@@ -3041,36 +3041,38 @@ function Dock.orderKey(key)
 	return key
 end
 
--- A drawer's order stays as it is, so the item on the dock does not change by itself: items keep their places and a
--- new one goes at the end. Only Shift + drag changes it. (Items not in the bags keep their places for when they come
--- back; the oldest of them go once the list is long.) Food, healing potions, mana potions and water: a new one goes
--- before the first one that is worse (food: for your class, Core.foodRank), so the best one is on the dock. One the game
--- has not loaded (not in the bags) is not known to be worse. Mana: a mage's gems always before the potions.
-function Dock.bandageRank(id) return ns.CURE_OF[id] and 0 or 1 end -- (a new bandage comes before the Anti-Venoms)
+-- A drawer's order: a new item goes before the first one that is worse (Core.RANKS; of its own kind, where the drawer has
+-- kinds), so the best one is on the dock; at the end when none is. After that it keeps its place: only Shift + drag moves
+-- it. (Items not in the bags keep their places for when they come back; the oldest of them go once the list is long.) One
+-- the game has not loaded (not in the bags) is not known to be worse; a new one with no rank yet (its text is late) is
+-- shown after the others and gets its place once it has one. Mana: a mage's gems always before the potions.
 local function fixedOrder(key, list)
-	local rankOf = ({ food = Core.foodRank, bandage = Dock.bandageRank, heal = Core.restored, mana = Core.restored,
-		water = Core.waterRank })[key]
-	local firstOf = key == "mana" and Core.isManaGem or nil
+	local rankOf, firstOf = Core.RANKS[key], key == "mana" and Core.isManaGem or nil
+	local byId = key == "class" -- (their ranks are known without the game's data)
 	key = Dock.orderKey(key)
 	local saved = db.order[key]
 	if type(saved) ~= "table" then
 		saved = {}
 		db.order[key] = saved
 	end
-	local have, known = {}, {}
+	local have, known, unranked = {}, {}, {}
 	for _, id in ipairs(list) do have[id] = true end
 	for _, id in ipairs(saved) do known[id] = true end
 	for _, id in ipairs(list) do
 		if not known[id] then
-			local at = #saved + 1
-			if rankOf then
-				local r = rankOf(id)
-				for i, s in ipairs(saved) do
-					if Core.itemInfo(s) and rankOf(s) < r then at = i break end
+			local at, r, kind = #saved + 1, nil, nil
+			if rankOf then r, kind = rankOf(id) end
+			if rankOf and not r then
+				unranked[#unranked + 1] = id
+			else
+				for i, s in ipairs(rankOf and saved or {}) do
+					local other, itsKind
+					if byId or Core.itemInfo(s) then other, itsKind = rankOf(s) end
+					if other and itsKind == kind and other < r then at = i break end
 				end
+				table.insert(saved, at, id)
+				known[id] = true
 			end
-			table.insert(saved, at, id)
-			known[id] = true
 		end
 	end
 	for i = #saved, 1, -1 do
@@ -3085,6 +3087,7 @@ local function fixedOrder(key, list)
 		end
 	end
 	for _, id in ipairs(rest) do out[#out + 1] = id end
+	for _, id in ipairs(unranked) do out[#out + 1] = id end
 	for _, id in ipairs(high) do out[#out + 1] = id end
 	return out
 end
@@ -5902,9 +5905,18 @@ end
 function Dock.build(savedDb)
 	db, Core = savedDb, ns.Core
 	Dock.convertPlaces()
-	if not db.bestFirst then -- once: until 0.4.2 a better potion or water went last; these orders start again, the best first
+	-- once: until 0.4.2 a better item went last in its drawer; these orders start again, the best first
+	if not db.bestFirst then
 		db.order.heal, db.order.mana, db.order.water = nil, nil, nil
 		db.bestFirst = true
+	end
+	if not db.allBestFirst then -- the other drawers the same
+		local order = db.order
+		order.bandage, order.bomb, order.petfood, order.weapon, order.class = nil, nil, nil, nil, nil
+		for key in pairs(order) do
+			if key:find("^food") then order[key] = nil end -- (one per class: Dock.orderKey)
+		end
+		db.allBestFirst = true
 	end
 	Dock.noteWorn()
 	if db.questScale == nil then db.questScale = db.scale or 1 end -- the quest bar's own size: the main dock's at first
